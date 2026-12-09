@@ -1,7 +1,13 @@
+import { careerAttemptIdOf, isCareerAttemptId } from "@/engine/career/careerAttempt";
 import { restoreConfirmedFieldNotes } from "@/engine/fieldwork/confirmedNotes";
 import { reconcileSavedYouthOpportunities } from "./migrations/youthOpportunities";
 import { validateFieldworkSave } from "./fieldworkSaveValidation";
 import { validSettledBidArchive } from "@/engine/finance/settledBids";
+import { isPackedSeasonRating } from "@/engine/players/seasonRatings";
+import { isValidLoanWageArchiveState } from "@/engine/world/loanWageArchive";
+import { isValidArchivedSeasonSnapshots } from "@/engine/world/archivedSeasonSnapshots";
+import { isValidArchivedObservationText } from "@/engine/observation/archivedSituationText";
+import { isValidArchivedDecisionEvidence } from "@/engine/reports/archivedDecisionEvidence";
 import { readObservationSnapshot, type ObservationSaveSnapshot } from "./observationSaveSnapshot";
 import { WATCHLIST_TAGS } from "@/engine/core/types";
 import { validPrivateRatingBook } from "@/types/privateProspectRating";
@@ -22,7 +28,7 @@ import { closeOrphanedWorldConditionArcDecisions, reconcileWorldConditionArcDeci
 import { RUN_MANIFEST_VERSION, validateRunManifest } from "@/engine/run";
 import { unpackRatingState } from "../../electron/save-rating-codec";
 import type { GameState } from "@/engine/core/types";
-import { createSaveEnvelope, assertSaveSchemaVersion, migrateSaveEnvelope, SaveMigrationError, type SaveEnvelope } from "./saveEnvelope";
+import { createSaveEnvelope, assertSaveSchemaVersion, assertSaveStateSchema, migrateSaveEnvelope, SaveMigrationError, type SaveEnvelope } from "./saveEnvelope";
 import { gunzipBytes } from "./saveCompression";
 import { areEquivalentSaveMetadata, areEquivalentSaveStates } from "./saveStateComparison";
 import { encodeSaveStateDirect } from "./saveStateEncoding";
@@ -147,7 +153,7 @@ function normalizeSaveRecord(raw: unknown, ownsData: boolean): SaveRecord {
     throw new SaveMigrationError("CORRUPT_SAVE", "Invalid save data: storageRevision must be a non-negative integer");
   }
 
-  const state = normalizeSaveState(record.state, ownsData);
+  const state = normalizeSaveState(record.state, ownsData, record.schemaVersion);
   return {
     ...record,
     season: state.currentSeason,
@@ -229,12 +235,13 @@ export function migrateSaveState(raw: unknown): GameState {
   return normalizeSaveState(raw, false);
 }
 
-function normalizeSaveState(raw: unknown, ownsData: boolean): GameState {
+function normalizeSaveState(raw: unknown, ownsData: boolean, schemaVersion?: number): GameState {
   try {
     raw = unpackRatingState(raw);
   } catch {
     return invalidState("invalid compressed match ratings");
   }
+  if (schemaVersion !== undefined) assertSaveStateSchema(schemaVersion, raw);
   if (!isObjectRecord(raw)) return invalidState("expected an object game state");
   if (!Number.isInteger(raw.currentSeason) || (raw.currentSeason as number) < 1
     || !Number.isInteger(raw.currentWeek) || (raw.currentWeek as number) < 1) {
@@ -249,6 +256,19 @@ function normalizeSaveState(raw: unknown, ownsData: boolean): GameState {
     if (!Array.isArray(raw[key])) return invalidState(`expected array ${key}`);
   }
   const state = raw as unknown as GameState;
+  if (!isValidLoanWageArchiveState(state)) return invalidState("invalid archived loan wage obligation");
+  if (!isValidArchivedDecisionEvidence(state.reports)) return invalidState("invalid archived decision evidence");
+  if (!isValidArchivedSeasonSnapshots(state.worldHistory)) return invalidState("invalid archived world history snapshot");
+  if (!isValidArchivedObservationText(state.observations, state.archivedObservationText)) {
+    return invalidState("invalid archived observation text");
+  }
+  for (const player of [...Object.values(state.players), ...Object.values(state.retiredPlayers),
+    ...Object.values(state.unsignedYouth).map(youth => youth?.player)]) {
+    const ratings = player?.seasonRatings;
+    if (Array.isArray(ratings) && ratings.some(row => Array.isArray(row) && !isPackedSeasonRating(row))) {
+      return invalidState("invalid archived season rating");
+    }
+  }
   if (!Object.values(state.placementReports).every(validPlacementSupport)) return invalidState("invalid placement support commitment");
   const reportListings = state.finances?.reportListings;
   if (reportListings !== undefined && !Array.isArray(reportListings)) return invalidState("expected array reportListings");
@@ -273,6 +293,13 @@ function normalizeSaveState(raw: unknown, ownsData: boolean): GameState {
     return invalidState("invalid country list");
   }
   if (!["casual", "normal", "hard", "ironman"].includes(state.difficulty)) return invalidState("invalid difficulty");
+  if (state.careerAttemptId !== undefined && !isCareerAttemptId(state.careerAttemptId)) {
+    return invalidState("invalid career attempt identity");
+  }
+  if (state.difficulty === "ironman" && state.careerAttemptId === undefined
+    && (!Number.isSafeInteger(state.createdAt) || state.createdAt < 0)) {
+    return invalidState("missing legacy Ironman career creation date");
+  }
   const scout = state.scout;
   if (raw.regionalYouthCountries !== undefined && (!isObjectRecord(raw.regionalYouthCountries)
     || Object.entries(raw.regionalYouthCountries).some(([key, profile]) => {
@@ -365,6 +392,9 @@ function normalizeSaveState(raw: unknown, ownsData: boolean): GameState {
     loaded = ownsData ? state : structuredClone(state);
   } catch {
     return invalidState("game state is not cloneable");
+  }
+  if (loaded.difficulty === "ironman" && loaded.careerAttemptId === undefined) {
+    loaded.careerAttemptId = careerAttemptIdOf(loaded);
   }
   // Legacy windows issued advisory mail without a stored recipient, deadline or settlement.
   for (const message of loaded.inbox) {

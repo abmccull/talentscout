@@ -11,7 +11,7 @@ const cases = [
   { id: "receivingSpace", seed: "irwell-fixture-605", match: "smallSided", comparison: "uncertain", outcome: "withheld",
     first: "He looked back before receiving. How much time did the marker give him?",
     prediction: "Under a closer press I want to see where the second touch goes.", later: "A second defender got close. I want another angle before crediting the touch." },
-  { id: "defensiveLane", seed: "local-scout-9", match: "fullPitch", comparison: "changed", outcome: "revised",
+  { id: "defensiveLane", seed: "local-scout-9", match: "fullPitch", comparison: "changed", outcome: "revised", quiet: true,
     first: "The defender had to choose between a runner and the outside lane.",
     prediction: "Watch the defender's first step against a different decoy.", later: "I would weigh the position of the outlet differently after this watch." },
   { id: "looseTouch", seed: "local-scout-64", match: "fullPitch", comparison: "held", outcome: "retained",
@@ -154,7 +154,29 @@ for (const item of cases) test("career retests " + item.id + " at a second fixtu
   await expect(brief).toContainText(originalNote);
   await expect(brief).toContainText(question);
   await retain(testInfo,"return-brief.png",await brief.screenshot(),"image/png");
-  await page.getByTestId("fieldwork-begin").click();
+  const begin = brief.getByTestId("fieldwork-begin");
+  const finish = brief.getByTestId("fieldwork-finish");
+  await expect(begin.or(finish)).toBeVisible();
+  if (await begin.isVisible()) await begin.click();
+  if ("quiet" in item) {
+    await expect(findWitnessedSubject(page, name)).rejects.toThrow("The visit ended without a witnessed action for " + name);
+    await brief.getByText("Plan the next working day", { exact: true }).click();
+    await expect(brief.getByText(/Still open\. You saw no clear action/)).toBeVisible();
+    await brief.getByRole("button", { name: "Watch " + name + " again · 1 day", exact: true }).click();
+    await fileFilmReflection(page);
+    await expect.poll(async () => {
+      const save = await readNativeSave(page, 0, ["reflectionJournal", "fieldworkPlans", "reports"]);
+      if (!save) return;
+      const journal = save.state.reflectionJournal as GameState["reflectionJournal"];
+      const returned = Object.values(journal).find(entry => entry.eyeTestFollowUp?.originalNote === originalNote);
+      const plan = (save.state.fieldworkPlans as GameState["fieldworkPlans"])?.[0];
+      const reports = Object.values(save.state.reports as GameState["reports"]);
+      return { outcome: returned?.eyeTestFollowUp?.outcome, marks: returned?.eyeTestMarks?.length,
+        sameQuestion: plan?.activity.eyeTestFollowUp?.markId === returned?.eyeTestFollowUp?.markId,
+        reportCount: reports.filter(report => report.playerId === returned?.eyeTestFollowUp?.playerId).length };
+    }, { timeout: 30_000 }).toEqual({ outcome: "untested", marks: 0, sameQuestion: true, reportCount: 1 });
+    return;
+  }
   await saveFilmMark(page,{playerName:name,note:returnNote,nextTest:question,interpretation:"noConclusion"});
   await finishFilmWatch(page);
   await fileFilmReflection(page);

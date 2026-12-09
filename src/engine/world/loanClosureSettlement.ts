@@ -1,8 +1,9 @@
 import type {
   Club, InboxMessage, LoanDeal, LoanRecommendation, Player,
-  PlayerMovementEvent, Scout,
+  PlayerMovementEvent, Scout, StoredLoanDeal,
 } from "../core/types";
 import { processLoanOutcomeReputation } from "../firstTeam/loanIntegration";
+import { readStoredLoanDeal, storedLoanId } from "./archivedLoanHistory";
 
 /** Message IDs are reserved during planning to preserve the weekly RNG stream. */
 export interface DeferredLoanClosure {
@@ -50,7 +51,7 @@ export function settleLoanClosures(input: {
   recommendations: LoanRecommendation[];
   prepared: DeferredLoanClosure[];
   applied: PlayerMovementEvent[];
-  loanHistory: LoanDeal[];
+  loanHistory: StoredLoanDeal[];
   players: Record<string, Player>;
   clubs: Record<string, Club>;
   inbox: InboxMessage[];
@@ -62,7 +63,7 @@ export function settleLoanClosures(input: {
   let reputationDelta = 0;
   let xpAward = 0;
   const preparedById = new Map(input.prepared.map((item) => [item.loanDealId, item]));
-  const historyById = new Map(input.loanHistory.map((deal) => [deal.id, deal]));
+  const historyById = new Map(input.loanHistory.map((deal) => [storedLoanId(deal), deal]));
   const settled = new Set<string>();
   const messageIds = new Set(input.inbox.map((message) => message.id));
   const appendMessage = (message: InboxMessage) => {
@@ -74,7 +75,7 @@ export function settleLoanClosures(input: {
   for (const movement of input.applied) {
     if (!movement.loanDealId || settled.has(movement.loanDealId)) continue;
     if (movement.type === "retirement" || movement.type === "footballExit") {
-      const terminated = historyById.get(movement.loanDealId);
+      const terminated = readStoredLoanDeal(historyById.get(movement.loanDealId));
       if (terminated?.status === "terminated" && terminated.outcome === "terminated"
         && terminated.playerId === movement.playerId) {
         // A real terminal movement closes the old recommendation without
@@ -89,7 +90,7 @@ export function settleLoanClosures(input: {
     }
     if (movement.type !== "loanReturn" && movement.type !== "loanRecall" && movement.type !== "loanBuyOption") continue;
     const prepared = preparedById.get(movement.loanDealId);
-    const deal = historyById.get(movement.loanDealId);
+    const deal = readStoredLoanDeal(historyById.get(movement.loanDealId));
     if (!prepared || !deal || deal.playerId !== movement.playerId || !deal.outcome) continue;
     const consistentClosure = movement.type === "loanBuyOption"
       ? deal.status === "completed" && deal.outcome === "buy-option-exercised"

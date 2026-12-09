@@ -35,6 +35,10 @@ test("controller and keyboard file independent notebook entries without a render
   }
   await mark.focus(); await pad(0);
   await expect(mark).toBeDisabled();
+  const reading = reader.locator("summary").filter({ hasText: /^Add your reading$/ });
+  await expect(reading).toBeFocused();
+  await pad(0);
+  await expect(reader.getByLabel("What did you notice?")).toBeVisible();
   const [first] = await marks();
   expect(first).toMatchObject({interpretation:"noConclusion",witnessedMinute:expect.any(Number)});
   const focus = reader.getByTestId("fieldwork-focus");
@@ -47,10 +51,18 @@ test("controller and keyboard file independent notebook entries without a render
   await findWitnessedSubject(page,/./);
   await mark.focus(); await page.keyboard.press("Enter");
   await expect(mark).toBeDisabled();
+  await expect(reading).toBeFocused();
   const [original,second] = await marks();
   expect(original).toEqual(first); expect(second.id).not.toBe(first.id);
   expect(second.phaseIndex).toBeGreaterThan(first.phaseIndex);
   await expect(reader.getByRole("complementary")).toContainText("2 observations marked");
+  await reader.getByRole("button", { name: "Undo mark", exact: true }).focus();
+  await pad(0);
+  await expect(mark).toBeFocused();
+  await expect(mark).toBeEnabled();
+  await mark.click();
+  await expect(mark).toBeDisabled();
+  await expect(reading).not.toBeFocused();
   expect(await resources()).toEqual([]);
   gamePage.expectNoConsoleErrors();
 });

@@ -2,6 +2,8 @@ import type { GameState, Player, PlayerMatchRating } from "@/engine/core/types";
 import { createRNG, type RNG } from "@/engine/rng";
 import { isFixtureInSeason } from "@/engine/world/fixtures";
 import { readArchivedMovements } from "@/engine/world/archivedMovements";
+import { archivedPlayerSeasonId, readArchivedClubSeason, readArchivedPlayerSeason } from "@/engine/world/archivedSeasonSnapshots";
+import { readSeasonRatings } from "@/engine/players/seasonRatings";
 
 type CountedEvent = "goals" | "assists" | "shots" | "keyPasses" | "dribbles" | "tackles" | "interceptions" | "crosses" | "aerialDuelsWon";
 export type PlayerMetric = CountedEvent | "rating" | "passing" | "duels" | "aerialDuels"
@@ -74,13 +76,15 @@ export function collectAnalysisSubjects(
   for (const year of state.worldHistory?.seasons ?? []) {
     if (year.season >= state.currentSeason) continue;
     for (const move of readArchivedMovements(year)) recordFee(move, year.season);
-    const clubs = new Map(year.clubs.map((club) => [club.clubId, club]));
+    const clubs = new Map(year.clubs.map(readArchivedClubSeason).map((club) => [club.clubId, club]));
     const leagues = new Map(year.leagues.map((league) => [league.leagueId, league]));
-    for (const row of year.players) {
-      const subject = byPlayerId.get(row.playerId);
+    for (const stored of year.players) {
+      const subject = byPlayerId.get(archivedPlayerSeasonId(stored));
+      if (!subject) continue;
+      const row = readArchivedPlayerSeason(stored);
       const club = row.registeredClubId && clubs.get(row.registeredClubId);
       const league = club && leagues.get(club.leagueId);
-      if (subject && league) subject.leagues.push({ season: year.season, country: league.country, tier: league.tier });
+      if (league) subject.leagues.push({ season: year.season, country: league.country, tier: league.tier });
     }
   }
   for (const move of state.playerMovementHistory ?? []) recordFee(move, move.season);
@@ -108,7 +112,8 @@ export function measureAnalysisMetric(metric: PlayerMetric, subject: AnalysisSub
   const { player, ratings, season } = subject;
   const played = ratings.filter((rating) => (rating.minutesPlayed ?? 0) > 0);
   const minutes = played.reduce((sum, rating) => sum + rating.minutesPlayed!, 0);
-  const record = player.seasonRatings.find((entry) => entry.season === season && entry.appearances > 0);
+  const seasonRatings = readSeasonRatings(player);
+  const record = seasonRatings.find((entry) => entry.season === season && entry.appearances > 0);
   if (countedEvents.has(metric)) {
     if (!minutes) return { missing: "No recorded minutes" };
     const event = metric as CountedEvent;
@@ -144,7 +149,7 @@ export function measureAnalysisMetric(metric: PlayerMetric, subject: AnalysisSub
       return [...subject.minutesByTier].sort(([a], [b]) => a - b)
         .map(([tier, total]) => `Tier ${tier} · ${total} min`).join(", ");
     case "ratingTrend": {
-      const records = player.seasonRatings.filter((row) => row.appearances > 0)
+      const records = seasonRatings.filter((row) => row.appearances > 0)
         .sort((a, b) => a.season - b.season).slice(-2);
       if (records.length < 2) return { missing: "Needs two rated seasons" };
       return records.map((row) => `S${row.season} · ${round(row.avgRating)}`).join(" → ");

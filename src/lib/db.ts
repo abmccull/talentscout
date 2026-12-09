@@ -6,6 +6,7 @@
  */
 
 import type { ObservationSaveSnapshot } from "./observationSaveSnapshot";
+import { careerAttemptIdOf, type CareerDismissal } from "@/engine/career/careerAttempt";
 import { prepareGameplaySaveInBackground } from "./gameplaySaveWorkerClient";
 import { AUTOSAVE_SLOT, SAVE_DATABASE_NAME } from "./saveDatabase";
 export { AUTOSAVE_SLOT } from "./saveDatabase";
@@ -177,6 +178,12 @@ export interface ModRecord {
 
 type StoredSaveArchive = Omit<SaveArchiveRecord, "record"> & { record: StoredSaveRecord };
 type ArchiveMetadata = SaveArchiveSummary & { recordRevision: number; schemaVersion?: number };
+type StoredCareerIntegrity = {
+  attemptId: string;
+  receipt?: CareerDismissal;
+  steamAccounts?: string[];
+  pendingSteamAccounts?: string[];
+};
 
 const db = new Dexie(SAVE_DATABASE_NAME) as Dexie & {
   saves: EntityTable<StoredSaveRecord, "slot">;
@@ -184,6 +191,7 @@ const db = new Dexie(SAVE_DATABASE_NAME) as Dexie & {
   saveArchives: EntityTable<StoredSaveArchive, "id">;
   archiveMetadata: EntityTable<ArchiveMetadata, "id">;
   steamSyncBases: EntityTable<SteamSyncBase, "slot">;
+  careerDismissals: EntityTable<StoredCareerIntegrity, "attemptId">;
   saveSyncIntents: EntityTable<SaveSyncQueueRecord, "id">;
   leaderboard: EntityTable<LeaderboardRecord, "id">;
   mods: EntityTable<ModRecord, "countryKey">;
@@ -267,6 +275,59 @@ db.version(10).stores({ saves: "fieldworkSlot, &headToken, slot" }).upgrade(asyn
   }
 });
 db.version(11).stores({ fieldworkUpgrade: null });
+db.version(12).stores({ careerDismissals: "attemptId, pendingSteamAccount" });
+db.version(13).stores({ careerDismissals: "attemptId, *pendingSteamAccounts" }).upgrade(async tx => {
+  await tx.table<StoredCareerIntegrity & { pendingSteamAccount?: string }>("careerDismissals").toCollection().modify(row => {
+    if (!row.pendingSteamAccount) return;
+    row.steamAccounts = [row.pendingSteamAccount];
+    row.pendingSteamAccounts = [row.pendingSteamAccount];
+    delete row.pendingSteamAccount;
+  });
+});
+
+/** Called inside the acknowledged Steam save transaction. */
+async function associateCareerWithSteamAccount(attemptId: string, account: string): Promise<void> {
+  if (account === "adapter") return;
+  const existing = await db.careerDismissals.get(attemptId);
+  if (existing?.steamAccounts?.includes(account)) return;
+  await db.careerDismissals.put({
+    ...existing,
+    attemptId,
+    steamAccounts: [...(existing?.steamAccounts ?? []), account],
+    pendingSteamAccounts: existing?.receipt ? [...(existing.pendingSteamAccounts ?? []), account] : undefined,
+  });
+}
+
+/** An ended attempt is independent of any one mutable save slot. */
+export function recordLocalCareerDismissal(receipt: CareerDismissal, receiptSteamAccount?: string): Promise<CareerDismissal> {
+  return db.transaction("rw", db.careerDismissals, async () => {
+    const existing = await db.careerDismissals.get(receipt.attemptId);
+    if (existing?.receipt) return existing.receipt;
+    const knownAccounts = existing?.steamAccounts ?? [];
+    const steamAccounts = receiptSteamAccount ? [...new Set([...knownAccounts, receiptSteamAccount])] : knownAccounts;
+    const pendingSteamAccounts = steamAccounts.filter(account => account !== receiptSteamAccount);
+    await db.careerDismissals.put({ attemptId: receipt.attemptId, receipt, steamAccounts, pendingSteamAccounts });
+    return receipt;
+  });
+}
+
+export async function getLocalCareerDismissal(attemptId: string): Promise<CareerDismissal | null> {
+  return (await db.careerDismissals.get(attemptId))?.receipt ?? null;
+}
+
+export async function getPendingSteamCareerDismissals(account: string): Promise<CareerDismissal[]> {
+  const pending = await db.careerDismissals.where("pendingSteamAccounts").equals(account).toArray();
+  return pending.flatMap(row => row.receipt ? [row.receipt] : []);
+}
+
+export async function acknowledgeSteamCareerDismissal(attemptId: string, account: string): Promise<void> {
+  await db.transaction("rw", db.careerDismissals, async () => {
+    const row = await db.careerDismissals.get(attemptId);
+    if (row?.pendingSteamAccounts?.includes(account)) {
+      await db.careerDismissals.put({ ...row, pendingSteamAccounts: row.pendingSteamAccounts.filter(id => id !== account) });
+    }
+  });
+}
 
 
 /** The local slot and cloud parent a Steam read began against. */
@@ -291,12 +352,13 @@ export function captureSteamReadSnapshot(slot: number, account: string): Promise
 }
 
 /** A delayed read cannot replace a queued write, newer local head or acknowledged cloud parent. */
-export async function rememberSteamRead(expected: SteamReadSnapshot, digest: string): Promise<void> {
-  await db.transaction("rw", [db.saveSyncIntents, db.steamSyncBases, db.saveMetadata], async () => {
+export async function rememberSteamRead(expected: SteamReadSnapshot, digest: string, attemptId?: string): Promise<void> {
+  await db.transaction("rw", [db.saveSyncIntents, db.steamSyncBases, db.saveMetadata, db.careerDismissals], async () => {
     const current = await steamReadSnapshot(expected.slot, expected.account);
     if (!current || current.localRevision !== expected.localRevision || current.localSavedAt !== expected.localSavedAt
       || current.previousBase?.account !== expected.previousBase?.account || current.previousBase?.digest !== expected.previousBase?.digest) return;
     await db.steamSyncBases.put({ slot: expected.slot, account: expected.account, digest });
+    if (attemptId) await associateCareerWithSteamAccount(attemptId, expected.account);
   });
 }
 
@@ -304,8 +366,13 @@ export async function rememberSteamRead(expected: SteamReadSnapshot, digest: str
 // Public API
 // ---------------------------------------------------------------------------
 
-const LARGE_CAREER_UPGRADE_BACKUP = "Original career before the large-save upgrade";
-const FIELDWORK_UPGRADE_BACKUP = "Original career before the fieldwork upgrade";
+const SAVE_UPGRADE_BACKUPS = new Map([
+  [5, "Original career before the fieldwork upgrade"],
+  [6, "Original career before the large-save upgrade"],
+  [7, "Original career before the archive upgrade"],
+  [8, "Original career before the world history upgrade"],
+  [9, "Original career before the loan and report archive upgrade"],
+]);
 export const MAX_PREVIOUS_GENERATIONS_PER_SLOT = 3;
 export const MAX_CONFLICT_ARCHIVES_PER_SLOT = 10;
 export const MAX_ARCHIVE_LOGICAL_BYTES_PER_SLOT = 128 * 1024 * 1024;
@@ -481,8 +548,8 @@ async function archivePendingSupabaseHead(slot: number, pins: Set<string>): Prom
 async function pruneArchives(slot: number): Promise<void> {
   const archives = await db.archiveMetadata.where("slot").equals(slot).toArray();
   const protectedIds = await queuedSupabaseArchives(slot);
-  // Retain the last verified pre-fieldwork source even after several new autosaves.
-  for (const reason of [FIELDWORK_UPGRADE_BACKUP, LARGE_CAREER_UPGRADE_BACKUP]) {
+  // Retain the verified source of each format upgrade after later autosaves.
+  for (const reason of SAVE_UPGRADE_BACKUPS.values()) {
     const preUpgrade = archives.filter(row => row.reason === reason).sort(newestArchiveFirst)[0];
     if (preUpgrade) protectedIds.add(preUpgrade.id);
   }
@@ -620,10 +687,10 @@ async function commitPrepared<R extends SaveHeadMetadata>(
       if (!packed) return { record, wrote: false, payloadBytes: null, archivedBytes: 0 };
       let archivedBytes = 0;
       if (previous && previousValid) {
+        const upgradeReason = previous.schemaVersion < packed.schemaVersion ? SAVE_UPGRADE_BACKUPS.get(previous.schemaVersion) : undefined;
         const archive = await putArchive({
           id: archiveIdForPrevious(previous), slot, kind: "previous-generation", source: "local",
-          createdAt: record.savedAt, reason: previous.schemaVersion === 5 ? FIELDWORK_UPGRADE_BACKUP
-            : previous.schemaVersion < packed.schemaVersion ? LARGE_CAREER_UPGRADE_BACKUP : "Replaced by a newer local save",
+          createdAt: record.savedAt, reason: upgradeReason ?? "Replaced by a newer local save",
         }, previous);
         archivedBytes = archive.logicalBytes ?? 0;
         persistenceFaultInjector?.("after-archive-before-head");
@@ -1210,9 +1277,14 @@ export async function processSaveSyncTask(
     if (hydration.status !== "ready") return hydration.status;
     const task = hydration.task;
     const ack = await execute(task);
-    return db.transaction("rw", [db.saveMetadata, db.saveSyncIntents, db.steamSyncBases, db.saveArchives, db.archiveMetadata], async () => {
+    return db.transaction("rw", [db.saveMetadata, db.saveSyncIntents, db.steamSyncBases, db.saveArchives, db.archiveMetadata, db.careerDismissals], async () => {
       const latestStored = await db.saveSyncIntents.get(taskId);
-      if (ack) await db.steamSyncBases.put(ack);
+      if (ack) {
+        await db.steamSyncBases.put(ack);
+        if (task.target === "steam" && task.operation === "upload" && task.record.state.difficulty === "ironman") {
+          await associateCareerWithSteamAccount(careerAttemptIdOf(task.record.state), ack.account);
+        }
+      }
       if (!latestStored) return "missing" as const;
       const latest = latestStored;
       if (latest.mutationId !== mutationId) {

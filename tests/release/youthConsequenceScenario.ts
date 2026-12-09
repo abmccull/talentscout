@@ -7,6 +7,7 @@ import { expect } from "vitest";
 import type { Activity, GameState, RecommendationReview, ScoutReport } from "@/engine/core/types";
 import { getAvailableActivities, getScheduledActivityInstances } from "@/engine/core/calendar";
 import { getSeasonLength } from "@/engine/core/gameDate";
+import { readSeasonRatings } from "@/engine/players/seasonRatings";
 import {
   getEvidenceClaimOptions,
   getEvidenceNextTestOptions, getEvidenceUnknownOptions,
@@ -208,7 +209,7 @@ export async function runYouthConsequenceScenario(seed: string, outputPath: stri
         } else if (evidence.source === "seasonRating") {
           const season = Number(evidence.sourceId?.match(/_s(\d+)$/)?.[1]);
           expect(season).toBeLessThan(review.dueSeason);
-          expect(resolvePlayerEntity(state, review.playerId)?.player.seasonRatings?.some((rating) => rating.season === season)).toBe(true);
+          expect(readSeasonRatings(resolvePlayerEntity(state, review.playerId)?.player).some((rating) => rating.season === season)).toBe(true);
         } else if (evidence.source === "injury") {
           const injury = resolvePlayerEntity(state, review.playerId)?.player.injuryHistory?.injuries
             .find((entry) => entry.id === evidence.sourceId);

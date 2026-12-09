@@ -1,5 +1,6 @@
 import type { GameDate, GameState, LoanDeal } from "../core/types";
 import { gameDateOrdinal } from "../core/gameDate";
+import { readStoredLoanDeal, storedLoanId } from "../world/archivedLoanHistory";
 
 export interface AgencyLoanPlacement {
   recommendationId: string;
@@ -21,11 +22,11 @@ function unrecorded(state: GameState): AgencyLoanPlacement[] {
   const eligible = (state.loanRecommendations ?? []).filter(r => r.agencyTrial?.status === "passed" && r.scoutId === state.scout.id
     && (r.status === "accepted" || r.status === "completed") && r.loanDealId && !known?.[r.loanDealId]);
   if (!eligible.length) return [];
-  const deals = new Map([...(state.activeLoans ?? []), ...(state.loanHistory ?? [])].map(d => [d.id,d]));
+  const deals = new Map([...(state.activeLoans ?? []), ...(state.loanHistory ?? [])].map(d => [storedLoanId(d),d]));
   const starts = new Map((state.playerMovementHistory ?? []).filter(m => m.type === "loanStart" && m.loanDealId).map(m => [m.loanDealId!,m]));
   const result: AgencyLoanPlacement[] = [];
   for (const rec of eligible) {
-    const trial = rec.agencyTrial!, deal = deals.get(rec.loanDealId!), move = starts.get(rec.loanDealId!);
+    const trial = rec.agencyTrial!, deal = readStoredLoanDeal(deals.get(rec.loanDealId!)), move = starts.get(rec.loanDealId!);
     if (!deal || !move || deal.playerId !== rec.playerId || move.playerId !== rec.playerId || deal.scoutId !== rec.scoutId
       || deal.parentClubId !== trial.ownerClubId || move.fromClubId !== deal.parentClubId || deal.loanClubId !== rec.targetClubId
       || move.toClubId !== deal.loanClubId || move.contractClubId !== deal.parentClubId

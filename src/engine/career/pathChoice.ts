@@ -13,12 +13,16 @@ import type {
   IndependentTier,
   CareerTier,
   GameState,
+  JobOffer,
 } from "@/engine/core/types";
+import { getSeasonLength } from "@/engine/core/gameDate";
+import { createRNG } from "@/engine/rng";
 import {
   transitionToClubCareer,
   transitionToIndependentCareer,
 } from "./transitions";
 import { hasRequiredCoursesForTier } from "./courses";
+import { canAcceptJobOffer, generateJobOffersForTier } from "./progression";
 import {
   deriveCareerOperatingModel,
   deriveCareerRoleProfile,
@@ -29,6 +33,7 @@ import {
   deriveAgencyStrategicHealth,
   type AgencyStrategicHealth,
 } from "../finance/agency";
+import { careerPromotionWork, type CareerPromotionPortfolio, type CareerPromotionPortfolioSource } from "./promotionPortfolio";
 
 // ---------------------------------------------------------------------------
 // Independent tier requirements
@@ -84,8 +89,24 @@ export function getProfessionalPlacementReferences(state: ReferencePortfolio) {
   return { players: players.size, clubs: clubs.size, eligible: players.size >= 3 && clubs.size >= 2 };
 }
 
-function hasIntroductoryReferences(scout: Scout, portfolio?: ReferencePortfolio) {
-  return scout.careerPathChosen !== true && portfolio?.scout.id === scout.id && getProfessionalPlacementReferences(portfolio).eligible;
+export function getCareerPathRequirements(scout: Scout, portfolio?: ReferencePortfolio) {
+  const tierTwo = INDEPENDENT_TIER_REQUIREMENTS[2];
+  const references = scout.careerPathChosen !== true && portfolio?.scout.id === scout.id
+    ? getProfessionalPlacementReferences(portfolio)
+    : { players: 0, clubs: 0, eligible: false };
+  const youthDepth = scout.primarySpecialization === "youth"
+    ? { minRegisteredPlayers: 2, minReportsSubmitted: 4 }
+    : undefined;
+  return {
+    references,
+    youthDepth,
+    minReputation: tierTwo.minReputation,
+    minTierTwoBalance: tierTwo.minBalance,
+    minChoiceBalance: 500,
+    minReportsSubmitted: youthDepth && references.players >= youthDepth.minRegisteredPlayers
+      ? youthDepth.minReportsSubmitted
+      : tierTwo.minReportsSubmitted,
+  };
 }
 
 /**
@@ -110,18 +131,42 @@ export function canChooseCareerPath(
   finances: FinancialRecord,
   portfolio?: ReferencePortfolio,
 ): boolean {
+  if (scout.careerPathChosen === true || scout.careerTier < 2) return false;
+  const requirements = getCareerPathRequirements(scout, portfolio);
   return (
-    scout.careerPathChosen !== true &&
-    scout.careerTier >= 2 &&
-    (scout.reputation >= 20 || hasIntroductoryReferences(scout, portfolio)) &&
-    scout.reportsSubmitted >= 5 &&
-    finances.balance >= 500
+    (scout.reputation >= requirements.minReputation || requirements.references.eligible) &&
+    scout.reportsSubmitted >= requirements.minReportsSubmitted &&
+    finances.balance >= requirements.minChoiceBalance
   );
 }
 
 // ---------------------------------------------------------------------------
 // Path selection
 // ---------------------------------------------------------------------------
+
+type ClubPathMarket = Pick<GameState, "clubs" | "currentSeason" | "currentWeek" | "fixtures" | "jobOffers" | "scout" | "seed">;
+
+export function getClubPathOpening(state: ClubPathMarket): {
+  offer: JobOffer | undefined;
+  generatedOffers: JobOffer[];
+} {
+  const { currentSeason, currentWeek, scout } = state;
+  const existing = state.jobOffers.find(
+    (offer) => offer.tier === scout.careerTier && canAcceptJobOffer(offer, currentWeek, currentSeason),
+  );
+  const generatedOffers = existing ? [] : generateJobOffersForTier(
+    createRNG(`${state.seed}-career-path-club-s${currentSeason}w${currentWeek}`),
+    scout,
+    state.clubs,
+    currentSeason,
+    scout.careerTier,
+    getSeasonLength(state.fixtures, currentSeason),
+  );
+  const opening = existing ?? generatedOffers[0];
+  // Initial path choice has no signing payout, including in imported higher-tier careers.
+  const offer = opening && opening.tier >= 3 ? { ...opening, signingBonus: 0 } : opening;
+  return { offer, generatedOffers };
+}
 
 /**
  * Apply the chosen career path to the scout and financial record.
@@ -171,6 +216,7 @@ export type CareerTierAdvancementBlocker =
   | "reputation"
   | "balance"
   | "reports"
+  | "outcomePortfolio"
   | "retainers"
   | "employees"
   | "rolePressure"
@@ -184,6 +230,7 @@ export interface CareerTierAdvancementDecision {
   blockers: CareerTierAdvancementBlocker[];
   currentRole: CareerRoleProfile;
   targetRole?: CareerRoleProfile;
+  promotionPortfolio?: CareerPromotionPortfolio;
   agencyHealth?: Pick<
     AgencyStrategicHealth,
     "score" | "status" | "seniorAgencyReady" | "promotionBlockers"
@@ -219,7 +266,8 @@ export function attemptCareerTierAdvancement(
   scout: Scout,
   finances: FinancialRecord | undefined,
   source: CareerTierAdvancementSource,
-  portfolio?: ReferencePortfolio,
+  portfolio?: CareerPromotionPortfolioSource,
+  options?: { includePromotionReceipts?: boolean },
 ): CareerTierAdvancementResult {
   const currentTier = getAdvancementCurrentTier(scout, finances, source);
   const currentRole = deriveCareerRoleProfile({ scout, finances, tier: currentTier });
@@ -251,12 +299,21 @@ export function attemptCareerTierAdvancement(
     operatingModel: targetOperatingModel,
   });
   let agencyHealth: CareerTierAdvancementDecision["agencyHealth"];
+  const promotionPortfolio = scout.primarySpecialization === "youth" && targetTier >= 3
+    ? careerPromotionWork(portfolio?.scout.id === scout.id ? portfolio : undefined, finances, targetTier as 3 | 4 | 5,
+      source === "performanceReview" ? scout.currentClubId : undefined,
+      options?.includePromotionReceipts && (source !== "performanceReview" || Boolean(scout.currentClubId)))
+    : undefined;
 
   if (!hasRequiredCoursesForTier(
     finances?.completedCourses ?? [],
     targetTier,
   )) {
     blockers.push("qualification");
+  }
+  if (promotionPortfolio && (promotionPortfolio.points < promotionPortfolio.requiredPoints
+    || promotionPortfolio.categories < promotionPortfolio.requiredCategories)) {
+    blockers.push("outcomePortfolio");
   }
 
   if (source === "performanceReview") {
@@ -279,11 +336,16 @@ export function attemptCareerTierAdvancement(
         blockers.push("pathCommitment");
       }
       const requirement = INDEPENDENT_TIER_REQUIREMENTS[targetTier as IndependentTier];
-      if (scout.reputation < requirement.minReputation && !(targetTier === 2 && hasIntroductoryReferences(scout, portfolio))) {
+      const introductory = targetTier === 2 && scout.careerPathChosen !== true
+        ? getCareerPathRequirements(scout, portfolio)
+        : undefined;
+      if (scout.reputation < requirement.minReputation && !introductory?.references.eligible) {
         blockers.push("reputation");
       }
       if (finances.balance < requirement.minBalance) blockers.push("balance");
-      if (scout.reportsSubmitted < requirement.minReportsSubmitted) blockers.push("reports");
+      if (!promotionPortfolio && scout.reportsSubmitted < (introductory?.minReportsSubmitted ?? requirement.minReportsSubmitted)) {
+        blockers.push("reports");
+      }
       if (
         requirement.minRetainers
         && (finances.retainerContracts ?? []).filter((retainer) => retainer.status === "active").length
@@ -321,6 +383,7 @@ export function attemptCareerTierAdvancement(
     blockers,
     currentRole,
     targetRole,
+    promotionPortfolio,
     agencyHealth,
   };
   if (!decision.eligible) return { scout, finances, decision };
@@ -362,7 +425,7 @@ export function getIndependentTierRequirements(
 export function checkIndependentTierAdvancement(
   scout: Scout,
   finances: FinancialRecord,
-  portfolio?: ReferencePortfolio,
+  portfolio?: CareerPromotionPortfolioSource,
 ): IndependentTier | null {
   const result = attemptCareerTierAdvancement(
     scout,
@@ -382,7 +445,7 @@ export function advanceIndependentTier(
   scout: Scout,
   finances: FinancialRecord,
   newTier: IndependentTier,
-  portfolio?: ReferencePortfolio,
+  portfolio?: CareerPromotionPortfolioSource,
 ): { scout: Scout; finances: FinancialRecord } {
   const result = attemptCareerTierAdvancement(
     scout,

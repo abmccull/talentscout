@@ -1,4 +1,5 @@
 import { ALL_ATTRIBUTES, ALL_POSITIONS } from "@/engine/core/types";
+import { ledgerTransactionCategory } from "@/engine/finance/dashboard";
 import { readListingBids } from "@/engine/finance/settledBids";
 import type { FinancialRecord, GameState, Player } from "@/engine/core/types";
 import { getSeasonBirthYear } from "@/engine/core/seasonDate";
@@ -33,8 +34,9 @@ function cashFlow(transactions: readonly Transaction[]) {
 }
 
 function cashFlowByCategory(transactions: readonly Transaction[]) {
-  return Object.fromEntries(Object.keys(counts(transactions.map((entry) => entry.category ?? "unclassified")))
-    .map((category) => [category, cashFlow(transactions.filter((entry) => (entry.category ?? "unclassified") === category))]));
+  const categoryOf = (entry: Transaction) => ledgerTransactionCategory(entry) ?? "unclassified";
+  return Object.fromEntries(Object.keys(counts(transactions.map(categoryOf)))
+    .map((category) => [category, cashFlow(transactions.filter((entry) => categoryOf(entry) === category))]));
 }
 
 function marketplaceReceipts(transactions: readonly Transaction[], listings: FinancialRecord["reportListings"]) {
@@ -319,7 +321,7 @@ export function collectGameSystemsHealth(state: GameState, completedSeasons: num
       cashFlowProvenance: "Positive cash flows include financing; they are not earned revenue. All sums describe retained transactions, not inferred lifetime totals",
       completedSeasonIncome: seasonTransactions.reduce((sum, entry) => sum + Math.max(0, entry.amount), 0),
       completedSeasonExpenses: seasonTransactions.reduce((sum, entry) => sum + Math.max(0, -entry.amount), 0),
-      completedSeasonTransactionCategories: counts(seasonTransactions.map((entry) => entry.category ?? "unclassified")),
+      completedSeasonTransactionCategories: counts(seasonTransactions.map((entry) => ledgerTransactionCategory(entry) ?? "unclassified")),
       retainedCashFlowByCategory: cashFlowByCategory(retainedCashMovements),
       completedSeasonCashFlowByCategory: cashFlowByCategory(seasonTransactions),
       currentSeasonThroughSnapshotCashFlow: cashFlow(currentSeasonTransactions),

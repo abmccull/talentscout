@@ -56,6 +56,7 @@ import type {
   LoanDeal,
   LoanRecommendation,
   PlayerMovementEvent,
+  StoredLoanDeal,
   SystemFitResult,
   TransferRecord,
 } from "./transfers";
@@ -120,6 +121,8 @@ export interface GameState {
 
   // Scout's personal working data keyed by entity ID
   observations: Record<string, Observation>;
+  /** Shared text for archived observation situations. Recent observations keep their own text. */
+  archivedObservationText?: import("../../observation/archivedSituationText").ArchivedObservationText;
   reports: Record<string, ScoutReport>;
   /** Pending desk preparation that still requires a player-authored judgment. */
   reportWorkItems: Record<string, ReportWorkItem>;
@@ -211,6 +214,8 @@ export interface GameState {
   urgentAssessment?: import("./urgentAssessment").CareerUrgentAssessment;
   /** Pre-defined season calendar events. */
   seasonEvents: SeasonEvent[];
+  /** Latest committed seasonal decision of each authored type, bounded across rollovers. */
+  seasonalDecisionMemory?: Partial<Record<import("./calendar").SeasonalDecisionType, import("./calendar").SeasonalDecisionMemory>>;
   /** Daily schedule (used during transfer windows). */
   dailySchedule?: DaySchedule;
 
@@ -248,7 +253,7 @@ export interface GameState {
    */
   activeObservationSession?: import("../../observation/types").ObservationSession | null;
   /** The watched passages regenerate from the official fixture and the career seed on load. */
-  activeFixtureWatch?: { commentaryOnly?: true; commentaryTargetId?: string | null; fixtureId: string; currentPhase: number; focusSelections: import("./scouting").FocusSelection[]; fieldwork?: import("../../match/officialFieldworkTypes").OfficialFieldworkProgress };
+  activeFixtureWatch?: { commentaryOnly?: true; commentaryTargetId?: string | null; fixtureId: string; currentPhase: number; focusSelections: import("./scouting").FocusSelection[]; fieldwork?: import("../../match/officialFieldworkTypes").OfficialFieldworkProgress; resolutionRules?: Fixture["resolutionRules"] };
   /** Private working intentions from a completed visit, pending a real planner slot. */
   fieldworkPlans?: { sessionId: string; activity: import("./activities").Activity }[];
 
@@ -367,6 +372,8 @@ export interface GameState {
 
   /** Unix timestamp (ms) when this game save was created. */
   createdAt: number;
+  /** Unique playthrough identity, independent of the deterministic run manifest. */
+  careerAttemptId?: string;
   /** Unix timestamp (ms) of the most recent save. */
   lastSaved: number;
   /** Total weeks played across all sessions for this save. */
@@ -421,7 +428,7 @@ export interface GameState {
   /** Currently active loan deals across the league. */
   activeLoans?: LoanDeal[];
   /** Completed/terminated loan deals for history. */
-  loanHistory?: LoanDeal[];
+  loanHistory?: StoredLoanDeal[];
   /** Loan recommendations made by the scout. */
   loanRecommendations?: LoanRecommendation[];
 }

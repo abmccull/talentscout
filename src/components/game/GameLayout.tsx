@@ -375,11 +375,12 @@ export function GameLayout({
   const [seenNav, setSeenNav] = useState<Set<GameScreen>>(() => loadSeenNav());
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [isMobileViewport, setIsMobileViewport] = useState(false);
+  const layoutRef = useRef<HTMLDivElement>(null);
+  const mobileNavRef = useRef<HTMLElement>(null);
   const mainRef = useRef<HTMLElement | null>(null);
   const sidebarRef = useRef<HTMLElement | null>(null);
   const menuButtonRef = useRef<HTMLButtonElement | null>(null);
   const sidebarCloseRef = useRef<HTMLButtonElement | null>(null);
-  const previousScreenRef = useRef<GameScreen | null>(null);
 
   useEffect(() => {
     const media = window.matchMedia("(max-width: 767px)");
@@ -417,12 +418,28 @@ export function GameLayout({
     // deeply placed action is brought into view. Reset both scroll owners so
     // the next workspace always opens with its title and primary context.
     window.scrollTo({ top: 0, left: 0, behavior: "auto" });
-    if (previousScreenRef.current !== null && previousScreenRef.current !== currentScreen) {
-      main.focus({ preventScroll: true });
-    }
-
-    previousScreenRef.current = currentScreen;
   }, [currentScreen]);
+
+  useEffect(() => {
+    const layout = layoutRef.current;
+    const nav = mobileNavRef.current;
+    if (!layout || !nav) return;
+    const updateClearance = () => {
+      const height = nav.getBoundingClientRect().height;
+      if (height > 0) {
+        layout.style.setProperty("--game-mobile-nav-clearance", `calc(${height}px + 1rem)`);
+      } else {
+        layout.style.removeProperty("--game-mobile-nav-clearance");
+      }
+    };
+    updateClearance();
+    const observer = new ResizeObserver(updateClearance);
+    observer.observe(nav);
+    return () => {
+      observer.disconnect();
+      layout.style.removeProperty("--game-mobile-nav-clearance");
+    };
+  }, [chrome, hasGame, specialization]);
 
   if (!hasGame) return null;
 
@@ -544,7 +561,7 @@ export function GameLayout({
   const firstHourMobileActive = "text-[color:var(--primary)]";
 
   return (
-    <div className="flex min-h-screen bg-[#090b0e]">
+    <div ref={layoutRef} className="flex min-h-screen bg-[#090b0e]">
       <a
         href="#game-main"
         className="fixed left-3 top-3 z-[70] -translate-y-20 rounded-lg bg-amber-400 px-4 py-2 text-sm font-semibold text-zinc-950 transition focus:translate-y-0"
@@ -564,14 +581,14 @@ export function GameLayout({
 
       {!watchChrome && (
       <>
-      <header className="fixed inset-x-0 top-0 z-30 grid h-14 grid-cols-[5.5rem_minmax(0,1fr)_5.5rem] items-center border-b border-white/10 bg-[#0b0e12]/95 px-2 backdrop-blur md:hidden">
+      <header className="fixed inset-x-0 top-0 z-30 grid min-h-14 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-1 border-b border-white/10 bg-[#0b0e12]/95 px-2 backdrop-blur md:hidden">
         <div className="flex items-center">
           <button
             ref={menuButtonRef}
             onClick={() => setSidebarOpen(true)}
             disabled={guidedSessionActive && !allowsFiledCaseReview(currentGuidedTask, hasFiledReport, "dashboard")}
             title={guidedSessionActive ? "Finish the highlighted tutorial step first" : undefined}
-            className={`flex h-11 w-11 items-center justify-center rounded-lg text-zinc-300 transition hover:bg-white/5 hover:text-white focus-visible:outline focus-visible:outline-2 ${firstHourFocus} disabled:cursor-not-allowed disabled:opacity-35 disabled:hover:bg-transparent`}
+            className={`flex size-[44px] shrink-0 items-center justify-center rounded-lg text-zinc-300 transition hover:bg-white/5 hover:text-white focus-visible:outline focus-visible:outline-2 ${firstHourFocus} disabled:cursor-not-allowed disabled:opacity-35 disabled:hover:bg-transparent`}
             aria-label="Open navigation menu"
             aria-expanded={sidebarOpen}
             aria-controls="game-nav-sidebar"
@@ -580,9 +597,10 @@ export function GameLayout({
           </button>
         </div>
         <div className="min-w-0 text-center">
-          <p className="truncate text-sm font-semibold text-white">{activeWorkspaceLabel}</p>
-          <p className="text-xs font-medium uppercase tracking-[0.16em] text-[color:var(--muted-foreground)]">
-            Week {currentWeek} · Season {currentSeason}
+          <p className="text-sm font-semibold leading-tight text-white [overflow-wrap:anywhere]">{activeWorkspaceLabel}</p>
+          <p className="flex flex-wrap items-center justify-center gap-x-1.5 text-eyebrow font-medium text-quiet">
+            <span>Week {currentWeek}</span>
+            <span>Season {currentSeason}</span>
           </p>
         </div>
         <div className="flex items-center justify-end">
@@ -592,7 +610,7 @@ export function GameLayout({
             onClick={() => handleNavClick("inbox")}
             disabled={isGuidedNavigationLocked("inbox")}
             title={isGuidedNavigationLocked("inbox") ? "Finish the highlighted tutorial step first" : undefined}
-            className={`relative flex h-11 w-11 items-center justify-center rounded-lg text-zinc-300 transition hover:bg-white/5 hover:text-white focus-visible:outline focus-visible:outline-2 ${firstHourFocus} disabled:cursor-not-allowed disabled:opacity-35 disabled:hover:bg-transparent`}
+            className={`relative flex size-[44px] shrink-0 items-center justify-center rounded-lg text-zinc-300 transition hover:bg-white/5 hover:text-white focus-visible:outline focus-visible:outline-2 ${firstHourFocus} disabled:cursor-not-allowed disabled:opacity-35 disabled:hover:bg-transparent`}
             aria-label={unreadCount > 0 ? `Open inbox, ${unreadCount} unread` : "Open inbox"}
           >
             <Bell size={20} aria-hidden="true" />
@@ -623,7 +641,7 @@ export function GameLayout({
         aria-hidden={mobileDrawerHidden || undefined}
         inert={mobileDrawerHidden || undefined}
         className={`
-        fixed inset-y-0 left-0 z-50 flex w-72 md:w-60 flex-col border-r border-white/10 bg-[#0b0e12]
+        fixed inset-y-0 left-0 z-50 flex w-72 max-w-[calc(100vw-1rem)] shrink-0 flex-col md:w-[min(12rem,24vw)] lg:w-[min(15rem,24vw)] border-r border-white/10 bg-[#0b0e12]
         transform transition-transform duration-200 ease-in-out
         md:static md:translate-x-0
         ${sidebarOpen ? "translate-x-0" : "-translate-x-full"}
@@ -631,7 +649,7 @@ export function GameLayout({
       `}>
         <div className="border-b border-white/10 p-4">
           <div className="flex items-center justify-between">
-            <h1 className="font-editorial text-2xl tracking-tight">
+            <h1 className="min-w-0 font-editorial text-2xl tracking-tight [overflow-wrap:anywhere]">
               Talent<span className="text-[var(--primary)]">Scout</span>
             </h1>
             {/* Close button visible only on mobile */}
@@ -730,7 +748,7 @@ export function GameLayout({
                       </span>
                     )}
                     {isNew && !isLocked && lockState !== "preview" && (
-                      <span className="rounded-full bg-[color:var(--success)]/20 px-1.5 py-0.5 text-eyebrow font-bold text-[color:var(--success)]">
+                      <span className="rounded-full bg-[color:var(--success)]/20 px-1.5 py-0.5 text-eyebrow font-bold text-[var(--foreground)]">
                         New
                       </span>
                     )}
@@ -797,10 +815,9 @@ export function GameLayout({
       {/* Main Content — extra top padding on mobile for hamburger button */}
       {useYouthEarlyAccessNav && (
         <nav
+          ref={mobileNavRef}
           aria-label="Youth Scout workspace"
-          className={`fixed inset-x-0 bottom-0 z-30 grid h-[calc(4rem+env(safe-area-inset-bottom))] border-t border-white/10 bg-[#0b0e12]/98 px-1 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden ${
-            youthWorkspaceItems.length <= 2 ? "grid-cols-2" : youthWorkspaceItems.length <= 4 ? "grid-cols-4" : "grid-cols-6"
-          }`}
+          className="fixed inset-x-0 bottom-0 z-30 flex min-h-[calc(4rem+env(safe-area-inset-bottom))] flex-wrap border-t border-white/10 bg-[#0b0e12]/98 px-[4px] pb-[env(safe-area-inset-bottom)] text-xs backdrop-blur md:hidden"
         >
           {youthWorkspaceItems.map(({ screen, label, icon: Icon }) => {
             const isActive = activeNavScreen === screen;
@@ -813,7 +830,7 @@ export function GameLayout({
                 disabled={isTutorialLocked}
                 title={isTutorialLocked ? "Finish the highlighted tutorial step first" : undefined}
                 aria-current={isActive ? "page" : undefined}
-                className={`flex min-h-11 min-w-0 flex-col items-center justify-center gap-1 rounded-md px-0.5 text-xs font-semibold transition focus-visible:outline focus-visible:outline-2 ${firstHourFocus} ${
+                className={`flex min-h-[44px] min-w-[min(44px,100%)] max-w-full flex-[1_0_auto] flex-col items-center justify-center gap-1 rounded-md px-0.5 py-[4px] text-xs font-semibold transition focus-visible:outline focus-visible:outline-2 ${firstHourFocus} ${
                   isTutorialLocked
                     ? "cursor-not-allowed text-zinc-600 opacity-40"
                     : isActive
@@ -822,7 +839,7 @@ export function GameLayout({
                 }`}
               >
                 <Icon size={18} aria-hidden="true" />
-                <span className="max-w-full truncate">{label}</span>
+                <span className="max-w-full text-center leading-tight [overflow-wrap:break-word]">{label}</span>
               </button>
             );
           })}
@@ -838,7 +855,7 @@ export function GameLayout({
         className={`relative min-w-0 flex-1 overflow-x-clip lg:overflow-auto bg-[var(--background)] focus:outline-none ${
           watchChrome
             ? "pt-12"
-            : `game-mobile-safe-scroll pt-14 md:pt-0 ${useYouthEarlyAccessNav ? "pb-[calc(5rem+env(safe-area-inset-bottom))] md:pb-0" : ""}`
+            : `game-mobile-safe-scroll pt-14 md:pt-0 ${useYouthEarlyAccessNav ? "pb-[var(--game-mobile-nav-clearance,calc(5rem+env(safe-area-inset-bottom)))] md:pb-0" : ""}`
         }`}
       >
         {saveRecoveryNotice && (
@@ -883,6 +900,7 @@ export function GameLayout({
         )}
         {!watchChrome && guidedSessionActive && <div className="relative z-20 flex justify-end px-3"><GuidedChecklist /></div>}
         {!watchChrome && <AchievementToast />}
+        <div id="game-mentor-inline" className="mx-auto max-w-6xl px-4 pt-3 empty:hidden sm:px-8" />
         {children}
       </main>
     </div>

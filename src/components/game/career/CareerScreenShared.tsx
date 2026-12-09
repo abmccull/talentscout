@@ -10,11 +10,32 @@ import {
   TrendingUp,
 } from "lucide-react";
 import type { JobOffer, PerformanceReview } from "@/engine/core/types";
+import { calculateSigningBonus } from "@/engine/finance/clubBonuses";
 import type {
   CareerMetricTileProps,
   CareerTimelineEntry,
+  getOverseasEmploymentContext,
 } from "./careerScreenModel";
-import { formatBalance, formatSalary } from "./careerScreenModel";
+import { contractCurrency, formatBalance, formatSalary } from "./careerScreenModel";
+
+const contractPercent = new Intl.NumberFormat("en-GB", { style: "percent", maximumFractionDigits: 2 });
+
+export function OverseasEmploymentNotice({ employment, onOpenWorld }: {
+  employment: NonNullable<ReturnType<typeof getOverseasEmploymentContext>>;
+  onOpenWorld: () => void;
+}) {
+  return (
+    <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1" data-testid="overseas-employment-context">
+      <p className="text-sm text-zinc-300">
+        Employer in {employment.employerCountry} · Based in {employment.homeCountry}
+        {employment.remainingTravelBudget !== null && (
+          <> · £{employment.remainingTravelBudget.toLocaleString("en-GB")} club travel allowance remaining</>
+        )}
+      </p>
+      <Button type="button" variant="outline" size="sm" className="min-h-11" onClick={onOpenWorld}>Open World</Button>
+    </div>
+  );
+}
 
 function metricToneClass(tone: CareerMetricTileProps["tone"]): string {
   switch (tone) {
@@ -55,12 +76,12 @@ export function CareerMetricTile({
   tone = "default",
 }: CareerMetricTileProps) {
   return (
-    <div className="rounded-2xl border border-white/8 bg-black/25 p-4">
-      <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-zinc-500">
+    <div className="min-w-0 rounded-lg border border-[var(--border)] bg-[var(--surface)] p-3">
+      <p className="text-meta font-semibold text-quiet [overflow-wrap:anywhere]">
         {label}
       </p>
-      <p className={`mt-2 text-xl font-semibold ${metricToneClass(tone)}`}>{value}</p>
-      {helper && <p className="mt-1 text-xs text-zinc-400">{helper}</p>}
+      <p className={`mt-1 text-xl font-semibold tabular-nums [overflow-wrap:anywhere] ${metricToneClass(tone)}`}>{value}</p>
+      {helper && <p className="mt-1 text-meta text-quiet [overflow-wrap:anywhere]">{helper}</p>}
     </div>
   );
 }
@@ -98,12 +119,34 @@ interface JobOfferCardProps {
   onDecline: () => void;
 }
 
+type JobOfferPerformanceFields = Pick<JobOffer, "objectives" | "signingBonus" | "performanceBonusRate" | "educationBudget" | "severanceWeeks">;
+
+export function JobOfferPerformanceTerms({ terms }: { terms: JobOfferPerformanceFields }) {
+  const { objectives, signingBonus, performanceBonusRate, educationBudget, severanceWeeks } = terms;
+  return (
+    <div className="space-y-2 text-sm text-zinc-300">
+      {objectives && (
+        <p>
+          {objectives.reportsPerSeason} new cases with filed reports · {objectives.minimumAverageQuality}+ quality · {objectives.successfulRecommendations} signing{objectives.successfulRecommendations === 1 ? "" : "s"}
+        </p>
+      )}
+      <p className="flex flex-wrap gap-x-3 gap-y-1">
+        {signingBonus !== undefined && signingBonus > 0 && <span>{contractCurrency.format(signingBonus)} signing bonus</span>}
+        {performanceBonusRate !== undefined && <span>{contractPercent.format(performanceBonusRate)} contract performance rate</span>}
+        {educationBudget !== undefined && <span>{educationBudget > 0 ? `${contractCurrency.format(educationBudget)} education budget` : "No education budget"}</span>}
+        {severanceWeeks !== undefined && <span>{severanceWeeks} weeks severance</span>}
+      </p>
+    </div>
+  );
+}
+
 export function JobOfferCard({
   clubName,
   offer,
   onAccept,
   onDecline,
 }: JobOfferCardProps) {
+  const signingBonus = calculateSigningBonus(offer);
   return (
     <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/5 p-4">
       <div className="mb-3 flex items-start justify-between">
@@ -138,29 +181,15 @@ export function JobOfferCard({
           <span className="text-amber-400">Week {offer.expiresWeek}</span>
         </div>
       </div>
-      {offer.objectives && (
+      {(offer.objectives || signingBonus > 0) && (
         <div className="mb-3 rounded-md border border-white/10 bg-black/20 p-2.5">
-          <p className="mb-1 text-[10px] font-semibold uppercase tracking-wide text-zinc-500">
-            Success measures
-          </p>
-          <div className="grid grid-cols-3 gap-2 text-[10px] text-zinc-300">
-            <span>{offer.objectives.reportsPerSeason} reports</span>
-            <span>{offer.objectives.minimumAverageQuality}+ quality</span>
-            <span>{offer.objectives.successfulRecommendations} signings</span>
-          </div>
-          <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-[10px] text-zinc-500">
-            {(offer.signingBonus ?? 0) > 0 && (
-              <span>{formatBalance(offer.signingBonus ?? 0)} signing bonus</span>
-            )}
-            <span>{Math.round((offer.performanceBonusRate ?? 0) * 100)}% performance upside</span>
-            <span>
-              {offer.educationBudget
-                ? `${formatBalance(offer.educationBudget)} education`
-                : "No education budget"}
-            </span>
-            <span>{offer.severanceWeeks ?? 0} weeks severance</span>
-            {offer.travelBudget !== undefined && <span>{formatBalance(offer.travelBudget)} travel allowance</span>}
-          </div>
+          {offer.objectives && (
+            <p className="mb-1 text-[10px] font-semibold uppercase tracking-wide text-zinc-500">
+              Success measures
+            </p>
+          )}
+          <JobOfferPerformanceTerms terms={{ ...offer, signingBonus }} />
+          {offer.travelBudget !== undefined && <p className="mt-2 text-sm text-zinc-300">{formatBalance(offer.travelBudget)} travel allowance</p>}
         </div>
       )}
       <div className="flex gap-2">

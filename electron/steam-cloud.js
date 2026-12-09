@@ -2,7 +2,7 @@
 
 const { createHash } = require("node:crypto");
 const { gzipSync, gunzipSync } = require("node:zlib");
-const { CURRENT_SAVE_SCHEMA_VERSION, supportsSaveSchema, packSaveRecord } = require("./save-rating-codec");
+const { CURRENT_SAVE_SCHEMA_VERSION, SUPPORTED_SAVE_SCHEMA_VERSIONS, supportsSaveSchema, packSaveRecord } = require("./save-rating-codec");
 const { MAX_SAVE_PAYLOAD_BYTES, decodeUtf8SavePayload } = require("./save-transfer");
 
 const STEAM_USER_QUOTA_BYTES = 12 * 1024 * 1024;
@@ -10,9 +10,13 @@ const INDEX_FILE = "talentscout_meta_index.json";
 const INDEX_LIMIT = 4096;
 const PREFIX = "TSGZ1:";
 
+function cloudDisabled(cloud) {
+  return cloud.isEnabledForAccount?.() === false || cloud.isEnabledForApp?.() === false;
+}
+
 function assertCloudEnabled(cloud) {
   if (!cloud) throw new Error("Steam Cloud is unavailable.");
-  if (cloud.isEnabledForAccount?.() === false || cloud.isEnabledForApp?.() === false) {
+  if (cloudDisabled(cloud)) {
     throw new Error("Steam Cloud is disabled. Enable it for this game in Steam settings to sync.");
   }
   return cloud;
@@ -270,7 +274,7 @@ const ACCOUNT_FILES = 64;
 const REVISION_INDEX = "talentscout_revisions.json";
 const HEX = "[a-f0-9]{64}";
 const REVISION_NAME = new RegExp(`^tsv([1-9][0-9]*)_([0-5])_([sd])_(${HEX})_(root|${HEX}(?:-${HEX})?)\\.json$`);
-const LEGACY_BASE = new RegExp(`^tsv[567]_base_([0-5])_(${HEX})\\.json$`);
+const LEGACY_BASE = new RegExp(`^tsv(?:${SUPPORTED_SAVE_SCHEMA_VERSIONS.join("|")})_base_([0-5])_(${HEX})\\.json$`);
 
 function readCache(cloud, files) {
   try {
@@ -470,8 +474,8 @@ function commitRevision(cloud, slot, binary, encoding, guard, deletedAt) {
     // descendant until the marker exists so replay cannot resurrect that root.
     const needsLegacyMarker = node.parents.some(parent => published.revisions.some(base =>
       base.slot === slot && base.kind === "legacy" && base.id === parent) &&
-      ![5, 6, 7].some(v => published.files.has(`tsv${v}_base_${slot}_${parent}.json`)));
-    const upgradeSource = [6, 7].some(v => v > (node.version ?? 0) && published.files.has(`tsv${v}_base_${slot}_${node.id}.json`));
+      !SUPPORTED_SAVE_SCHEMA_VERSIONS.some(v => published.files.has(`tsv${v}_base_${slot}_${parent}.json`)));
+    const upgradeSource = SUPPORTED_SAVE_SCHEMA_VERSIONS.some(v => v > (node.version ?? 5) && published.files.has(`tsv${v}_base_${slot}_${node.id}.json`));
     if (!needsLegacyMarker && !upgradeSource && node.slot === slot && node.kind !== "legacy" && obsolete.has(node.id) &&
         !published.heads.some(head => head === node || head.parents.includes(node.id))) cloud.deleteFile(node.name);
   }
@@ -484,4 +488,49 @@ function commitRevision(cloud, slot, binary, encoding, guard, deletedAt) {
   return id;
 }
 
-module.exports = { ...legacy, commitRevision, readRevision, listRevisions, ACCOUNT_BYTES, ACCOUNT_FILES };
+const DISMISSAL_LIMIT = 2048;
+
+function dismissalFile(attemptId) {
+  if (typeof attemptId !== "string" || !/^(?:career_[a-f0-9]{32}|legacy_[a-f0-9]{16})$/.test(attemptId)) {
+    throw new Error("Invalid career attempt identity.");
+  }
+  return `talentscout_dismissal_${attemptId}.json`;
+}
+
+function dismissalRecord(receipt, attemptId) {
+  if (!receipt || receipt.attemptId !== attemptId || receipt.reason !== "ironman-fired"
+    || typeof receipt.scoutName !== "string" || !receipt.scoutName.length || receipt.scoutName.length > 128
+    || typeof receipt.clubName !== "string" || !receipt.clubName.length || receipt.clubName.length > 128
+    || !Number.isSafeInteger(receipt.season) || receipt.season < 1
+    || !Number.isSafeInteger(receipt.week) || receipt.week < 1) throw new Error("Invalid Ironman dismissal receipt.");
+  const { reason, scoutName, clubName, season, week } = receipt;
+  return { attemptId, reason, scoutName, clubName, season, week };
+}
+
+function readCareerDismissal(cloud, attemptId) {
+  const name = dismissalFile(attemptId);
+  if (!cloud || cloudDisabled(cloud)) return null;
+  const raw = readBounded(cloud, inventory(cloud), name, DISMISSAL_LIMIT);
+  return raw === null ? null : dismissalRecord(JSON.parse(raw), attemptId);
+}
+
+function writeCareerDismissal(cloud, receipt) {
+  assertCloudEnabled(cloud);
+  const attemptId = receipt?.attemptId;
+  const name = dismissalFile(attemptId);
+  const files = inventory(cloud);
+  const current = readBounded(cloud, files, name, DISMISSAL_LIMIT);
+  if (current !== null) return dismissalRecord(JSON.parse(current), attemptId);
+  const serialized = JSON.stringify(dismissalRecord(receipt, attemptId));
+  const bytes = Buffer.byteLength(serialized);
+  if (bytes > DISMISSAL_LIMIT || files.size >= ACCOUNT_FILES
+    || [...files.values()].reduce((sum, size) => sum + size, bytes) > ACCOUNT_BYTES) {
+    throw new Error("Steam Cloud is full for this Ironman receipt. It remains recorded on this device.");
+  }
+  if (!cloud.writeFile(name, serialized)) throw new Error("Steam Cloud refused the Ironman dismissal receipt.");
+  const verified = readCareerDismissal(cloud, attemptId);
+  if (!verified) throw new Error("The Ironman dismissal receipt could not be verified in Steam Cloud.");
+  return verified;
+}
+
+module.exports = { ...legacy, commitRevision, readRevision, listRevisions, readCareerDismissal, writeCareerDismissal, ACCOUNT_BYTES, ACCOUNT_FILES };

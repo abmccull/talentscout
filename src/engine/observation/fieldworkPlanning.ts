@@ -29,8 +29,10 @@ export function isVisitChoice(state: GameState, sessionId: string, activity: Act
     return activity.type === "followUpSession" && !activity.eyeTestFollowUp && Boolean(activity.targetId && entry.fieldworkRoster?.includes(activity.targetId))
       && activity.fieldVisitReturn.sourceSessionId === sessionId && ["smallSided", "fullPitch"].includes(activity.fieldVisitReturn.match);
   }
-  if (activity.eyeTestFollowUp) return activity.type === "followUpSession" && validReturnWatch(activity.eyeTestFollowUp) &&
-    entry.eyeTestMarks?.some(mark => !mark.contextual && mark.id === activity.eyeTestFollowUp!.markId && mark.playerId === activity.targetId);
+  const booking = activity.eyeTestFollowUp;
+  if (booking) return activity.type === "followUpSession" && validReturnWatch(booking) &&
+    (entry.eyeTestMarks?.some(mark => !mark.contextual && mark.id === booking.markId && mark.playerId === activity.targetId)
+      || (entry.eyeTestFollowUp?.markId === booking.markId && entry.eyeTestFollowUp.playerId === activity.targetId));
   return true;
 }
 

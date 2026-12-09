@@ -5,6 +5,7 @@ import type {
   Club,
   FinancialRecord,
   GameState,
+  JobOffer,
   NewGameConfig,
   Player,
   RetainerContract,
@@ -23,6 +24,7 @@ import {
   transitionToClubEmployment,
   updateReputation,
 } from "@/engine/career";
+import { getClubPathOpening } from "@/engine/career/pathChoice";
 import { monthlyEquivalentOfWeeklyAmount } from "@/engine/core/annualization";
 import {
   applyLegacyPerks,
@@ -44,6 +46,7 @@ import type {
   GetState,
   SetState,
 } from "@/stores/actions/types";
+import { completedPromotionWork } from "../fixtures/careerPromotion";
 
 const CONFIG: NewGameConfig = {
   scoutFirstName: "Organic",
@@ -203,14 +206,14 @@ function careerState(scout: Scout, finances: FinancialRecord): GameState {
   } as unknown as GameState;
 }
 
-function choosePathThroughStore(state: GameState, path: "club" | "independent"): GameState {
+function choosePathThroughStore(state: GameState, path: "club" | "independent", reviewedOffer?: JobOffer): GameState {
   let store = { gameState: state } as unknown as GameStoreState;
   const get: GetState = () => store;
   const set: SetState = (partial) => {
     const update = typeof partial === "function" ? partial(store) : partial;
     store = { ...store, ...update };
   };
-  createFinanceActions(get, set).chooseCareerPath(path);
+  createFinanceActions(get, set).chooseCareerPath(path, reviewedOffer);
   return store.gameState as GameState;
 }
 
@@ -245,6 +248,32 @@ describe("organic career journey", () => {
     const choicePoint = careerState(tierTwo.scout, tierTwo.finances);
     const independent = choosePathThroughStore(structuredClone(choicePoint), "independent");
     const employed = choosePathThroughStore(structuredClone(choicePoint), "club");
+    const { offer, generatedOffers } = getClubPathOpening(choicePoint);
+    expect(choicePoint.jobOffers).toEqual([]);
+    expect(choicePoint.scout.careerPathChosen).toBe(false);
+    expect(offer).toBeDefined();
+    expect(choosePathThroughStore(choicePoint, "club", offer)).toEqual(employed);
+    expect(choosePathThroughStore(choicePoint, "club", { ...generatedOffers[0], salary: 1 })).toBe(choicePoint);
+    const existingOffer = { ...generatedOffers[0], id: "available-club-offer", salary: 901 };
+    const withExistingOffer = { ...choicePoint, jobOffers: [existingOffer] };
+    expect(getClubPathOpening(withExistingOffer)).toEqual({ offer: existingOffer, generatedOffers: [] });
+    expect(choosePathThroughStore(withExistingOffer, "club", offer)).toBe(withExistingOffer);
+    expect(choosePathThroughStore(withExistingOffer, "club", existingOffer).scout.salary).toBe(901);
+    const noExtras = { ...existingOffer, performanceBonusRate: 0, severanceWeeks: 0, educationBudget: 0, travelBudget: 0 };
+    const withNoExtras = { ...choicePoint, jobOffers: [noExtras] };
+    expect(choosePathThroughStore(withNoExtras, "club", noExtras).scout.employmentContract).toMatchObject({
+      performanceBonusRate: 0, severanceWeeks: 0, educationBudget: 0, travelBudget: 0,
+    });
+    const legacyOpening = {
+      ...choicePoint,
+      scout: { ...choicePoint.scout, careerTier: 3 as const },
+      jobOffers: [{ ...existingOffer, tier: 3 as const, signingBonus: undefined }],
+    };
+    const reviewedOpening = getClubPathOpening(legacyOpening).offer;
+    expect(reviewedOpening?.signingBonus).toBe(0);
+    const legacyEmployment = choosePathThroughStore(legacyOpening, "club", reviewedOpening);
+    expect(legacyEmployment.scout.employmentContract?.signingBonus).toBe(0);
+    expect(legacyEmployment.finances?.balance).toBe(legacyOpening.finances?.balance);
 
     expect(independent.scout).toMatchObject({
       careerPath: "independent",
@@ -326,22 +355,26 @@ describe("organic career journey", () => {
     const tierThreeNumber = checkIndependentTierAdvancement(
       leadershipWork,
       leadershipFinances,
+      completedPromotionWork(leadershipWork, "client_1"),
     );
     expect(tierThreeNumber).toBe(3);
     const tierThree = advanceIndependentTier(
       leadershipWork,
       leadershipFinances,
       tierThreeNumber!,
+      completedPromotionWork(leadershipWork, "client_1"),
     );
     const tierFourNumber = checkIndependentTierAdvancement(
       tierThree.scout,
       tierThree.finances,
+      completedPromotionWork(tierThree.scout, "client_1"),
     );
     expect(tierFourNumber).toBe(4);
     const tierFour = advanceIndependentTier(
       tierThree.scout,
       tierThree.finances,
       tierFourNumber!,
+      completedPromotionWork(tierThree.scout, "client_1"),
     );
 
     const promotedState = careerState(tierFour.scout, tierFour.finances);
@@ -414,11 +447,13 @@ describe("organic career journey", () => {
     expect(checkIndependentTierAdvancement(
       independentScout,
       qualifiedBusiness,
+      completedPromotionWork(independentScout, "client_1"),
     )).toBeNull();
     expect(advanceIndependentTier(
       independentScout,
       qualifiedBusiness,
       4,
+      completedPromotionWork(independentScout, "client_1"),
     ).scout.careerTier).toBe(3);
 
     const withQualification = {
@@ -429,6 +464,7 @@ describe("organic career journey", () => {
       independentScout,
       withQualification,
       "independentMilestone",
+      completedPromotionWork(independentScout, "client_1"),
     );
     expect(independentPromotion.decision).toMatchObject({
       eligible: true,
@@ -450,6 +486,7 @@ describe("organic career journey", () => {
       clubScout,
       qualifiedBusiness,
       "performanceReview",
+      completedPromotionWork(clubScout, "academy_fc"),
     );
     expect(blockedClubReview.decision.blockers).toContain("qualification");
     expect(blockedClubReview.scout.careerTier).toBe(3);
@@ -458,6 +495,7 @@ describe("organic career journey", () => {
       clubScout,
       withQualification,
       "performanceReview",
+      completedPromotionWork(clubScout, "academy_fc"),
     );
     expect(clubPromotion.decision).toMatchObject({
       eligible: true,

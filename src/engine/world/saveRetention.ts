@@ -7,10 +7,22 @@ import type {
   PlayerMovementEvent,
 } from "@/engine/core/types";
 import type { ObservationSituationSnapshot } from "@/engine/observation/situations";
+import { compactArchivedObservationText } from "@/engine/observation/archivedSituationText";
+import { compactArchivedDecisionEvidence } from "@/engine/reports/archivedDecisionEvidence";
 import { compactPlayerDevelopmentHistory } from "@/engine/world/developmentEnvironment";
+import { compactSeasonRatings } from "@/engine/players/seasonRatings";
 import { compactArchivedClubProfiles } from "./worldHistoryClubProfiles";
 import { archiveSettledBids } from "../finance/settledBids";
+import { compactSettledLoanWages } from "./loanWageArchive";
+import { compactArchivedLoanHistory } from "./archivedLoanHistory";
 import { packArchivedMovement, readArchivedMovement, readArchivedMovements } from "./archivedMovements";
+import {
+  archivedPlayerSeasonId,
+  compactArchivedSeasonSnapshots,
+  packArchivedPlayerSeason,
+  readArchivedClubSeason,
+  readArchivedPlayerSeason,
+} from "./archivedSeasonSnapshots";
 import {
   sortPlayerMovementArchiveSummaries,
   summarizePlayerMovement,
@@ -107,12 +119,17 @@ function serializedByteLength(value: unknown): number {
   return serialized === undefined ? 0 : utf8Encoder.encode(serialized).byteLength;
 }
 
+function retentionCollectionBytes(state: GameState, key: SaveRetentionCollectionKey): number {
+  const bytes = serializedByteLength(state[key]);
+  return key === "observations" ? bytes + serializedByteLength(state.archivedObservationText) : bytes;
+}
+
 /** Exact UTF-8 attribution used by release-soak diagnostics, never persisted. */
 export function measureSaveRetentionFootprint(state: GameState): SaveRetentionFootprint {
   const collections = Object.fromEntries(
     SAVE_RETENTION_COLLECTION_KEYS.map((key) => [
       key,
-      serializedByteLength(state[key]),
+      retentionCollectionBytes(state, key),
     ]),
   ) as Record<SaveRetentionCollectionKey, number>;
 
@@ -149,8 +166,8 @@ function publishCompactionSample(
     SAVE_RETENTION_COLLECTION_KEYS.map((key) => [key, 0]),
   ) as Record<SaveRetentionCollectionKey, number>;
   for (const key of measuredKeys) {
-    collectionDeltas[key] = serializedByteLength(beforeState[key])
-      - serializedByteLength(afterState[key]);
+    collectionDeltas[key] = retentionCollectionBytes(beforeState, key)
+      - retentionCollectionBytes(afterState, key);
   }
   saveRetentionObserver({
     phase,
@@ -218,7 +235,8 @@ function projectWorldHistoryMovementSummaries(
     // Backfill a legacy ID-only player row. This is intentionally narrower
     // than the all-movements pass below: its player/season checks stop a
     // malformed ID from being reattached to the wrong archive row.
-    for (const player of season.players) {
+    for (const stored of season.players) {
+      const player = readArchivedPlayerSeason(stored);
       for (const movementId of player.movementEventIds) {
         const movement = movementsById.get(movementId);
         if (
@@ -248,12 +266,15 @@ function projectWorldHistoryMovementSummaries(
 
     return {
       ...seasonWithoutSummaries,
-      players: season.players.map((player) => ({
-        ...player,
+      players: season.players.map((stored) => {
+        const player = readArchivedPlayerSeason(stored);
         // Keep the established ID field as a compact compatibility pointer,
         // but never let it retain an unresolved legacy ledger reference.
-        movementEventIds: player.movementEventIds.filter((id) => projectedMovementIds.has(id)),
-      })),
+        const movementEventIds = player.movementEventIds.filter((id) => projectedMovementIds.has(id));
+        return movementEventIds.length === player.movementEventIds.length
+          ? stored
+          : packArchivedPlayerSeason({ ...player, movementEventIds });
+      }),
       ...(playerMovementSummaries.length > 0
         ? { playerMovementSummaries }
         : {}),
@@ -295,6 +316,7 @@ function compactPlayerRecord(
   currentSeason: number,
   preserveFullDossierHistory = false,
 ): Player {
+  const seasonRatings = compactSeasonRatings(player.seasonRatings);
   const developmentHistory = player.developmentHistory
     ? compactPlayerDevelopmentHistory(
       player.id,
@@ -330,6 +352,7 @@ function compactPlayerRecord(
   if (
     developmentHistory === player.developmentHistory
     && compactedInjuryHistory === player.injuryHistory
+    && seasonRatings === player.seasonRatings
   ) {
     return player;
   }
@@ -337,6 +360,7 @@ function compactPlayerRecord(
     ...player,
     ...(developmentHistory ? { developmentHistory } : {}),
     ...(compactedInjuryHistory ? { injuryHistory: compactedInjuryHistory } : {}),
+    ...(seasonRatings && seasonRatings !== player.seasonRatings && { seasonRatings }),
   };
 }
 
@@ -409,7 +433,7 @@ function compactHistoricalObservation(
     culturalCalendarWindowIds: _sourceCalendarWindowIds,
     ...visibleSituation
   } = observation.situation;
-  const situation: ObservationSituationSnapshot = {
+  const situation: NonNullable<Observation["situation"]> = {
     ...visibleSituation,
     atmosphereEventIds: [],
     signalByDomain: {} as ObservationSituationSnapshot["signalByDomain"],
@@ -548,8 +572,9 @@ export function collectCausallyReferencedPlayerIds(state: GameState): Set<string
     .filter((record) => record.scoutId !== undefined)
     .forEach((record) => add(record.playerId));
   (state.loanHistory ?? [])
-    .filter((record) => record.scoutId !== undefined)
-    .forEach((record) => add(record.playerId));
+    .forEach((record) => {
+      if (!Array.isArray(record) && record.scoutId !== undefined) add(record.playerId);
+    });
   (state.loanRecommendations ?? []).forEach((record) => add(record.playerId));
   Object.values(state.contacts ?? {}).forEach((contact) => contact.knownPlayerIds.forEach(add));
   Object.values(state.contacts ?? {}).forEach((contact) => {
@@ -836,7 +861,8 @@ export function findSaveRetentionReferenceViolations(state: GameState): string[]
   });
 
   for (const season of state.worldHistory?.seasons ?? []) {
-    for (const club of season.clubs ?? []) {
+    for (const stored of season.clubs ?? []) {
+      const club = readArchivedClubSeason(stored);
       if (club.profileIndex !== undefined && !state.worldHistory?.clubProfiles?.[club.profileIndex]) {
         failures.push(`worldHistory:${season.season}:club:${club.clubId}:missing-profile:${club.profileIndex}`);
       }
@@ -863,7 +889,8 @@ export function findSaveRetentionReferenceViolations(state: GameState): string[]
       summaryById.set(summary.id, summary);
     }
     const seenPlayers = new Set<string>();
-    for (const player of season.players) {
+    for (const stored of season.players) {
+      const player = readArchivedPlayerSeason(stored);
       if (seenPlayers.has(player.playerId)) {
         failures.push(`worldHistory:${season.season}:duplicate-player:${player.playerId}`);
       }
@@ -984,11 +1011,16 @@ export function compactLongCareerHistory(state: GameState): GameState {
     state.currentSeason - PLAYER_MOVEMENT_DETAIL_RETENTION_SEASONS + 1,
   );
   const causalPlayerIds = collectCausallyReferencedPlayerIds(state);
-  const observations = Object.fromEntries(
+  const compactedObservations = Object.fromEntries(
     Object.entries(state.observations ?? {}).map(([observationId, observation]) => [
       observationId,
       compactHistoricalObservation(observation, state.currentSeason),
     ]),
+  );
+  const { observations, archivedObservationText } = compactArchivedObservationText(
+    compactedObservations,
+    state.archivedObservationText,
+    Math.max(1, state.currentSeason - OBSERVATION_DETAIL_RETENTION_SEASONS + 1),
   );
   const finances = compactFinancialRecord(state.finances, state.currentSeason);
   const referencedYouthIds = collectReferencedUnsignedYouthIds(state, causalPlayerIds);
@@ -1055,27 +1087,22 @@ export function compactLongCareerHistory(state: GameState): GameState {
         ...worldHistory,
         seasons: worldHistory.seasons.map((season) => ({
           ...season,
-          players: season.players
-            .map((player) => {
-              const identity = players[player.playerId] ?? state.retiredPlayers[player.playerId];
-              return {
-                ...player,
-                ...(identity
-                  ? {
-                      firstName: player.firstName ?? identity.firstName,
-                      lastName: player.lastName ?? identity.lastName,
-                      nationality: player.nationality ?? identity.nationality,
-                    }
-                  : {}),
-              };
-            })
-            .filter((player) =>
-              player.performance !== undefined
-              || player.movementEventIds.length > 0
-              || player.status === "retired"
-              || player.status === "exitedFootball"
-              || causalPlayerIds.has(player.playerId),
-            ),
+          players: season.players.flatMap((stored) => {
+            const player = readArchivedPlayerSeason(stored);
+            if (player.performance === undefined
+              && player.movementEventIds.length === 0
+              && player.status !== "retired"
+              && player.status !== "exitedFootball"
+              && !causalPlayerIds.has(player.playerId)) return [];
+            const identity = players[player.playerId] ?? state.retiredPlayers[player.playerId];
+            if (!identity || (player.firstName != null && player.lastName != null && player.nationality != null)) return [stored];
+            return [packArchivedPlayerSeason({
+              ...player,
+              firstName: player.firstName ?? identity.firstName,
+              lastName: player.lastName ?? identity.lastName,
+              nationality: player.nationality ?? identity.nationality,
+            })];
+          }),
         })),
       }
     : state.worldHistory;
@@ -1086,14 +1113,14 @@ export function compactLongCareerHistory(state: GameState): GameState {
         const keepsFullMovementDetail =
           season.season >= state.currentSeason - WORLD_HISTORY_DETAILED_PLAYER_SEASONS;
         const players = selectWorldHistoryPlayers(
-          season.players,
+          season.players.map(readArchivedPlayerSeason),
           causalPlayerIds,
           keepsFullMovementDetail
             ? WORLD_HISTORY_PLAYER_LIMIT
             : WORLD_HISTORY_ARCHIVE_PLAYER_LIMIT,
-        );
+        ).map(packArchivedPlayerSeason);
         if (damagedMovementSeasons.has(season.season)) return { ...season, players };
-        const retainedPlayerIds = new Set(players.map((player) => player.playerId));
+        const retainedPlayerIds = new Set(players.map(archivedPlayerSeasonId));
         const playerMovementSummaries = season.playerMovementSummaries?.filter((stored) => {
           if (keepsFullMovementDetail) return true;
           const summary = readArchivedMovement(season.season, stored);
@@ -1120,7 +1147,7 @@ export function compactLongCareerHistory(state: GameState): GameState {
   }
   const damagedArchivePlayerIds = new Set(
     worldHistory?.seasons.filter(season => damagedMovementSeasons.has(season.season))
-      .flatMap(season => season.players.map(player => player.playerId)),
+      .flatMap(season => season.players.map(archivedPlayerSeasonId)),
   );
   const playerMovementHistory = (state.playerMovementHistory ?? []).filter(
     (movement) => {
@@ -1173,13 +1200,23 @@ export function compactLongCareerHistory(state: GameState): GameState {
     retiredPlayers[playerId] !== undefined,
   );
 
+  const settledLoanWages = compactSettledLoanWages(state);
+  const loanHistory = compactArchivedLoanHistory({
+    loanHistory: settledLoanWages.loanHistory ?? state.loanHistory,
+    loanRecommendations: state.loanRecommendations,
+    currentSeason: state.currentSeason,
+  });
   const compacted: GameState = {
     ...state,
+    ...settledLoanWages,
+    ...(loanHistory !== undefined && { loanHistory }),
     players,
     observations,
+    archivedObservationText,
+    ...(state.reports && { reports: compactArchivedDecisionEvidence(state.reports, state.currentSeason) }),
     finances,
     playerMovementHistory,
-    worldHistory: worldHistory && compactArchivedClubProfiles(worldHistory),
+    worldHistory: worldHistory && compactArchivedSeasonSnapshots(compactArchivedClubProfiles(worldHistory)),
     retiredPlayers,
     retiredPlayerIds,
     unsignedYouth,

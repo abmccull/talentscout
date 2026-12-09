@@ -153,7 +153,7 @@ const SCENARIO_DEFINITIONS: readonly ScenarioDef[] = [
       },
       {
         id: "submit_before_week_28",
-        description: "Complete all reports before week 28 (winter window close)",
+        description: "Complete all reports by the end of Week 28 (winter window close)",
         check: (state) =>
           countReportsWithConviction(state, "recommend") >= 3 &&
           state.currentWeek <= 28,

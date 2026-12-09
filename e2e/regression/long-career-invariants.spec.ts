@@ -1,5 +1,8 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
+import type { StoredLoanDeal } from "../../src/engine/core/types/transfers";
+import { buildLoanWageContributionObligation } from "../../src/engine/finance/clubEconomics";
+import { isValidStoredLoanHistory, readStoredLoanDeal } from "../../src/engine/world/archivedLoanHistory";
 import { test, expect } from "../fixtures";
 
 const timingOutputPath = resolve(
@@ -7,6 +10,7 @@ const timingOutputPath = resolve(
     ?? "artifacts/soak/browser-ten-season-timing.json",
 );
 const progressOutputPath = timingOutputPath.replace(/\.json$/i, ".progress.json");
+const summaryOutputPath = timingOutputPath.replace(/\.json$/i, ".summary.json");
 const requestedSeasonCount = Math.max(
   1,
   Number.parseInt(process.env.LONG_CAREER_SEASON_COUNT ?? "10", 10) || 10,
@@ -271,11 +275,6 @@ test.describe("Long-career world invariants", () => {
         if (!state.retiredPlayers?.[playerId]) lifecycleErrors.push(`retired-not-archived:${playerId}`);
         if (poolPlayerIds.has(playerId)) lifecycleErrors.push(`retired-in-pool:${playerId}`);
       }
-      const loanHistoryIds = (state.loanHistory ?? []).map((deal: any) => deal.id);
-      if (new Set(loanHistoryIds).size !== loanHistoryIds.length) {
-        lifecycleErrors.push("duplicate-loan-history");
-      }
-
       const academyCaseErrors: string[] = [];
       const briefs = Object.values(state.youthRecruitmentBriefs ?? {}) as any[];
       const openBriefs = briefs.filter((brief) => brief.status === "open");
@@ -406,6 +405,7 @@ test.describe("Long-career world invariants", () => {
         rosterErrors,
         unsignedYouthErrors,
         lifecycleErrors,
+        loanHistory: (state.loanHistory ?? []) as StoredLoanDeal[],
         academyCaseErrors,
         consequenceErrors,
         consequenceBytes,
@@ -434,6 +434,50 @@ test.describe("Long-career world invariants", () => {
       };
     }, { seasonCount: requestedSeasonCount });
 
+    const loanHistoryValid = isValidStoredLoanHistory(result.loanHistory);
+    const loanOrigins = new Set<string>();
+    const duplicateLoanOrigins = new Set<string>();
+    const invalidLoanOrigins: number[] = [];
+    if (loanHistoryValid) {
+      for (const [index, row] of result.loanHistory.entries()) {
+        const { id, playerId, parentClubId, loanClubId, startSeason, startWeek } = readStoredLoanDeal(row);
+        const hasValidIds = [id, playerId, parentClubId, loanClubId].every(
+          (value) => typeof value === "string" && value.trim().length > 0,
+        );
+        if (!hasValidIds || parentClubId === loanClubId || !Number.isSafeInteger(startSeason) || startSeason < 1
+          || !Number.isSafeInteger(startWeek) || startWeek < 1 || startWeek >= 1000) {
+          invalidLoanOrigins.push(index);
+          continue;
+        }
+        // The same random deal ID may belong to separate historical loans. A
+        // wage obligation is identified by borrower, player, creditor and date.
+        const obligation = buildLoanWageContributionObligation({
+          playerId,
+          creditorClubId: parentClubId,
+          weeklyAmount: 0,
+          remainingWeeks: 1,
+          currentWeek: startWeek,
+          currentSeason: startSeason,
+        });
+        const origin = JSON.stringify([loanClubId, obligation.id]);
+        if (loanOrigins.has(origin)) duplicateLoanOrigins.add(origin);
+        loanOrigins.add(origin);
+      }
+    }
+    const { loanHistory, batchTimings, seasonTimings, ...browserSummary } = result;
+    const summaryEvidence = {
+      ...browserSummary,
+      committedWeeks: batchTimings.reduce((weeks, timing) => weeks + timing.weeksAdvanced, 0),
+      maximumBatchMs: Math.max(0, ...batchTimings.map((timing) => timing.elapsedMs)),
+      loanHistoryValid,
+      loanHistoryCount: Array.isArray(loanHistory) ? loanHistory.length : null,
+      packedLoanCount: Array.isArray(loanHistory) ? loanHistory.filter(Array.isArray).length : null,
+      uniqueLoanOriginCount: loanOrigins.size,
+      invalidLoanOrigins,
+      duplicateLoanOrigins: [...duplicateLoanOrigins],
+    };
+    const serializedSummary = `${JSON.stringify(summaryEvidence, null, 2)}\n`;
+
     const timingEvidence = {
       schemaVersion: 1,
       generatedAt: new Date().toISOString(),
@@ -443,17 +487,22 @@ test.describe("Long-career world invariants", () => {
       batchCount: result.batchCount,
       openBriefCount: result.openBriefCount,
       maximumOpenBriefs: result.maximumOpenBriefs,
-      seasonTimings: result.seasonTimings,
-      batchTimings: result.batchTimings,
+      seasonTimings,
+      batchTimings,
     };
     const serializedTimingEvidence = `${JSON.stringify(timingEvidence, null, 2)}\n`;
     await mkdir(dirname(timingOutputPath), { recursive: true });
     await writeFile(timingOutputPath, serializedTimingEvidence, "utf8");
+    await writeFile(summaryOutputPath, serializedSummary, "utf8");
     process.stdout.write(
       `[long-career-soak] ${result.batchCount} batches reached S${result.reachedSeason}; timing: ${timingOutputPath}\n`,
     );
     await test.info().attach("ten-season-soak-timings", {
       body: serializedTimingEvidence,
+      contentType: "application/json",
+    });
+    await test.info().attach("ten-season-soak-summary", {
+      body: serializedSummary,
       contentType: "application/json",
     });
 
@@ -464,6 +513,9 @@ test.describe("Long-career world invariants", () => {
     expect(result.rosterErrors).toEqual([]);
     expect(result.unsignedYouthErrors).toBe(0);
     expect(result.lifecycleErrors).toEqual([]);
+    expect(loanHistoryValid).toBe(true);
+    expect(invalidLoanOrigins).toEqual([]);
+    expect([...duplicateLoanOrigins]).toEqual([]);
     expect(result.academyCaseErrors).toEqual([]);
     expect(result.consequenceErrors).toEqual([]);
     expect(result.consequenceBytes).toBeLessThanOrEqual(2_000_000);

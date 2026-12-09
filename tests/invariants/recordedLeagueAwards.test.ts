@@ -2,6 +2,7 @@ import { expect, it, vi } from "vitest";
 import type { GameState, Player, PlayerMatchRating } from "@/engine/core/types";
 import { createWeekSchedule } from "@/engine/core/calendar";
 import { getSeasonLength } from "@/engine/core/gameDate";
+import { readSeasonRatings } from "@/engine/players/seasonRatings";
 import { generateSeasonAwardsData } from "@/engine/core/seasonAwards";
 import { migrateSaveState } from "@/lib/localSaveCodec";
 import { useGameStore } from "@/stores/gameStore";
@@ -46,7 +47,7 @@ it("records and reloads public honours across a real final-week simulation", asy
   const next = useGameStore.getState().gameState!;
   expect(next.currentSeason).toBe(season + 1);
   const awards = next.seasonAwardsData!.leagueAwards;
-  const recorded = (next.retiredPlayers[senior.id] ?? next.players[senior.id]).seasonRatings.find(row => row.season === season)!;
+  const recorded = readSeasonRatings(next.retiredPlayers[senior.id] ?? next.players[senior.id]).find(row => row.season === season)!;
   expect(recorded.goals).toBeGreaterThanOrEqual(18);
   expect(awards.find(row => row.id === "golden-boot")).toMatchObject({ relatedPlayerId: senior.id,
     stat: `${senior.firstName} ${senior.lastName} — ${recorded.goals} goals`, evidenceSource: "recordedSeasonFacts" });

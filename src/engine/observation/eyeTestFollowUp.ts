@@ -42,7 +42,7 @@ export function localReturnMatchSource(plan: PlannedEyeTest, season: number, wee
 }
 
 export function getReturnMatchOpponents(state: GameState, playerId: string, markId?: string,
-  currentWitness?: { clip: import("./eyeTestPossessions").EyeTestClip; previousOpponent?: string }) {
+  currentWitness?: { clip?: import("./eyeTestPossessions").EyeTestClip; previousOpponent?: string }) {
   const opponents: Partial<Record<keyof typeof RETURN_MATCHES, NonNullable<PlannedEyeTest["opponent"]>>> = {};
   const country = getPlayerScoutingCountry(state, playerId);
   if (!country) return opponents;
@@ -55,11 +55,11 @@ export function getReturnMatchOpponents(state: GameState, playerId: string, mark
     }));
   const prior = markId ? findEyeTestSourceMark(state, playerId, markId) : undefined;
   const previousClubs = new Set(prior ? prior.opposingIds.map(id => state.players[id]?.clubId) : []);
-  if (!prior && markId && currentWitness) {
+  if (!prior && markId && currentWitness?.clip) {
     const side = currentWitness.clip.actors.find(actor => actor.id === playerId)?.side;
     for (const actor of currentWitness.clip.actors) if (side && actor.side !== side) previousClubs.add(state.players[actor.id]?.clubId);
-    if (currentWitness.previousOpponent) previousClubs.add(currentWitness.previousOpponent);
   }
+  if (currentWitness?.previousOpponent) previousClubs.add(currentWitness.previousOpponent);
   if (prior?.entry.eyeTestFollowUp?.opponent) previousClubs.add(prior.entry.eyeTestFollowUp.opponent.clubId);
   const fresh = clubs.filter(club => !previousClubs.has(club.id));
   // Rotate the local hosts as the calendar moves. A tight game invites pressure;

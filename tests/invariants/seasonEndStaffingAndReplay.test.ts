@@ -2,6 +2,7 @@ import "fake-indexeddb/auto";
 import { createHash } from "node:crypto";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createUnlockRecord } from "@/engine/core/achievementEngine";
+import { isCareerAttemptId } from "@/engine/career/careerAttempt";
 import { generateCompletedCareer, generateLegacyProfile } from "@/engine/career/legacy";
 import { observePlayerLight } from "@/engine/scout/perception";
 import { createRNG } from "@/engine/rng";
@@ -156,10 +157,12 @@ describe("season-end case review, staffing, and deterministic career events", ()
     const second = useGameStore.getState().gameState!;
     expect(history).not.toHaveBeenCalled();
     expect(second.veteranPrologue).toEqual(first.veteranPrologue);
-    // Persistence uses wall time for slot ordering and cloud conflict resolution.
-    // All nested gameplay records remain part of the digest.
+    expect(isCareerAttemptId(first.careerAttemptId)).toBe(true);
+    expect(isCareerAttemptId(second.careerAttemptId)).toBe(true);
+    expect(second.careerAttemptId).not.toBe(first.careerAttemptId);
+    // Persistence timestamps and attempt identity are generated independently of the gameplay seed.
     const digest = (state: GameState) => createHash("sha256")
-      .update(JSON.stringify({ ...state, createdAt: 0, lastSaved: 0 })).digest("hex");
+      .update(JSON.stringify({ ...state, createdAt: 0, lastSaved: 0, careerAttemptId: undefined })).digest("hex");
     expect(digest(second)).toBe(digest(first));
     expect([createUnlockRecord("season-1", 4, 2), generateCompletedCareer(second), generateLegacyProfile(second)]).toEqual(before);
   });

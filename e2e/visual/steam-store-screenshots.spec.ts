@@ -1,9 +1,8 @@
-import { saveFilmMark } from "../helpers/eyeTestWatch";
+import { markNamedFieldAccount } from "../helpers/fieldwork";
 import { mkdir } from "node:fs/promises";
 import path from "node:path";
 import { dismissCareerMomentOverlays, expect, test, type GamePage } from "../fixtures";
 import type { useGameStore } from "../../src/stores/gameStore";
-import { seedStructuredEvidenceForPlayer } from "../helpers/structured-evidence";
 
 type GameWindow = Window & { __GAME_STORE__: typeof useGameStore };
 const viewport = { width: 1920, height: 1080 };
@@ -38,6 +37,26 @@ async function discoverProspects(gamePage: GamePage) {
   return known;
 }
 
+async function openFirstWitness(gamePage: GamePage) {
+  const page = gamePage.page;
+  await page.goto("/play");
+  await page.getByRole("button", { name: "Start Youth Scout Career", exact: true }).click();
+  await page.locator("#scout-first-name").fill("Maya");
+  await page.locator("#scout-last-name").fill("Reed");
+  await page.getByRole("button", { name: /Projection Specialist/ }).click();
+  await page.getByRole("button", { name: "Take the call", exact: true }).click();
+  await page.getByRole("button", { name: "Watch the match", exact: true }).click();
+  const reader = page.getByTestId("fieldwork-reader");
+  const { account } = await markNamedFieldAccount(page);
+  await expect(reader.getByRole("complementary", { name: "Your scouting notebook" })).toContainText(account);
+  return { reader, account };
+}
+
+async function hideMentorHelp(gamePage: GamePage) {
+  const hideHelp = gamePage.page.getByRole("button", { name: "Hide mentor help" });
+  if (await hideHelp.isVisible()) await hideHelp.click();
+}
+
 async function capture(gamePage: GamePage, fileName: string) {
   const page = gamePage.page;
   await dismissCareerMomentOverlays(page);
@@ -67,9 +86,10 @@ async function capture(gamePage: GamePage, fileName: string) {
 test.describe("Steam store screenshot capture", () => {
   test.setTimeout(120_000);
 
-  test.beforeEach(async ({ gamePage }) => {
+  test.beforeEach(async ({ gamePage }, testInfo) => {
     await gamePage.page.setViewportSize(viewport);
     await gamePage.page.emulateMedia({ reducedMotion: "reduce" });
+    if (testInfo.title === "02–03 Live Observation and Report Writer") return;
     await gamePage.goto();
     // Each shot starts from the same generated career. The scout works independently,
     // as in Youth Early Access. No names, dialogue or branding are painted onto captures.
@@ -87,38 +107,21 @@ test.describe("Steam store screenshot capture", () => {
     await capture(gamePage, "01-dashboard.png");
   });
 
-  test("02 Live Observation", async ({ gamePage }) => {
-    await gamePage.page.evaluate(() => {
-      const api = (window as unknown as GameWindow).__GAME_STORE__.getState();
-      const prospects = Object.values(api.gameState!.unsignedYouth).filter(youth => youth.player.nationality === "English").slice(0, 5);
-      if (prospects.length < 2) throw new Error("This school match needs a local youth squad");
-      const pool = prospects.map(({ player }) => ({
-        playerId: player.id, name: player.firstName + " " + player.lastName, position: player.position,
-      }));
-      api.startObservationSession("schoolMatch", pool, pool[0].playerId);
-    });
+  test("02–03 Live Observation and Report Writer", async ({ gamePage }) => {
     const page = gamePage.page;
-    await page.getByRole("button", { name: "Begin Observation" }).click();
-    await saveFilmMark(page);
-    await expect(page.getByTestId("observation-pitch")).toBeVisible();
-    await expect(page.getByRole("heading", { name: "What you noticed" })).toBeVisible();
+    const { reader, account } = await openFirstWitness(gamePage);
+    await expect(reader.getByTestId("fieldwork-finish")).toBeVisible();
+    const showArea = reader.getByRole("button", { name: "Show pitch area" });
+    if (await showArea.isVisible()) await showArea.click();
+    await hideMentorHelp(gamePage);
     await capture(gamePage, "02-observation.png");
-  });
 
-  test("03 Report Writer", async ({ gamePage }) => {
-    const known = await discoverProspects(gamePage);
-    const playerId = await gamePage.page.evaluate((ids) => {
-      const api = (window as unknown as GameWindow).__GAME_STORE__.getState();
-      const observation = Object.values(api.gameState!.observations).find(item => ids.includes(item.playerId));
-      if (!observation) throw new Error("A report needs a genuine field observation");
-      api.selectPlayer(observation.playerId);
-      return observation.playerId;
-    }, known.map(player => player.id));
-    // Add interpreted cue cards to the existing player's real field observation
-    // using the same reflection fixture exercised by the report-filing scenarios.
-    await seedStructuredEvidenceForPlayer(gamePage.page, playerId);
-    await gamePage.setScreen("reportWriter");
-    await expect(gamePage.page.getByRole("heading", { name: "Write Scouting Report" })).toBeVisible();
+    await reader.getByTestId("fieldwork-finish").click();
+    await page.getByRole("button", { name: /Keep the name private/ }).click();
+    await gamePage.waitForScreen("reportWriter");
+    await expect(page.getByRole("heading", { name: "Write Scouting Report" })).toBeVisible();
+    await expect(page.getByRole("group", { name: "Saved evidence" })).toContainText(account);
+    await hideMentorHelp(gamePage);
     await capture(gamePage, "03-report-writer.png");
   });
 
@@ -162,7 +165,8 @@ test.describe("Steam store screenshot capture", () => {
     await gamePage.setScreen("calendar");
     const itinerary = gamePage.page.locator('[data-tutorial-id="calendar-grid"]');
     await expect(itinerary).toBeVisible();
-    await expect(itinerary).toContainText("School Match", { ignoreCase: true });
+    await expect(itinerary.getByRole("button", { name: /Remove (?:Grassroots|School) match from Mon/i })).toBeVisible();
+    await expect(itinerary.getByRole("button", { name: /Remove Academy trial from Thu/i })).toBeVisible();
     await capture(gamePage, "08-calendar.png");
   });
 });

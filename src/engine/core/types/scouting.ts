@@ -101,7 +101,7 @@ export interface Observation {
    * Persisted, player-visible conditions that shaped this evidence. Optional
    * for legacy saves and deliberately contains no hidden player truth.
    */
-  situation?: import("../../observation/situations").ObservationSituationSnapshot;
+  situation?: import("../../observation/archivedSituationText").StoredObservationSituation;
   abilityReading?: AbilityReading;
   /**
    * A personality trait uncovered during this observation session.
@@ -397,6 +397,8 @@ export interface EyeTestFollowUpReview extends PlannedEyeTest {
 export interface EyeTestMark extends EyeTestMarkInput {
   /** Match minute of a field account. Historical footage instead retains its exact local timestamp. */
   witnessedMinute?: number;
+  witnessedGround?: import("../../fieldwork/witnessedGround").WitnessedGround;
+  witnessedArea?: import("../../fieldwork/areas").FieldArea;
   /** An unidentified shirt can be annotated only as part of the passage. */
   contextual?: true;
   id: string;
@@ -552,7 +554,7 @@ export interface FrameComparisonInput {
 
 /** Public, immutable citations keep just the witnessed action and its original read. */
 export type FiledFrameCitation = Pick<EyeTestMark,
-  "id" | "clipId" | "phaseIndex" | "frameIndex" | "atSeconds" | "cameraAngle" | "cameraTargetId" | "playerId" | "description" | "interpretation" | "confidence" | "witnessedMinute"> & {
+  "id" | "clipId" | "phaseIndex" | "frameIndex" | "atSeconds" | "cameraAngle" | "cameraTargetId" | "playerId" | "description" | "interpretation" | "confidence" | "witnessedMinute" | "witnessedGround" | "witnessedArea"> & {
     observedAt?: ScoutingEvidenceCard["observedAt"];
     still?: {
       viewpoint: "touchline" | "goalEnd";

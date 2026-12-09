@@ -1,3 +1,4 @@
+import type { CareerDismissal } from "@/engine/career/careerAttempt";
 import type {
   ActionableGossipItem,
   Activity,
@@ -16,6 +17,7 @@ import type {
   Fixture,
   FocusSelection,
   GameState,
+  JobOffer,
   WatchlistTag,
   Position,
   ShadowSquadRole,
@@ -260,6 +262,8 @@ export interface GameStoreState {
   isResolvingSaveConflict: boolean;
   autosaveError: string | null;
   saveRecoveryNotice: string | null;
+  careerDismissal: CareerDismissal | null;
+  dismissCareerDismissal: () => void;
 
   selectedScenarioId: string | null;
   setSelectedScenario: (id: string | null) => void;
@@ -280,7 +284,7 @@ export interface GameStoreState {
   dismissSeasonAwards: () => void;
 
   startNewGame: (config: NewGameConfig) => Promise<void>;
-  loadGame: (state: unknown, recoveryNotice?: string, playerExperience?: import("@/lib/playerExperience").PlayerExperienceRecord) => void | Promise<void>;
+  loadGame: (state: unknown, recoveryNotice?: string, playerExperience?: import("@/lib/playerExperience").PlayerExperienceRecord, isCurrent?: () => boolean) => void | boolean | Promise<void | boolean>;
   saveGame: () => GameState | null;
   flushGameplaySave: () => Promise<void>;
 
@@ -300,7 +304,7 @@ export interface GameStoreState {
   unscheduleActivity: (dayIndex: number) => void;
   setWeeklyIntent: (intentId: WeeklyIntentId) => void;
   setDelegationPolicy: (policyId: DelegationPolicyId) => void;
-  requestWeekAdvance: () => void;
+  requestWeekAdvance: (fixturePolicy?: "standing") => void;
   advanceWeek: () => void;
   advanceWeekAsync: () => Promise<void>;
   isAdvancingWeek: boolean;
@@ -324,7 +328,7 @@ export interface GameStoreState {
   resolveSeasonEvent: (eventId: string, choiceIndex: number) => void;
 
   weekSimulation: WeekSimulationState | null;
-  startWeekSimulation: () => void;
+  startWeekSimulation: (fixturePolicy?: "standing") => void;
   continueToNextDecision: () => Promise<void>;
   deferWeekDecision: (id: string) => void;
   setPersonalVisit: (dayIndex: number, attend: boolean) => void;
@@ -456,7 +460,7 @@ export interface GameStoreState {
   sellEquipItem: (itemId: EquipmentItemId) => void;
   equipEquipItem: (itemId: EquipmentItemId) => void;
 
-  chooseCareerPath: (path: CareerPath) => void;
+  chooseCareerPath: (path: CareerPath, reviewedOffer?: JobOffer) => void;
   setAgencyOperatingPolicy: (
     policy: import("@/engine/finance").AgencyOperatingPolicy,
     focusRegionId?: string,
@@ -570,6 +574,9 @@ export interface GameStoreState {
   setPendingInternationalCountry: (country: string | null) => void;
   requestedReportId: string | null;
   requestedClientWork: { offerId?: string; playerId?: string } | null;
+  requestedCareerMomentId: string | null;
+  openCareerMomentArchive: (momentId: string) => void;
+  clearCareerMomentArchiveRequest: () => void;
   requestedProspectView: "all" | "unassessed" | "lastVisit";
   openProspectBook: (view: "all" | "unassessed" | "lastVisit") => void;
   openCareerClientWork: (offerId?: string, playerId?: string) => void;
@@ -608,7 +615,7 @@ export interface GameStoreState {
     selectedPerkIds: string[],
   ) => Promise<void>;
 
-  getPendingMatches: () => string[];
+  getPendingMatches: (personalOnly?: boolean) => string[];
   getPlayer: (id: string) => Player | undefined;
   getClub: (id: string) => Club | undefined;
   getLeague: (id: string) => League | undefined;
@@ -626,7 +633,8 @@ export interface GameStoreState {
   getActiveSeasonEvents: () => SeasonEvent[];
   getDiscoveryRecords: () => DiscoveryRecord[];
   getPerformanceHistory: () => ScoutPerformanceSnapshot[];
-  getAvailableCalendarActivities: () => Activity[];
+  /** Manual Planner requests the complete match inventory. Other callers keep the recommendation shortlist. */
+  getAvailableCalendarActivities: (fixtureScope?: "planner") => Activity[];
   startTerritoryTrial: (contactId: string) => void;
   withdrawTerritoryTrial: (trialId: string) => void;
   buyTournamentAccreditation: (editionId: string) => void;

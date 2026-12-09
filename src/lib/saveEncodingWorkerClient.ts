@@ -1,6 +1,7 @@
 import type { GameState } from "@/engine/core/types";
 import { MAX_SAVE_LOGICAL_BYTES } from "./saveCompression";
 import { encodeSaveStateDirect, type EncodedSaveState, type SaveEncodingReply } from "./saveStateEncoding";
+import { supportsSaveSchema } from "./saveEnvelope";
 
 let queue: Promise<void> = Promise.resolve();
 const WORKER_TIMEOUT_MS = 20_000;
@@ -40,7 +41,7 @@ async function encodeWithWorker(state: GameState): Promise<EncodedSaveState | nu
           return;
         }
         const encoded = data?.ok ? data.payload : undefined;
-        resolve((encoded?.schemaVersion === 6 || encoded?.schemaVersion === 7) && encoded.compressedState instanceof Uint8Array && encoded.compressedState.byteLength > 0 &&
+        resolve(encoded && supportsSaveSchema(encoded.schemaVersion) && encoded.schemaVersion >= 6 && encoded.compressedState instanceof Uint8Array && encoded.compressedState.byteLength > 0 &&
           Number.isSafeInteger(encoded.logicalBytes) && encoded.logicalBytes > 0 &&
           encoded.logicalBytes <= MAX_SAVE_LOGICAL_BYTES ? encoded : null);
       };

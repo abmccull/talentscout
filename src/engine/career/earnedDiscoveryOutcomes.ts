@@ -1,5 +1,6 @@
 import type { Fixture, GameState, PlayerMatchRating, ScoutReport } from "@/engine/core/types";
 import type { PlayerSeasonHistory } from "@/engine/world/worldHistoryTypes";
+import { archivedPlayerSeasonId, readArchivedPlayerSeason } from "@/engine/world/archivedSeasonSnapshots";
 import { resolvePlayerEntity } from "@/lib/playerResolution";
 
 type DiscoveryOutcomeState = Pick<GameState,
@@ -50,11 +51,12 @@ export function getEarnedDiscoveryOutcomes(state: DiscoveryOutcomeState): Earned
   const trackedIds = new Set((state.discoveryRecords ?? []).map((record) => record.playerId));
   const archivedByPlayer = new Map<string, Array<{ season: number; player: PlayerSeasonHistory }>>();
   for (const archive of state.worldHistory?.seasons ?? []) {
-    for (const player of archive.players) {
-      if (!trackedIds.has(player.playerId)) continue;
-      const history = archivedByPlayer.get(player.playerId) ?? [];
-      history.push({ season: archive.season, player });
-      archivedByPlayer.set(player.playerId, history);
+    for (const row of archive.players) {
+      const playerId = archivedPlayerSeasonId(row);
+      if (!trackedIds.has(playerId)) continue;
+      const history = archivedByPlayer.get(playerId) ?? [];
+      history.push({ season: archive.season, player: readArchivedPlayerSeason(row) });
+      archivedByPlayer.set(playerId, history);
     }
   }
   const matchesByPlayer = new Map<string, Array<{ fixture: Fixture; rating: PlayerMatchRating }>>();

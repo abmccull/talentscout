@@ -25,6 +25,7 @@ const WEEKLY_PATCH_KEYS = [
   "isLoaded",
   "currentScreen",
   "lastWeekSummary",
+  "careerDismissal",
   "scenarioProgress",
   "scenarioOutcome",
   "scenarioOutcomeScenarioId",

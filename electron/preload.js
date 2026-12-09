@@ -288,6 +288,8 @@ const electronAPI = Object.freeze({
     getCloudSave: getSteamCloudSave,
     listCloudSaveMetadata: () => invoke("steam:listCloudSaveMetadata"),
     getCloudAccount: () => invoke("steam:getCloudAccount"),
+    readCareerDismissal: (attemptId, account) => invoke("steam:readCareerDismissal", attemptId, account),
+    writeCareerDismissal: (receipt, account) => invoke("steam:writeCareerDismissal", receipt, account),
     deleteCloudSave: (slot, guard, deletedAt, account) =>
       invoke("steam:deleteCloudSave", assertSteamSlot(slot), guard, deletedAt, account),
     getPlayerName: () => invoke("steam:getPlayerName"),

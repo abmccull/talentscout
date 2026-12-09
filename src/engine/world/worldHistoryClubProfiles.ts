@@ -1,9 +1,5 @@
-import type { GameState } from "@/engine/core/types";
-
-type WorldHistoryState = NonNullable<GameState["worldHistory"]>;
-type ClubSeasonHistory = WorldHistoryState["seasons"][number]["clubs"][number];
-type ArchivedClubProfile = NonNullable<WorldHistoryState["clubProfiles"]>[number];
-type ArchivedDoctrineValues = NonNullable<ClubSeasonHistory["doctrineValues"]>;
+import { readArchivedClubSeason } from "./archivedSeasonSnapshots";
+import type { ArchivedClubProfile, ArchivedDoctrineValues, ClubSeasonHistory, WorldHistoryState } from "./worldHistoryTypes";
 type Doctrine = NonNullable<ClubSeasonHistory["recruitmentDoctrine"]>;
 
 // Persisted column order for version 1. A future order requires its own decoder.
@@ -58,11 +54,12 @@ export function compactArchivedClubProfiles(history: WorldHistoryState): WorldHi
   let invalidReference = false;
   const seasons = history.seasons.map(season => ({
     ...season,
-    clubs: season.clubs.map(club => {
+    clubs: season.clubs.map(stored => {
+      const club = readArchivedClubSeason(stored);
       const old = club.profileIndex;
       if (old !== undefined && !history.clubProfiles?.[old]) {
         invalidReference = true;
-        return club;
+        return stored;
       }
       let index: number | undefined;
       if (club.manager || club.tacticalStyle) {
@@ -75,7 +72,7 @@ export function compactArchivedClubProfiles(history: WorldHistoryState): WorldHi
         }
       }
       const values = club.recruitmentDoctrine && packedDoctrine(club.recruitmentDoctrine);
-      if (!club.manager && !club.tacticalStyle && index === old && !values) return club;
+      if (!club.manager && !club.tacticalStyle && index === old && !values) return stored;
       const next = { ...club };
       if (index !== undefined) {
         next.profileIndex = index;

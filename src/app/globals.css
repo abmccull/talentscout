@@ -52,6 +52,11 @@
   .planner-workspace { max-width: min(88vw, 164rem); }
   .planner-schedule-and-opportunities { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); align-items: start; gap: 2rem; }
 }
+/* Evidence groups wrap at the text scale and available content width. */
+.dossier-metrics { grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr)); }
+.world-archive-subjects { grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr)); }
+.world-archive-columns { grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); }
+
 .game-workspace :where(h1, h2, h3) { text-wrap: balance; }
 .game-workspace :where(p) { overflow-wrap: break-word; }
 
@@ -113,7 +118,7 @@ body {
    fixed mobile workspace navigation, including iOS safe-area insets. */
 .game-mobile-safe-scroll {
   scroll-padding-top: 4rem;
-  scroll-padding-bottom: calc(5rem + env(safe-area-inset-bottom));
+  scroll-padding-bottom: var(--game-mobile-nav-clearance, calc(5rem + env(safe-area-inset-bottom)));
 }
 
 @media (min-width: 768px) {

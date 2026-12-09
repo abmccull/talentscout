@@ -1,8 +1,8 @@
 import { createHash } from "node:crypto";
 import { createCareerBalanceDiagnostics } from "./careerBalanceDiagnostics";
 import { collectGameSystemsHealth, GAME_SYSTEMS_CHECKPOINTS, type GameSystemsHealthSnapshot } from "./gameSystemsHealth";
-import { mkdir, writeFile } from "node:fs/promises";
-import { dirname, resolve } from "node:path";
+import { mkdir, rename, writeFile } from "node:fs/promises";
+import { basename, dirname, resolve } from "node:path";
 import { performance } from "node:perf_hooks";
 import { gzipSync } from "node:zlib";
 import { getHeapStatistics } from "node:v8";
@@ -11,6 +11,7 @@ import type { GameState } from "@/engine/core/types";
 import { createSaveEnvelope } from "@/lib/saveEnvelope";
 import type { SaveGameCommit } from "@/lib/db";
 import { getSeasonLength } from "@/engine/core/gameDate";
+import { assertTerminalSaveCodecRoundTrip } from "./terminalSaveCodecCheck";
 import { admitEnglandReleaseCalendar } from "./releaseCareerCalendar";
 import {
   observeWeeklySimulationTelemetry,
@@ -29,6 +30,7 @@ import type {
   SaveRetentionFootprint,
 } from "@/engine/world/saveRetention";
 import { WORLD_HISTORY_MAX_SEASONS } from "@/engine/world/worldHistory";
+import { archivedPlayerSeasonId, readArchivedPlayerSeason } from "@/engine/world/archivedSeasonSnapshots";
 import {
   collectAutonomousWorldHealth,
   createAutonomousCareerTelemetry,
@@ -575,8 +577,8 @@ function describePlacedYouthFailures(
         worldHistory: playerId
           ? (state.worldHistory?.seasons ?? []).flatMap((season) =>
               season.players
-                .filter((player) => player.playerId === playerId)
-                .map((player) => ({ season: season.season, player })),
+                .filter((row) => archivedPlayerSeasonId(row) === playerId)
+                .map((row) => ({ season: season.season, player: readArchivedPlayerSeason(row) })),
             )
           : [],
       };
@@ -677,6 +679,50 @@ function assertReleaseInvariants(
   return retentionFootprint;
 }
 
+async function assertReleaseSaveBoundary(
+  state: GameState,
+  initialBytes: number,
+  canonicalTicks: number,
+  verifyLocalSaveCodec = false,
+): Promise<SaveRetentionFootprint> {
+  try {
+    const footprint = assertReleaseInvariants(state, initialBytes);
+    if (verifyLocalSaveCodec) await assertTerminalSaveCodecRoundTrip(state);
+    return footprint;
+  } catch (failure) {
+    const directory = process.env.SOAK_BOUNDARY_FAILURE_DIRECTORY;
+    const workerDirectory = process.env.SOAK_WORKER_DIRECTORY;
+    // A diagnostic destination is valid only beside the exact invocation's
+    // temporary output, under the canonical runner's worker directory lease.
+    if (WORKER_MODE && directory === `${OUTPUT_PATH}.boundary-failure` && workerDirectory
+      && resolve(workerDirectory) === dirname(OUTPUT_PATH)
+      && /^seed-\d+-(?:run|determinism-replay)\.json\.partial-\d+-[a-f\d-]{36}\.json$/.test(basename(OUTPUT_PATH))) {
+      try {
+        await mkdir(directory);
+        const payload = JSON.stringify(state);
+        const attribution = Object.fromEntries(Object.entries(state)
+          .map(([key, value]) => [key, Buffer.byteLength(JSON.stringify(value) ?? "")] as const)
+          .sort((a, b) => b[1] - a[1]));
+        const file = "world.json";
+        await writeFile(resolve(directory, file), payload, { flag: "wx" });
+        const receiptDraft = resolve(directory, "receipt.partial.json");
+        await writeFile(receiptDraft, JSON.stringify({
+          schemaVersion: 1, evidenceKind: "long-career-failed-save-boundary",
+          candidateCommitSha: process.env.SOAK_CANDIDATE_SHA,
+          candidateTreeSha: process.env.SOAK_CANDIDATE_TREE_SHA,
+          seed: state.seed, currentSeason: state.currentSeason, currentWeek: state.currentWeek, canonicalTicks,
+          totalBytes: Buffer.byteLength(payload), maximumBytes: MAX_SERIALIZED_BYTES, attribution, file,
+          sha256: createHash("sha256").update(payload).digest("hex"), failure: String(failure),
+        }, null, 2), { flag: "wx" });
+        await rename(receiptDraft, resolve(directory, "receipt.json"));
+      } catch (captureFailure) {
+        console.warn("Could not retain the failed save boundary:", captureFailure);
+      }
+    }
+    throw failure;
+  }
+}
+
 function assertAutonomousCareerHealth(
   seed: string,
   snapshots: readonly AutonomousWorldHealthSnapshot[],
@@ -761,7 +807,7 @@ async function simulateCareer(
   seasonCount: number,
   chooserProfile: AutonomousCareerChooserProfileId = "commercial",
   observeBalance?: ReturnType<typeof createCareerBalanceDiagnostics>["observe"],
-  verifyEnglandCalendar = false,
+  canonicalRelease = false,
 ): Promise<RunEvidence> {
   const { useGameStore } = await import("@/stores/gameStore");
   await useGameStore.getState().startNewGame({
@@ -788,7 +834,7 @@ async function simulateCareer(
 
   const initial = useGameStore.getState().gameState;
   if (!initial) throw new Error(`Failed to initialize release soak seed ${seed}`);
-  const calendar = verifyEnglandCalendar ? admitEnglandReleaseCalendar(initial, seasonCount) : undefined;
+  const calendar = canonicalRelease ? admitEnglandReleaseCalendar(initial, seasonCount) : undefined;
   const initialBytes = serializedBytes(initial);
   requestGarbageCollection();
   const initialMemory = collectMemorySample(initial.currentSeason);
@@ -927,7 +973,7 @@ async function simulateCareer(
       const stabilized = useGameStore.getState().gameState;
       if (!stabilized) throw new Error(`Seed ${seed} lost stabilized state at season boundary`);
       await captureGameSystemsHealth(stabilized);
-      const footprint = assertReleaseInvariants(stabilized, initialBytes);
+      const footprint = await assertReleaseSaveBoundary(stabilized, initialBytes, canonicalTicks);
       const portraits = portraitRetentionDiagnostic(stabilized);
       expect(portraits.violations, `seed ${seed} has invalid face ownership`).toEqual([]);
       portraitDemand.push({ season: stabilized.currentSeason, ...portraits });
@@ -1015,7 +1061,7 @@ async function simulateCareer(
   if (!stabilizedFinalState) throw new Error(`Seed ${seed} lost its stabilized final state`);
   calendar?.assertComplete(stabilizedFinalState, canonicalTicks);
   observeBalance?.(stabilizedFinalState, careerTelemetry, canonicalTicks);
-  const finalBytes = assertReleaseInvariants(stabilizedFinalState, initialBytes).totalBytes;
+  const finalBytes = (await assertReleaseSaveBoundary(stabilizedFinalState, initialBytes, canonicalTicks, canonicalRelease)).totalBytes;
   peakBytes = Math.max(peakBytes, finalBytes);
   const history = stabilizedFinalState.worldHistory;
   expect(history, `seed ${seed} has no world history after ${seasonCount} seasons`).toBeDefined();
@@ -1099,7 +1145,9 @@ async function simulateCareer(
     worldHealth,
     gameSystemsHealth,
     careerTelemetry,
-    digest: finalDigest,
+    // A second career with the same seed receives a different durable attempt ID.
+    // Save round trips above still compare the actual ID.
+    digest: deterministicDigest({ ...stabilizedFinalState, careerAttemptId: undefined }),
   };
 }
 

@@ -5,12 +5,14 @@ import { Button } from "@/components/ui/button";
 import { weeklyCasePlayer } from "@/engine/reports/namedCaseFacts";
 import { PersonalStandingHistory } from "../career/PersonalStandingHistory";
 import { GameLayout } from "@/components/game/GameLayout";
+import { SeasonTimeline } from "@/components/game/SeasonTimeline";
 import { ScoutAvatar } from "@/components/game/ScoutAvatar";
 import CareerEraThread from "@/components/game/workspace/CareerEraThread";
 import { YouthActiveCaseBoard } from "@/components/game/workspace/desk/YouthActiveCaseBoard";
 import { PlacementAftercare } from "@/components/game/youth/PlacementAftercare";
 import type { GameState } from "@/engine/core/types";
 import { isYouthFirstHour } from "@/lib/youthFirstHour";
+import { useGameStore } from "@/stores/gameStore";
 import { DashboardCommandCenter } from "./DashboardCommandCenter";
 import { LastFiledCaseLink } from "./LastFiledCaseLink";
 import { AgencyWeekBook } from "./AgencyWeekBook";
@@ -129,10 +131,8 @@ export function YouthDeskDashboard({
             </div>
           </header>
 
-          <AgencyWeekBook state={gameState} navigate={setScreen} />
           <MandateDeskNotice state={gameState} open={() => setScreen("calendar")} />
           <ReserveDeadlineEntry state={gameState} />
-          <LastFiledCaseLink state={gameState} exceptPlayerId={casePlayer?.id} onOpen={id => onDashboardAction({ screen: "playerProfile", playerId: id })} />
 
           <section aria-labelledby="dashboard-active-case-title" className="mt-5">
             <div className="mb-3 flex flex-wrap items-center justify-between gap-x-3">
@@ -173,6 +173,15 @@ export function YouthDeskDashboard({
             />
           </section>
 
+          <SeasonTimeline
+            decisionsOnly
+            seasonEvents={gameState.seasonEvents}
+            currentWeek={currentWeek}
+            seasonLength={seasonLength}
+            onResolveEvent={(id, index) => useGameStore.getState().resolveSeasonEvent(id, index)}
+          />
+          <LastFiledCaseLink state={gameState} exceptPlayerId={casePlayer?.id} onOpen={id => onDashboardAction({ screen: "playerProfile", playerId: id })} />
+          <AgencyWeekBook state={gameState} navigate={setScreen} />
           <PersonalStandingHistory scout={scout} showScore />
           <PlacementAftercare state={gameState} />
           {!firstHour && dashboardWorkspace && (

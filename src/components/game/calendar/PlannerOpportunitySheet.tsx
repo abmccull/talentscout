@@ -1,9 +1,11 @@
 "use client";
 
 import { useEffect, useRef, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { X } from "lucide-react";
-import { Badge } from "@/components/ui/badge";
 import { useDialogFocusTrap } from "@/lib/a11y/useDialogFocusTrap";
+
+export const PLANNER_DESKTOP_QUERY = "(min-width: 64rem)";
 
 interface PlannerOpportunitySheetProps {
   open: boolean;
@@ -23,12 +25,11 @@ export function PlannerOpportunitySheet({
   children,
 }: PlannerOpportunitySheetProps) {
   const sheetRef = useRef<HTMLDivElement>(null);
-  const triggerRef = useRef<HTMLButtonElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     if (!open) return;
-    const media = window.matchMedia("(min-width: 1024px)");
+    const media = window.matchMedia(PLANNER_DESKTOP_QUERY);
     const closeWhenDesktop = () => {
       if (media.matches) onClose();
     };
@@ -42,34 +43,30 @@ export function PlannerOpportunitySheet({
     initialFocusRef: closeRef,
   });
 
+  // Keep the modal outside the Planner scene's stacking context while inheriting the layout's safe-area spacing.
+  const layout = open && typeof document !== "undefined"
+    ? document.getElementById("game-main")?.parentElement
+    : null;
+
   return (
     <>
       <button
         type="button"
-        ref={triggerRef}
         data-testid="planner-mobile-opportunities-trigger"
         onClick={onOpen}
         aria-expanded={open}
         aria-controls="planner-mobile-opportunity-sheet"
-        className="flex min-h-12 w-full items-center justify-between gap-3 rounded-2xl border border-white/10 bg-[#10151b]/94 px-4 py-3 text-left shadow-xl shadow-black/20"
+        className="flex min-h-12 w-full flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-left"
       >
-        <span className="min-w-0">
-          <span className="block text-eyebrow font-semibold uppercase tracking-[0.18em] text-zinc-400">
-            Opportunity list
-          </span>
-          <span className="mt-1 block text-sm font-semibold text-white">
-            {selectedLabel ? `Change ${selectedLabel}` : "Choose the next live call"}
-          </span>
-          <span className="mt-1 block text-xs text-zinc-400">
-            Review the available work and choose what belongs in your week.
-          </span>
+        <span className="min-w-0 text-sm font-semibold text-[var(--foreground)] [overflow-wrap:anywhere]">
+          {selectedLabel ? `Change ${selectedLabel}` : "Choose the next live call"}
         </span>
-        <Badge variant="secondary" className="shrink-0 border-white/10 bg-white/5 text-zinc-200">
+        <span className="max-w-full rounded border border-[var(--border)] px-2 py-0.5 text-meta text-quiet [overflow-wrap:anywhere]">
           {activityCount} live
-        </Badge>
+        </span>
       </button>
 
-      {open && (
+      {layout && createPortal(
         <>
           <button
             type="button"
@@ -84,32 +81,30 @@ export function PlannerOpportunitySheet({
             role="dialog"
             aria-modal="true"
             aria-labelledby="planner-mobile-opportunity-sheet-title"
-            className="fixed inset-x-3 bottom-[calc(5rem+env(safe-area-inset-bottom))] z-50 max-h-[68dvh] overflow-hidden rounded-2xl border border-white/10 bg-[#0b0f14] shadow-[0_24px_70px_rgba(0,0,0,0.65)] lg:hidden"
+            className="fixed inset-x-[12px] bottom-[var(--game-mobile-nav-clearance,calc(5rem+env(safe-area-inset-bottom)))] z-50 flex max-h-[min(78dvh,calc(100dvh-var(--game-mobile-nav-clearance,calc(5rem+env(safe-area-inset-bottom)))-12px))] flex-col overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--surface-overlay)] shadow-[0_24px_70px_rgba(0,0,0,0.65)] lg:hidden"
           >
-            <div className="flex min-h-14 items-center justify-between gap-3 border-b border-white/10 px-4 py-3">
-              <div className="min-w-0">
-                <p className="text-eyebrow font-semibold uppercase tracking-[0.18em] text-quiet">
-                  Opportunity list
-                </p>
-                <h2 id="planner-mobile-opportunity-sheet-title" className="mt-1 text-sm font-semibold text-white">
-                  Select one live opportunity, then place it on the strip
+            <div className="flex shrink-0 items-center justify-between gap-[12px] border-b border-white/10 px-[12px] py-2">
+              <div className="min-w-0 [overflow-wrap:anywhere]">
+                <h2 id="planner-mobile-opportunity-sheet-title" className="text-sm font-semibold text-white">
+                  Choose an opportunity
                 </h2>
+                <p className="text-meta text-quiet">{activityCount} available</p>
               </div>
               <button
                 type="button"
                 ref={closeRef}
                 onClick={onClose}
-                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-zinc-400 transition hover:bg-white/5 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-400"
+                className="flex size-[44px] shrink-0 items-center justify-center rounded-lg text-quiet transition hover:bg-[var(--surface-interactive)] hover:text-[var(--foreground)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--ring)]"
                 aria-label="Close opportunity sheet"
               >
                 <X size={18} aria-hidden="true" />
               </button>
             </div>
-            <div className="max-h-[calc(68dvh-3.75rem)] overflow-y-auto p-4">
+            <div className="min-h-0 overflow-y-auto overscroll-contain px-[12px] pb-3 pt-2">
               {children}
             </div>
           </div>
-        </>
+        </>, layout
       )}
     </>
   );

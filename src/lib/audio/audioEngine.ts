@@ -140,7 +140,7 @@ export class AudioEngine {
   private lastSfxAt = new Map<string, number>();
   // One group per cached sound variant, including concurrent plays of that variant.
   private effectGains = new Map<HowlType, number>();
-  private scheduledStops = new WeakMap<HowlType, ReturnType<typeof setTimeout>>();
+  private scheduledStops = new Map<HowlType, ReturnType<typeof setTimeout>>();
 
   private listeners = new Set<ChangeListener>();
 
@@ -340,6 +340,8 @@ export class AudioEngine {
   mute(): void {
     this.volumes = { ...this.volumes, muted: true };
     this.applyVolumes();
+    // Silence retiring tracks now and leave their scheduled cleanup intact.
+    for (const howl of this.scheduledStops.keys()) howl.volume(0);
     this.persistVolumes();
     this.notify();
   }

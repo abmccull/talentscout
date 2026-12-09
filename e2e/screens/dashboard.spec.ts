@@ -56,6 +56,7 @@ async function seedCommandCenterState(
         firstName,
         lastName,
       };
+      delete nextState.players[id].visualIdentity;
     };
 
     const clearSignalSources = () => {
@@ -372,15 +373,8 @@ test.describe("Dashboard Screen", () => {
       await expect(gamePage.page.getByTestId("desk-primary-decision")).toHaveCount(1);
       await expect(gamePage.page.getByTestId("desk-week-status")).toContainText(/Week 1/);
       await expect(gamePage.page.getByTestId("desk-week-status")).toContainText(/fatigue/);
-      await expect(
-        commandCenter.getByText("What requires my attention?", { exact: true }),
-      ).toHaveCount(1);
-      await expect(
-        commandCenter.getByText("What opportunity might I lose?", { exact: true }),
-      ).toHaveCount(1);
-      await expect(
-        commandCenter.getByRole("heading", { name: "What should I do next?" }),
-      ).toHaveCount(1);
+      await expect(commandCenter.getByRole("heading", { name: "This week's priorities" })).toBeVisible();
+      await expect(gamePage.page.getByTestId("desk-primary-decision").getByRole("button").first()).toBeVisible();
       await expect(gamePage.page.getByText("Dominant pressure", { exact: true })).toHaveCount(0);
       await expect(gamePage.page.getByText("Inbox follow-up", { exact: true })).toHaveCount(0);
       await expect(gamePage.page.getByText("Working set and inbox", { exact: true })).toHaveCount(0);
@@ -391,7 +385,7 @@ test.describe("Dashboard Screen", () => {
           (element) => element.getBoundingClientRect().top,
         ),
       ]);
-      expect(commandTop).toBeLessThan(activeCaseTop);
+      expect(activeCaseTop).toBeLessThan(commandTop);
     });
 
     test("desk routes incomplete weeks back to Planner instead of bypassing the empty-day safeguard", async ({ gamePage }) => {
@@ -459,12 +453,11 @@ test.describe("Dashboard Screen", () => {
       ).toHaveCount(0);
     });
 
-    test("command center planner action routes to Planner", async ({ gamePage }) => {
+    test("active case planner action routes to Planner", async ({ gamePage }) => {
       await seedCommandCenterState(gamePage, "planner-only");
       await requireCommandCenter(gamePage);
 
-      const nextAction = gamePage.page.getByTestId("dashboard-next-action");
-      await expect(nextAction).toContainText(/Open planner/i);
+      const nextAction = gamePage.page.getByTestId("desk-primary-decision");
       await nextAction.getByRole("button", { name: /Open planner/i }).click();
 
       await expect(gamePage.page.getByRole("heading", { name: "Planner" })).toBeVisible();
@@ -501,30 +494,27 @@ test.describe("Dashboard Screen", () => {
 
       await gamePage.waitForScreen("playerProfile");
       expect(await gamePage.getCurrentScreen()).toBe("playerProfile");
-      await expect(gamePage.page.getByRole("heading", { name: "Lucas Ferreira" })).toBeVisible();
+      await expect(gamePage.page.getByRole("heading", { name: "Lucas Ferreira", level: 1, exact: true })).toBeVisible();
     });
 
-    test("mobile keeps the command center ahead of active-case context", async ({ gamePage }) => {
+    test("mobile keeps the active case action ahead of secondary priorities", async ({ gamePage }) => {
       await gamePage.page.setViewportSize({ width: 390, height: 844 });
       await seedCommandCenterState(gamePage, "queue-cap");
       const commandCenter = await requireCommandCenter(gamePage);
 
       const activeCase = gamePage.page.getByTestId("desk-primary-decision");
-      const mobileBrief = gamePage.page.getByTestId("dashboard-mobile-brief");
       await expect(activeCase).toBeVisible();
-      await expect(mobileBrief).toBeVisible();
-      await expect(mobileBrief).toContainText("Requires attention");
-      await expect(mobileBrief).toContainText("Opportunity at risk");
-      await expect(mobileBrief).toContainText("Do next");
+      const nextAction = activeCase.getByRole("button").first();
+      await expect(nextAction).toBeVisible();
 
-      const [commandTop, mobileBriefBottom, activeCaseTop] = await Promise.all([
+      const [commandTop, actionBottom, activeCaseTop] = await Promise.all([
         commandCenter.evaluate((element) => element.getBoundingClientRect().top),
-        mobileBrief.evaluate((element) => element.getBoundingClientRect().bottom),
+        nextAction.evaluate((element) => element.getBoundingClientRect().bottom),
         activeCase.evaluate((element) => element.getBoundingClientRect().top),
       ]);
 
-      expect(commandTop).toBeLessThan(activeCaseTop);
-      expect(mobileBriefBottom).toBeLessThanOrEqual(844);
+      expect(activeCaseTop).toBeLessThan(commandTop);
+      expect(actionBottom).toBeLessThanOrEqual(commandTop);
       await expect(gamePage.page.getByText("Working set and inbox", { exact: true })).toHaveCount(0);
     });
 

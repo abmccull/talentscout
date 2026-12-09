@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { ScoutAwards } from "@/components/game/SeasonAwardsScreen";
 import { ScenarioProgressPanel } from "@/components/game/ScenarioProgressPanel";
+import { ScenarioSelect } from "@/components/game/ScenarioSelect";
 import { GameTerm } from "@/components/ui/GameTerm";
 import { InsightPayoff } from "@/components/game/InsightPayoff";
 import { isInteractiveControl } from "@/lib/useKeyboardNav";
@@ -47,6 +48,37 @@ describe("audit P0 UI, keyboard, and accessibility regressions", () => {
     expect(awards).not.toMatch(/moneyball/i);
     expect(scenario).toContain("Under the Asking Price");
     expect(scenario).not.toMatch(/moneyball/i);
+  });
+
+  it("shows the same scenario deadlines before and after starting and labels objective states", () => {
+    const selection = renderToStaticMarkup(React.createElement(ScenarioSelect));
+    const rescue = renderToStaticMarkup(React.createElement(ScenarioProgressPanel, {
+      scenarioId: "the_rescue_job",
+      progress: {
+        scenarioId: "the_rescue_job",
+        valid: true,
+        allRequiredComplete: false,
+        failed: false,
+        objectives: [
+          { id: "reports", description: "File reports", required: true, completed: true },
+          { id: "window", description: "Meet the window", required: true, completed: false },
+          { id: "bonus", description: "Back your best target", required: false, completed: false },
+        ],
+      },
+    }));
+    const academy = renderToStaticMarkup(React.createElement(ScenarioProgressPanel, {
+      scenarioId: "youth_academy_challenge", progress: null,
+    }));
+
+    expect(selection).toContain("Due by the end of Week 28, Season 1");
+    expect(selection).toContain("Due by the end of Season 2");
+    expect(rescue).toContain("Due by the end of Week 28, Season 1");
+    expect(rescue).toContain("Required · Complete");
+    expect(rescue).toContain("Required · Open");
+    expect(rescue).toContain("Bonus · Open");
+    expect(rescue).toContain('aria-valuenow="1"');
+    expect(rescue).toContain('aria-valuemax="2"');
+    expect(academy).toContain("Due by the end of Season 2");
   });
 
   it("guards Spacebar shortcut against focused interactive controls", () => {

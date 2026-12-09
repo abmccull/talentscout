@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, useCallback } from "react";
+import { createPortal } from "react-dom";
 import { useTutorialStore } from "@/stores/tutorialStore";
 import { useGameStore, type GameScreen } from "@/stores/gameStore";
 import { ArrowLeft, ChevronDown, ChevronUp } from "lucide-react";
@@ -13,7 +14,7 @@ import type { GuidedMilestoneId } from "@/stores/tutorialStore";
 import { parseConceptText } from "@/components/ui/GameTerm";
 import { isHalfTimePhase } from "@/engine/observation/session";
 import { useDialogFocusTrap } from "@/lib/a11y/useDialogFocusTrap";
-import { placeCompactMentor, placeMentorWithoutCoveringTarget } from "./mentorPlacement";
+import { placeMentorWithoutCoveringTarget } from "./mentorPlacement";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -119,7 +120,7 @@ export function MentorOverlay() {
 
   const [targetRect, setTargetRect] = useState<TargetRect | null>(null);
   const [popupPos, setPopupPos] = useState<PopupPosition>({ top: 0, left: 0 });
-  const [compactPos, setCompactPos] = useState<PopupPosition>({ top: 8, left: 8 });
+  const [inlineHost, setInlineHost] = useState<HTMLElement | null>(null);
   const [needsCompact, setNeedsCompact] = useState(false);
   const [manuallyCollapsed, setManuallyCollapsed] = useState(false);
   const [gameDialogOpen, setGameDialogOpen] = useState(false);
@@ -228,6 +229,11 @@ export function MentorOverlay() {
   const measure = useCallback(() => {
     const dialogOpen = hasActiveGameDialog();
     setGameDialogOpen(dialogOpen);
+    if (canCollapse) {
+      setInlineHost(document.getElementById("game-mentor-inline")
+        ?? document.getElementById("game-mentor-standalone"));
+      setNeedsCompact(!isOffGuidedScreen && (readingVisit || window.innerWidth < 768));
+    }
     if (dialogOpen) return;
     const el = findVisibleTutorialTarget(targetSelectorKey);
     const domRect = el?.getBoundingClientRect();
@@ -244,11 +250,9 @@ export function MentorOverlay() {
     const safePosition = rect && placeMentorWithoutCoveringTarget(
       rect, preferredSide, { width: cardWidth, height: cardHeight }, viewport,
     );
-    // Off-screen guidance is the route back to the task, so keep its return
-    // action visible. In-task guidance must never obstruct the required input.
-    // Any shirt can be the scout's next subject, including during half-time.
-    setNeedsCompact(canCollapse && !isOffGuidedScreen && (readingVisit || viewport.width < 768 || !safePosition));
-    setCompactPos(placeCompactMentor(rect, viewport));
+    // Guided help occupies its own row. Only modal tutorials need a position
+    // relative to the highlighted element.
+    if (canCollapse) return;
     setPopupPos(safePosition || {
       top: Math.max(8, (viewport.height - cardHeight) / 2),
       left: Math.max(8, (viewport.width - cardWidth) / 2),
@@ -368,6 +372,7 @@ export function MentorOverlay() {
   // ---------------------------------------------------------------------------
 
   if (activeMode.kind === "none" || leftTutorialScreen || gameDialogOpen) return null;
+  if (canCollapse && !inlineHost?.isConnected) return null;
   if (!gameState || NON_GAME_SCREENS.has(currentGameScreen)) return null;
   if (activeMode.kind === "guided" && allowsFiledCaseReview(activeMode.milestone.id, Object.values(gameState.reports ?? {}).some(report => report.scoutId === gameState.scout.id), currentGameScreen)) return null;
   if (activeMode.kind === "guided") {
@@ -500,7 +505,7 @@ export function MentorOverlay() {
   // Render
   // ---------------------------------------------------------------------------
 
-  return (
+  const panel = (
     <>
       {/* Spotlight — pointerEvents none so the game remains fully interactive */}
       {!isCompact && <div aria-hidden="true" style={spotlightStyle} />}
@@ -509,7 +514,7 @@ export function MentorOverlay() {
         <div
           role="complementary"
           aria-label={`Mentor: ${title}`}
-          style={{ position: "fixed", ...compactPos, width: "min(184px, calc(100vw - 16px))", zIndex: 9999 }}
+          className="ml-auto w-fit"
         >
           <button
             ref={compactButtonRef}
@@ -518,7 +523,7 @@ export function MentorOverlay() {
             aria-expanded={false}
             aria-controls="mentor-help-panel"
             onClick={showMentorHelp}
-            className="flex h-11 w-full items-center justify-between gap-2 rounded-lg border border-zinc-600 bg-zinc-900 px-3 text-sm font-semibold text-white shadow-lg focus-visible:outline focus-visible:outline-2 focus-visible:outline-[color:var(--ring)]"
+            className="flex min-h-11 items-center gap-2 rounded border border-[var(--border)] bg-[var(--surface)] px-3 text-sm font-semibold text-[var(--foreground)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[color:var(--ring)]"
           >
             Mentor help
             <ChevronUp size={16} aria-hidden="true" />
@@ -533,21 +538,18 @@ export function MentorOverlay() {
         role={trapFocus ? "dialog" : "complementary"}
         aria-modal={trapFocus || undefined}
         aria-label={isCompact ? undefined : `Mentor: ${title}`}
-        aria-hidden={isCompact || undefined}
-        inert={isCompact || undefined}
-        style={{
+        hidden={isCompact}
+        style={canCollapse ? undefined : {
           position: "fixed",
           top: popupPos.top,
           left: popupPos.left,
           width: "min(360px, calc(100vw - 16px))",
           maxHeight: "calc(100dvh - 16px)",
           overflowY: "auto",
-          visibility: isCompact ? "hidden" : "visible",
-          pointerEvents: isCompact ? "none" : "auto",
           zIndex: 9999,
           transition: "top 150ms ease, left 150ms ease",
         }}
-        className={`rounded-md border ${borderClass} bg-[var(--surface-overlay)] p-4 shadow-xl`}
+        className={`rounded border ${borderClass} bg-[var(--surface-overlay)] ${canCollapse ? "ml-auto max-w-xl px-4 py-2.5" : "p-4 shadow-xl"}`}
       >
         {/* Mentor identity row */}
         <div className="mb-2 flex items-center gap-2">
@@ -680,4 +682,5 @@ export function MentorOverlay() {
       </div>
     </>
   );
+  return canCollapse && inlineHost ? createPortal(panel, inlineHost) : panel;
 }

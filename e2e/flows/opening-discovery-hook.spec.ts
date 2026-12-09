@@ -29,6 +29,17 @@ test.describe("guided opening discovery hook", () => {
 
       const reader = page.getByTestId("fieldwork-reader");
       const { account } = await markNamedFieldAccount(page);
+      const groundName = await reader.getByTestId("fieldwork-ground").getByRole("heading", { level: 1 }).innerText();
+      const nextPerspective = reader.getByRole("group", { name: "Follow a shirt from this passage next" });
+      if (await nextPerspective.isVisible()) {
+        const before = await reader.locator("article").innerText();
+        const option = nextPerspective.getByRole("button").first();
+        await option.click();
+        await expect(option).toHaveAttribute("aria-pressed", "true");
+        const after = await reader.locator("article").innerText();
+        expect(after).toBe(before);
+        await expect(reader.getByTestId("fieldwork-next")).toBeEnabled();
+      }
       await expect(reader.getByRole("status")).toContainText(/saved|marked/i);
       await expect(page.getByTestId("touchline-film-canvas")).toHaveCount(0);
       const accessibility = await new AxeBuilder({ page }).include('[data-testid="fieldwork-reader"]').analyze();
@@ -36,13 +47,17 @@ test.describe("guided opening discovery hook", () => {
       await page.screenshot({ path: testInfo.outputPath("quick-observation.png") });
       await reader.getByTestId("fieldwork-finish").click();
       await gamePage.waitForScreen("openingDiscovery");
+      const decision = page.getByTestId("opening-discovery");
+      await expect(decision.locator("header")).toContainText(groundName);
+      await expect(decision.getByText(account, { exact: false })).toBeVisible();
+      await expect(decision.locator('img[src$="/match-atmosphere.png"]')).toHaveCount(0);
       await expect.poll(async () => {
         const save = await readNativeSave(page, 0, ["reflectionJournal"]);
         const journal: GameState["reflectionJournal"] = save?.state.reflectionJournal ?? {};
         return Object.values(journal).flatMap(entry => entry.eyeTestMarks ?? []);
       }, { timeout: 20_000 }).toEqual([expect.objectContaining({
         factId: expect.any(String), interpretation: "noConclusion", confidence: "tentative", nextTest: "",
-        description: expect.stringContaining(account),
+        description: expect.stringContaining(account), witnessedGround: expect.objectContaining({ groundName }),
       })]);
       gamePage.expectNoConsoleErrors();
     });
@@ -164,6 +179,8 @@ test.describe("guided opening discovery hook", () => {
     expect(mobileAxe.violations.filter(v => v.impact === "serious" || v.impact === "critical")).toEqual([]);
     await page.setViewportSize({ width: 1280, height: 720 });
     const { account:witnessed } = await markNamedFieldAccount(page, "Follow the return run in a second watch.");
+    const witnessedGround = await reader.getByTestId("fieldwork-ground").getByRole("heading", { level: 1 }).innerText();
+    const hasRecordedArea = await reader.getByRole("button", { name: "Show pitch area", exact: true }).isVisible();
     await expect(reader.getByRole("complementary", { name:"Your scouting notebook" })).toContainText("1 observation marked");
     await page.screenshot({ path: testInfo.outputPath("marked-field-account-desktop.png") });
     await reader.getByTestId("fieldwork-finish").click();
@@ -328,6 +345,17 @@ test.describe("guided opening discovery hook", () => {
       await expect(plannerMentor).toBeVisible();
     }
     await telemetry.finish();
+    await gamePage.setScreen("reportHistory");
+    const archive = page.locator("details").filter({ has: page.locator("summary").getByText("Archive and reference", { exact: true }) });
+    await archive.getByText("Archive and reference", { exact: true }).click();
+    await archive.getByRole("button", { name: "Details", exact: true }).click();
+    const notes = archive.getByRole("region", { name: "Field notes" });
+    await expect(notes).toContainText(witnessed);
+    await expect(notes).toContainText(witnessedGround);
+    if (hasRecordedArea) {
+      await notes.getByText("Show recorded pitch area", { exact: true }).click();
+      await expect(notes.getByRole("figure", { name: "Recorded pitch area" })).toBeVisible();
+    }
     gamePage.expectNoConsoleErrors();
   });
 });
@@ -618,10 +646,73 @@ test('assessment selection survives desktop and phone layouts through a real fir
   await page.setViewportSize({ width: 390, height: 844 });
   await itinerary.getByRole('button', { name: /^tue open day — choose work$/i }).click();
   const opportunities = page.getByRole('dialog', {
-    name: 'Select one live opportunity, then place it on the strip', exact: true,
+    name: 'Choose an opportunity', exact: true,
   });
   await expect(opportunities).toBeVisible();
   await expect(opportunities.getByRole('button', { name: 'Choose Day for School Match', exact: true })).toBeEnabled();
+  const firstWorkItem = opportunities.getByRole('tabpanel').getByRole('article').first();
+  const chooseFirstDay = firstWorkItem.getByRole('button', { name: /^Choose Day(?: and Target)? for /i });
+  const decisionFacts = [
+    chooseFirstDay.locator('h3'),
+    chooseFirstDay.getByText(/^(?:Uses \d+ of \d+ open days?|Needs \d+ days?; none open)$/),
+    chooseFirstDay.getByText(/^(?:\+\d+ fatigue|\d+ fatigue recovered)$/),
+    chooseFirstDay.getByText(/^(?:\d+ start windows|Open .* only|No open window this week)$/),
+  ];
+  const sheetViewport = await opportunities.evaluate(sheet => {
+    const scrollBody = [...sheet.children].find((child): child is HTMLElement =>
+      child instanceof HTMLElement && getComputedStyle(child).overflowY === 'auto');
+    if (!scrollBody) return null;
+    const sheetRect = sheet.getBoundingClientRect();
+    const bodyTop = scrollBody.getBoundingClientRect().top + scrollBody.clientTop;
+    return {
+      scrollTop: scrollBody.scrollTop,
+      top: Math.max(0, sheetRect.top, bodyTop),
+      bottom: Math.min(window.innerHeight, sheetRect.bottom, bodyTop + scrollBody.clientHeight),
+    };
+  });
+  const firstActionBounds = await chooseFirstDay.boundingBox();
+  const firstFactBounds = await Promise.all(decisionFacts.map(async fact => ({
+    text: await fact.innerText(), bounds: await fact.boundingBox(),
+  })));
+  await testInfo.attach('week1-opportunity-first-view.json', {
+    body: JSON.stringify({ sheetViewport, firstActionBounds, firstFactBounds }, null, 2),
+    contentType: 'application/json',
+  });
+  expect.soft(sheetViewport?.scrollTop, 'The first work item is evaluated before scrolling').toBe(0);
+  expect.soft(firstActionBounds?.height ?? 0).toBeGreaterThanOrEqual(44);
+  for (const { text, bounds } of firstFactBounds) {
+    expect.soft(Boolean(sheetViewport && bounds && bounds.y >= sheetViewport.top &&
+      bounds.y + bounds.height <= sheetViewport.bottom), text + ' must fit in the initial opportunity sheet').toBe(true);
+  }
+  await expect.soft(chooseFirstDay).toBeInViewport({ ratio: 1 });
+  const opportunityBoard = page.getByRole('region', { name: 'Available opportunities', exact: true });
+  await expect(opportunityBoard).toHaveCount(1);
+  const boardHeadingCount = await opportunityBoard.evaluate(board => {
+    const headingId = board.getAttribute('aria-labelledby');
+    return [...document.querySelectorAll('[id]')].filter(element => element.id === headingId).length;
+  });
+  const opportunityLinks = await opportunities.evaluate(sheet => {
+    const tabs = [...sheet.querySelectorAll<HTMLElement>('[role="tab"]')];
+    const panels = [...sheet.querySelectorAll<HTMLElement>('[role="tabpanel"]')];
+    const activePanel = panels.find(panel => !panel.hidden);
+    const activeTab = tabs.find(tab => tab.getAttribute('aria-selected') === 'true');
+    const sheetIds = new Set([...tabs, ...panels].map(element => element.id));
+    const ids = [...document.querySelectorAll('[id]')].map(element => element.id);
+    return {
+      duplicateIds: [...sheetIds].filter(id => ids.filter(candidate => candidate === id).length > 1),
+      controlsResolve: Boolean(tabs.length && tabs.length === panels.length && tabs.every(tab => {
+        const panel = panels.find(candidate => candidate.id === tab.getAttribute('aria-controls'));
+        return panel && panel.getAttribute('aria-labelledby') === tab.id && panel.hidden === (tab !== activeTab);
+      })),
+      selectedLabelResolves: Boolean(activePanel && activeTab &&
+        document.getElementById(activePanel.getAttribute('aria-labelledby') ?? '') === activeTab),
+    };
+  });
+  await testInfo.attach('week1-opportunity-relationships.json', {
+    body: JSON.stringify({ boardHeadingCount, ...opportunityLinks }, null, 2), contentType: 'application/json',
+  });
+  expect.soft(boardHeadingCount, 'The opportunity region must have exactly one labelling heading').toBe(1);
+  expect.soft(opportunityLinks).toEqual({ duplicateIds: [], controlsResolve: true, selectedLabelResolves: true });
   await page.screenshot({ path: testInfo.outputPath('week1-available-work-phone.png') });
   await opportunities.getByRole('button', { name: 'Close opportunity sheet', exact: true }).click();
   await expect(opportunities).toBeHidden();
@@ -698,12 +789,28 @@ test('assessment selection survives desktop and phone layouts through a real fir
   await page.waitForTimeout(250);
   // Automatic help must be absent, while an explicit Ask remains available.
   await expectManualHelpAvailable(page, 'dashboard', 'Your Reputation');
+  const activeCase = page.getByRole('region', { name: 'Active case', exact: true });
+  const openPlanner = activeCase.getByRole('button', { name: 'Open planner', exact: true });
+  const mandate = page.getByRole('region', { name: 'Scouting calendar decision', exact: true });
+  const weekBook = page.getByRole('region', { name: 'Agency week', exact: true });
+  await expect(mandate.getByRole('button', { name: 'Open scouting calendar' })).toBeEnabled();
+  await expect(weekBook.getByRole('button', { name: 'Open prospect book' })).toBeEnabled();
+  await expect.soft(openPlanner).toBeInViewport({ ratio: 1 });
+  const desktopPlanner = await openPlanner.boundingBox();
   await page.screenshot({ path: testInfo.outputPath('week2-desk-desktop-viewport.png') });
   await page.screenshot({ path: testInfo.outputPath('week2-desk-desktop-fullpage.png'), fullPage: true });
   await page.setViewportSize({ width: 390, height: 844 });
   await desk.scrollIntoViewIfNeeded();
   await page.waitForTimeout(250);
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  const mobilePlanner = await openPlanner.boundingBox();
+  const mobileNav = await page.getByRole('navigation', { name: 'Youth Scout workspace' }).boundingBox();
+  await testInfo.attach('week2-desk-action-bounds.json', {
+    body: JSON.stringify({ desktopPlanner, mobilePlanner, mobileNav }, null, 2), contentType: 'application/json',
+  });
+  await expect.soft(openPlanner).toBeInViewport({ ratio: 1 });
+  expect.soft(Boolean(mobilePlanner && mobileNav && mobilePlanner.y + mobilePlanner.height <= mobileNav.y),
+    'The active case action must sit above the fixed phone navigation').toBe(true);
   await page.screenshot({ path: testInfo.outputPath('week2-desk-mobile-viewport.png') });
   await page.screenshot({ path: testInfo.outputPath('week2-desk-mobile-fullpage.png'), fullPage: true });
   // Filing reached Planner directly; now exercise its first real nav click.
@@ -730,5 +837,7 @@ test('assessment selection survives desktop and phone layouts through a real fir
   expect(missingAssets).toEqual([]);
   await telemetry.mark("week-two-after-persisted-restarts");
   await telemetry.finish();
+  await openPlanner.click();
+  await gamePage.waitForScreen('calendar');
   gamePage.expectNoConsoleErrors();
 });

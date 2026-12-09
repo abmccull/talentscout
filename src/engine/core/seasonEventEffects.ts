@@ -12,11 +12,14 @@
 import type {
   GameState,
   SeasonEvent,
+  SeasonEventChoice,
   SeasonEventEffect,
   Specialization,
   InboxMessage,
 } from "./types";
 import { careerDate, recordReputationChange } from "@/engine/career/reputationJournal";
+import { applyBalanceTransaction } from "@/engine/finance/expenses";
+import { isSeasonalDecisionType, openContextualSeasonalDecision, seasonalContactIsAvailable } from "./seasonalDecisionContext";
 import type { RNG } from "../rng/index";
 
 // =============================================================================
@@ -140,21 +143,79 @@ export function getSupportedSeasonEventEffects(effects: readonly SeasonEventEffe
 export function getSeasonEventChoiceOptions(event: SeasonEvent) {
   const seen = new Set<string>();
   const options = (event.choices ?? []).flatMap((choice, index) => {
+    const cost = choice.commitCost ?? 0;
+    if (!Number.isSafeInteger(cost) || cost < 0) return [];
+    const trust = choice.contactTrust;
+    if (trust && (!trust.contactId || !Number.isSafeInteger(trust.delta) || Math.abs(trust.delta) > 3)) return [];
     const supported = getSupportedSeasonEventEffects(choice.effects ?? []);
-    const signature = JSON.stringify(supported.map((effect) => [effect.type,
-      effect.type === "fatigueModifier" ? Math.round(effect.value * 10) : effect.value]));
+    const signature = JSON.stringify([cost, trust && [trust.contactId, trust.delta], supported.map((effect) => [effect.type,
+      effect.type === "fatigueModifier" ? Math.round(effect.value * 10) : effect.value])]);
     if (seen.has(signature)) return [];
     seen.add(signature);
     const reputation = supported.find((effect) => effect.type === "reputationBonus")?.value ?? 0;
     const fatigue = Math.round((supported.find((effect) => effect.type === "fatigueModifier")?.value ?? 0) * 10);
-    return [{ choice, index, reputation, fatigue }];
+    return [{ choice, index, reputation, fatigue, cost, trust }];
   });
   const tradeoffs = options.filter((option) => !options.some((other) =>
-    other.reputation >= option.reputation && other.fatigue <= option.fatigue
-    && (other.reputation > option.reputation || other.fatigue < option.fatigue)));
+    (!other.trust || !option.trust || other.trust.contactId === option.trust.contactId)
+    && (other.trust?.delta ?? 0) >= (option.trust?.delta ?? 0)
+    &&
+    other.reputation >= option.reputation && other.fatigue <= option.fatigue && other.cost <= option.cost
+    && (other.reputation > option.reputation || other.fatigue < option.fatigue || other.cost < option.cost
+      || (other.trust?.delta ?? 0) > (option.trust?.delta ?? 0))));
   // Do not auto-select the winner of a decorative choice. The event's existing
   // base effects continue, and previously resolved selections remain untouched.
   return tradeoffs.length > 1 ? tradeoffs.map(({ choice, index }) => ({ choice, index })) : [];
+}
+
+export function canAffordSeasonEventChoice(choice: SeasonEventChoice, balance: number | undefined): boolean {
+  const cost = choice.commitCost ?? 0;
+  return cost === 0 || (balance !== undefined && balance >= cost);
+}
+
+export function seasonEventChoiceBlockReason(
+  state: Pick<GameState, "currentSeason" | "currentWeek" | "contacts" | "finances">,
+  choice: SeasonEventChoice,
+): string | undefined {
+  if (!canAffordSeasonEventChoice(choice, state.finances?.balance)) return "Insufficient cash for this choice.";
+  const trust = choice.contactTrust;
+  if (trust && !seasonalContactIsAvailable(state, state.contacts?.[trust.contactId])) {
+    return `${trust.name} is no longer available for this choice.`;
+  }
+}
+
+/** Open the inbox action on the date the scout can actually act, without using the football RNG. */
+export function offerSeasonEventDecisions(state: GameState): GameState {
+  const active = state.seasonEvents.filter((event) => event?.decisionPrompt
+    && canResolveSeasonEvent(event, state.currentWeek, state.scout.primarySpecialization));
+  if (active.length === 0) return state;
+  const existing = new Set(state.inbox.map((message) => message.id));
+  const contextual = new Map<string, SeasonEvent>();
+  const offers = active.flatMap((event): InboxMessage[] => {
+    const id = `season-decision-open:${event.id}`;
+    if (existing.has(id)) return [];
+    if (event.id === `se_${state.currentSeason}_${event.type}_${event.startWeek}`) {
+      const prepared = openContextualSeasonalDecision(state, event);
+      if (prepared !== event) contextual.set(event.id, prepared);
+    }
+    return [{
+      id,
+      type: "event",
+      title: `${event.name} — Choice available`,
+      body: event.decisionPrompt!,
+      week: state.currentWeek,
+      season: state.currentSeason,
+      read: false,
+      actionRequired: true,
+      relatedId: event.id,
+      relatedEntityType: "seasonEvent",
+    }];
+  });
+  return offers.length ? {
+    ...state,
+    inbox: [...state.inbox, ...offers],
+    seasonEvents: contextual.size ? state.seasonEvents.map(event => contextual.get(event.id) ?? event) : state.seasonEvents,
+  } : state;
 }
 
 export function canResolveSeasonEvent(
@@ -254,7 +315,7 @@ export function applySeasonEventEffects(
 
   // Generate notification messages for events with unresolved choices
   for (const event of activeEvents) {
-    if (event.choices && event.choices.length > 0 && !event.resolved) {
+    if (!event.decisionPrompt && event.choices && event.choices.length > 0 && !event.resolved) {
       // Only send a message on the first week the event is active
       if (state.currentWeek === event.startWeek) {
         const choiceId = `se_choice_${rng.nextInt(100000, 999999)}`;
@@ -275,6 +336,27 @@ export function applySeasonEventEffects(
         });
       }
     }
+  }
+
+  const chosen = activeEvents.flatMap((event) => {
+    if (!event.decisionPrompt || !event.resolved || event.choiceSelected === undefined) return [];
+    const choice = event.choices?.[event.choiceSelected];
+    return choice ? [`${event.name} · ${choice.label}`] : [];
+  });
+  if (chosen.length) {
+    const signed = (delta: number) => delta > 0 ? `+${delta}` : String(delta);
+    const reputation = signed(updatedScout.reputation - state.scout.reputation);
+    const fatigue = signed(updatedScout.fatigue - state.scout.fatigue);
+    messages.push({
+      id: `season-decision-settled:${state.currentSeason}:${state.currentWeek}`,
+      type: "event",
+      title: "Seasonal adjustments applied",
+      body: `${chosen.join("; ")}. Week ${state.currentWeek}'s calendar applied ${reputation} reputation and ${fatigue} fatigue in total. Other work this week can also change your standing and fatigue.`,
+      week: state.currentWeek,
+      season: state.currentSeason,
+      read: false,
+      actionRequired: false,
+    });
   }
 
   const newState: GameState = {
@@ -310,19 +392,65 @@ export function resolveSeasonEventChoice(
   if (!event.choices || choiceIndex < 0 || choiceIndex >= event.choices.length) {
     return state;
   }
-  if (!getSeasonEventChoiceOptions(event).some((option) => option.index === choiceIndex)) return state;
+  const selected = getSeasonEventChoiceOptions(event).find((option) => option.index === choiceIndex)?.choice;
+  if (!selected || seasonEventChoiceBlockReason(state, selected)) return state;
+
+  const trust = selected.contactTrust;
+  const contact = trust && state.contacts[trust.contactId];
+  const trustBefore = contact ? contact.trustLevel ?? contact.relationship : 0;
+  const trustAfter = trust && contact ? Math.min(100, Math.max(0, trustBefore + trust.delta)) : trustBefore;
+  const trustChange = trustAfter - trustBefore;
 
   const updatedEvent: SeasonEvent = {
     ...event,
     resolved: true,
     choiceSelected: choiceIndex,
+    ...(trust && { appliedContactTrust: trustChange }),
   };
 
   const updatedEvents = [...state.seasonEvents];
   updatedEvents[eventIndex] = updatedEvent;
+  const cost = selected.commitCost ?? 0;
+  const finances = cost && state.finances ? applyBalanceTransaction(
+    state.finances, -cost, state.currentWeek, state.currentSeason, `${event.name} · ${selected.label}`, `season-decision:${event.id}`,
+  ) : state.finances;
+  const committed = {
+    ...state, seasonEvents: updatedEvents,
+    ...(cost && { finances }),
+    ...(contact && trustChange !== 0 && { contacts: { ...state.contacts, [contact.id]: { ...contact, trustLevel: trustAfter } } }),
+  };
+  if (!event.decisionPrompt) return committed;
 
+  const paid = cost ? ` You paid £${cost.toLocaleString("en-GB")} on commitment.` : "";
+  const relationship = trust
+    ? ` ${trust.name}'s trust changed by ${trustChange > 0 ? "+" : ""}${trustChange}.` : "";
+  const duration = state.currentWeek < event.endWeek ? ` through Week ${event.endWeek}` : "";
+  const receipt: InboxMessage = {
+    id: `season-decision-commit:${event.id}`,
+    type: "event",
+    title: `${event.name} — Choice recorded`,
+    body: `You chose “${selected.label}”.${paid}${relationship} The selected weekly adjustments apply at the close of Week ${state.currentWeek}${duration}.`,
+    week: state.currentWeek,
+    season: state.currentSeason,
+    read: false,
+    actionRequired: false,
+    relatedId: event.id,
+    relatedEntityType: "seasonEvent",
+  };
   return {
-    ...state,
-    seasonEvents: updatedEvents,
+    ...committed,
+    ...(selected.posture && isSeasonalDecisionType(event.type) && { seasonalDecisionMemory: {
+      ...state.seasonalDecisionMemory,
+      [event.type]: {
+        season: state.currentSeason, week: state.currentWeek, label: selected.label, posture: selected.posture,
+        ...(selected.sharedEvidence && { sharedEvidence: true }),
+        ...(event.decisionContext?.evidence && {
+          playerId: event.decisionContext.evidence.playerId, reportId: event.decisionContext.evidence.reportId,
+        }),
+        ...(event.decisionContext?.contact && { contactId: event.decisionContext.contact.id }),
+      },
+    } }),
+    inbox: [...state.inbox.map((message) =>
+      message.id === `season-decision-open:${event.id}` ? { ...message, read: true, actionRequired: false } : message), receipt],
   };
 }

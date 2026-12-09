@@ -2,6 +2,7 @@ import type { Club, Fixture, GameState, Player } from "../core/types";
 import { listRegisteredAtClub } from "../match/eligibleRoster";
 import { createRNG } from "../rng";
 import { fixtureWeather, generateSeasonFixtures } from "./fixtures";
+import { readArchivedClubSeason } from "./archivedSeasonSnapshots";
 import { getContinentId, getScoutHomeCountry, isScoutAbroad } from "./travel";
 import { normalizeCountryKey } from "@/lib/country";
 
@@ -35,11 +36,12 @@ export function openContinentalCompetitions(state: GameState): GameState {
   const history = state.worldHistory?.seasons.find(s => s.season === state.currentSeason - 1);
   if (!history) return state;
   const groups = new Map<keyof typeof names, Map<string, string>>();
+  const clubs = history.clubs.map(readArchivedClubSeason);
   for (const league of history.leagues) {
     const continent = getContinentId(league.country);
     if (continent === "unknown" || league.tier !== 1 || league.clubCount < 2
       || league.playedFixtures !== league.clubCount * (league.clubCount - 1)) continue;
-    const winner = history.clubs.find(c => c.leagueId === league.leagueId && c.standing?.position === 1);
+    const winner = clubs.find(c => c.leagueId === league.leagueId && c.standing?.position === 1);
     if (!winner?.standing || winner.standing.played !== 2 * (league.clubCount - 1) || !state.clubs[winner.clubId]) continue;
     const champions = groups.get(continent) ?? new Map<string, string>();
     champions.set(league.country, winner.clubId);

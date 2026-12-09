@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Book, ArrowLeft, Menu } from "lucide-react";
+import { Book, ArrowLeft, Menu, X } from "lucide-react";
 import { GameLayout } from "../GameLayout";
 import { WikiSidebar } from "./WikiSidebar";
 import { WikiArticlePage } from "./WikiArticlePage";
@@ -11,6 +11,7 @@ import type { WikiArticle, WikiCategory, WikiView } from "./wikiTypes";
 import { WIKI_CATEGORIES } from "@/data/wiki/categories";
 import { ALL_ARTICLES, CATEGORY_BY_SLUG } from "@/data/wiki";
 import { IS_YOUTH_EARLY_ACCESS } from "@/lib/demo";
+import { cycleDialogTab } from "@/lib/a11y/dialogFocus";
 import {
   YOUTH_EARLY_ACCESS_HIDDEN_WIKI_CATEGORY_SLUGS,
   YOUTH_EARLY_ACCESS_SEARCH_TEXT_OVERRIDES,
@@ -86,6 +87,10 @@ export function WikiScreen() {
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
   const debounceRef = useRef<ReturnType<typeof setTimeout>>(undefined);
   const mainRef = useRef<HTMLDivElement>(null);
+  const topicsRef = useRef<HTMLDialogElement>(null);
+  const topicsTrigger = useRef<HTMLButtonElement>(null);
+  const topicsClose = useRef<HTMLButtonElement>(null);
+  const focusHeading = useRef(false);
 
   const visibleArticles = useMemo(
     () =>
@@ -141,9 +146,33 @@ export function WikiScreen() {
     setSearchQuery(query);
     if (debounceRef.current) clearTimeout(debounceRef.current);
     debounceRef.current = setTimeout(() => {
+      debounceRef.current = undefined;
       setDebouncedQuery(query.trim());
     }, 300);
   }, []);
+
+  useEffect(() => () => clearTimeout(debounceRef.current), []);
+
+  const closeTopics = useCallback(() => setMobileDrawerOpen(false), []);
+
+  useEffect(() => {
+    const dialog = topicsRef.current;
+    const trigger = topicsTrigger.current;
+    if (!mobileDrawerOpen || !dialog) return;
+    const desktop = window.matchMedia("(min-width: 64rem)");
+    if (desktop.matches) {
+      closeTopics();
+      return;
+    }
+    dialog.showModal();
+    topicsClose.current?.focus();
+    desktop.addEventListener("change", closeTopics);
+    return () => {
+      desktop.removeEventListener("change", closeTopics);
+      dialog.close();
+      if (!focusHeading.current && !desktop.matches && trigger?.isConnected) trigger.focus();
+    };
+  }, [closeTopics, mobileDrawerOpen]);
 
   const searchResults = useMemo(
     () =>
@@ -154,9 +183,13 @@ export function WikiScreen() {
   );
 
   const navigate = useCallback((view: WikiView) => {
+    clearTimeout(debounceRef.current);
+    debounceRef.current = undefined;
+    setSearchQuery("");
+    setDebouncedQuery("");
+    focusHeading.current = true;
     setHistory((prev) => [...prev, view]);
     setMobileDrawerOpen(false);
-    mainRef.current?.scrollTo({ top: 0, behavior: "auto" });
   }, []);
 
   useEffect(() => {
@@ -169,9 +202,19 @@ export function WikiScreen() {
   }, [navigate]);
 
   const goBack = useCallback(() => {
+    focusHeading.current = true;
     setHistory((prev) => (prev.length > 1 ? prev.slice(0, -1) : prev));
-    mainRef.current?.scrollTo({ top: 0, behavior: "auto" });
   }, []);
+
+  useEffect(() => {
+    if (!focusHeading.current) return;
+    focusHeading.current = false;
+    // The document owns scrolling on narrow layouts.
+    window.scrollTo({ top: 0, left: 0, behavior: "auto" });
+    mainRef.current?.closest("main")?.scrollTo({ top: 0, left: 0, behavior: "auto" });
+    mainRef.current?.scrollTo({ top: 0, left: 0, behavior: "auto" });
+    mainRef.current?.querySelector("h1")?.focus({ preventScroll: true });
+  }, [currentView]);
 
   const effectiveView: WikiView = debouncedQuery
     ? { mode: "search", query: debouncedQuery }
@@ -196,47 +239,67 @@ export function WikiScreen() {
           />
         </div>
 
-        {mobileDrawerOpen && (
-          <div className="fixed inset-0 z-40 lg:hidden">
-            <div
-              className="absolute inset-0 bg-black/60"
-              onClick={() => setMobileDrawerOpen(false)}
-            />
-            <div className="absolute inset-y-0 left-0 z-50 w-72">
+        <dialog
+          ref={topicsRef}
+          id="handbook-topics"
+          role="dialog"
+          aria-labelledby="handbook-topics-title"
+          aria-modal={mobileDrawerOpen || undefined}
+          onCancel={(event) => {
+            event.preventDefault();
+            closeTopics();
+          }}
+          onClick={(event) => {
+            if (event.target === event.currentTarget) closeTopics();
+          }}
+          onKeyDown={(event) => cycleDialogTab(event.nativeEvent, event.currentTarget)}
+          className="fixed inset-y-0 left-0 right-auto m-0 h-dvh max-h-dvh w-72 max-w-full overflow-hidden border-r border-[var(--border)] bg-[var(--surface)] p-0 text-[var(--foreground)] backdrop:bg-black/60"
+        >
+          {mobileDrawerOpen && (
+            <div className="flex h-full min-h-0 flex-col">
+              <div className="flex shrink-0 items-center justify-between gap-2 border-b border-[var(--border)] px-3 pt-[env(safe-area-inset-top)]">
+                <h2 id="handbook-topics-title" className="text-base font-semibold">Handbook topics</h2>
+                <button ref={topicsClose} type="button" onClick={closeTopics} aria-label="Close handbook topics" className="grid size-11 shrink-0 place-items-center rounded-sm hover:bg-[var(--surface-interactive)]">
+                  <X size={18} aria-hidden="true" />
+                </button>
+              </div>
               <WikiSidebar
                 currentView={effectiveView}
-                onNavigate={(view) => {
-                  navigate(view);
-                  setMobileDrawerOpen(false);
-                }}
+                onNavigate={navigate}
                 searchQuery={searchQuery}
                 onSearchChange={handleSearchChange}
                 categories={visibleCategories}
                 articlesByCategory={visibleArticlesByCategory}
                 comingLaterCategories={comingLaterCategories}
+                showSearch={false}
               />
             </div>
-          </div>
-        )}
+          )}
+        </dialog>
 
         <div ref={mainRef} className="min-w-0 flex-1 overflow-y-auto bg-[var(--background)]">
           <div className="p-4 sm:p-6">
             <div className="mb-4 flex items-center gap-3 lg:hidden">
               <button
+                ref={topicsTrigger}
+                type="button"
                 onClick={() => setMobileDrawerOpen(true)}
                 className="flex min-h-11 items-center justify-center gap-2 rounded-sm border border-zinc-800 px-3 text-sm text-zinc-300 transition hover:bg-zinc-800"
                 aria-label="Open handbook navigation"
+                aria-haspopup="dialog"
+                aria-controls="handbook-topics"
+                aria-expanded={mobileDrawerOpen}
               >
                 <Menu size={16} aria-hidden="true" /><span>Topics</span>
               </button>
-              <div className="relative flex-1">
+              <div className="relative min-w-0 flex-1">
                 <input
                   type="search"
                   placeholder="Search handbook..."
                   value={searchQuery}
                   onChange={(e) => handleSearchChange(e.target.value)}
                   aria-label="Search handbook"
-                  className="min-h-11 w-full rounded-lg border border-zinc-800 bg-zinc-900 py-2 pl-3 pr-3 text-sm text-zinc-200 placeholder-zinc-600 outline-none transition focus:border-emerald-500/50"
+                  className="min-h-11 w-full rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-sm text-[var(--foreground)] placeholder:text-[var(--muted-foreground)] focus-visible:outline-2 focus-visible:outline-[var(--ring)]"
                 />
               </div>
             </div>
@@ -315,7 +378,7 @@ function IndexPage({
           <Book size={18} className="text-emerald-400" aria-hidden="true" />
         </div>
         <div>
-          <h1 className="font-editorial text-3xl text-zinc-100">Scout Handbook</h1>
+          <h1 tabIndex={-1} className="font-editorial text-3xl text-zinc-100">Scout Handbook</h1>
           <p className="text-sm text-zinc-400">
             Youth Scout Early Access reference for the systems you can use right now.
           </p>
@@ -347,7 +410,7 @@ function IndexPage({
               <p className="mb-2 text-xs leading-relaxed text-zinc-400">
                 {category.description}
               </p>
-              <p className="text-xs text-[var(--muted-foreground)]">
+              <p className="text-meta text-quiet">
                 {articleCount} article{articleCount === 1 ? "" : "s"}
               </p>
             </button>
@@ -357,7 +420,7 @@ function IndexPage({
 
       {comingLaterCategories.length > 0 && (
         <div className="rounded-2xl border border-zinc-800 bg-zinc-900/40 p-4">
-          <p className="text-xs font-semibold uppercase tracking-[0.2em] text-[var(--muted-foreground)]">
+          <p className="text-meta text-quiet font-semibold uppercase tracking-[0.2em]">
             Coming later
           </p>
           <div className="mt-3 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
@@ -369,7 +432,7 @@ function IndexPage({
                 <p className="text-sm font-semibold text-zinc-200">
                   {category.title}
                 </p>
-                <p className="mt-1 text-xs leading-relaxed text-[var(--muted-foreground)]">
+                <p className="text-meta text-quiet mt-1">
                   {category.description}
                 </p>
               </div>
@@ -394,7 +457,7 @@ function CategoryPage({
   const articles = visibleArticlesByCategory.get(categorySlug) ?? [];
 
   if (!category) {
-    return <div className="py-16 text-center text-sm text-zinc-500">Category not found.</div>;
+    return <div className="py-16 text-center text-sm text-quiet">Category not found.</div>;
   }
 
   if (articles.length === 0) {
@@ -421,8 +484,8 @@ function CategoryPage({
           />
         </div>
         <div>
-          <h1 className="text-xl font-bold text-zinc-100">{category.title}</h1>
-          <p className="text-xs text-zinc-500">{category.description}</p>
+          <h1 tabIndex={-1} className="text-xl font-bold text-zinc-100">{category.title}</h1>
+          <p className="text-meta text-quiet">{category.description}</p>
         </div>
       </div>
 
@@ -434,14 +497,14 @@ function CategoryPage({
             className="block w-full rounded-xl border border-zinc-800 bg-zinc-900/50 p-3 text-left transition hover:border-zinc-700 hover:bg-zinc-800/50"
           >
             <div className="flex items-center gap-3">
-              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded bg-zinc-800 text-[10px] font-medium text-zinc-500">
+              <span className="text-meta text-quiet flex h-7 w-7 shrink-0 items-center justify-center rounded bg-[var(--surface-elevated)] font-medium">
                 {index + 1}
               </span>
               <div className="min-w-0 flex-1">
                 <p className="text-sm font-semibold text-zinc-200">
                   {article.title}
                 </p>
-                <p className="mt-0.5 truncate text-xs text-zinc-400">
+                <p className="text-meta text-quiet mt-0.5">
                   {article.summary}
                 </p>
               </div>

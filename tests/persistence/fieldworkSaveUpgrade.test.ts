@@ -1,7 +1,7 @@
 import "fake-indexeddb/auto";
 import { afterEach, describe, expect, it } from "vitest";
 import golden from "../fixtures/saves/v5-save-record.json";
-import { createSaveEnvelope, serializeSaveEnvelope } from "@/lib/saveEnvelope";
+import { CURRENT_SAVE_SCHEMA_VERSION, createSaveEnvelope, serializeSaveEnvelope } from "@/lib/saveEnvelope";
 import { gzipBytes } from "@/lib/saveCompression";
 import {
   db, deleteSave, listSaveArchives, loadGameWithRecovery, migrateSaveRecord, saveGameWithResult,
@@ -113,7 +113,7 @@ describe("fieldwork envelope upgrades", () => {
 
   it("preserves newer saves during read and autosave, including unknown fieldwork content inside a supported envelope", async () => {
     const { row } = await installV5();
-    await db.saves.update(slot, { schemaVersion: 8 });
+    await db.saves.update(slot, { schemaVersion: CURRENT_SAVE_SCHEMA_VERSION + 1 });
     const own = migrateSaveRecord(golden);
     await expect(loadGameWithRecovery(slot)).rejects.toMatchObject({ code: "FUTURE_VERSION" });
     await expect(saveGameWithResult(slot, golden.name, own.state)).rejects.toMatchObject({ code: "FUTURE_VERSION" });

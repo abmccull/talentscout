@@ -1,3 +1,4 @@
+import { createCareerAttemptId } from "@/engine/career/careerAttempt";
 import { openReputationJournal } from "@/engine/career/reputationJournal";
 import { revealGamePortraits } from "@/engine/players/portraits/gameIntegration";
 import type {
@@ -48,6 +49,7 @@ import { createCareerStoryArchiveState } from "@/engine/consequences/careerStory
 import { createCareerChronologyState, recordCareerTierReached } from "@/engine/career/chronology";
 import { createCareerMomentState } from "@/engine/career/careerMoments";
 import { generateSeasonEvents } from "@/engine/core/seasonEvents";
+import { offerSeasonEventDecisions } from "@/engine/core/seasonEventEffects";
 import { createEmptyPool } from "@/engine/freeAgents/pool";
 import { createDashboardState } from "@/engine/dashboard/state";
 import {
@@ -513,6 +515,7 @@ export async function startNewCareer(config: NewGameConfig, get: GetState, set: 
     loanHistory: [],
     loanRecommendations: [],
     createdAt: Date.now(),
+    careerAttemptId: createCareerAttemptId(),
     lastSaved: Date.now(),
     totalWeeksPlayed: 0,
   };
@@ -735,11 +738,16 @@ export async function startNewCareer(config: NewGameConfig, get: GetState, set: 
 
   set({
     comparisonPlayerIds: [],
-    gameState: { ...finalGameState, scout: openReputationJournal(finalGameState.scout, finalGameState.currentSeason, true) },
+    gameState: offerSeasonEventDecisions({
+      ...finalGameState,
+      scout: openReputationJournal(finalGameState.scout, finalGameState.currentSeason, true),
+    }),
     isLoaded: true,
     saveRecoveryNotice: null,
     currentScreen: "dashboard",
     selectedPlayerId: openingCase?.playerId ?? null,
+    requestedCareerMomentId: null,
+    requestedReportId: null,
     playerProfileOrigin: null,
     portfolioReturnView: null,
     selectedScenarioId: null,

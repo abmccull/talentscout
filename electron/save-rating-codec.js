@@ -3,11 +3,12 @@
 // Pure JSON codec shared by the renderer and Electron. Per-match property order is
 // retained so restoring a save reproduces its original JSON, including custom stats.
 const { packCareerTables, unpackCareerTables, ratingStateSchemaVersion } = require("./save-career-tables");
-const CURRENT_SAVE_SCHEMA_VERSION = 7;
+const CURRENT_SAVE_SCHEMA_VERSION = 10;
+const SUPPORTED_SAVE_SCHEMA_VERSIONS = Object.freeze([5, 6, 7, 8, 9, 10]);
 // Desktop transport and local gzip both cap logical bytes at 96 MiB. Leave room for the enclosing slot header.
 const MAX_LEGACY_BODY_BYTES = 96 * 1024 * 1024 - 64 * 1024;
 // The envelope is additive. Older clip formats retain their own independent recording version.
-const supportsSaveSchema = version => version === 5 || version === 6 || version === CURRENT_SAVE_SCHEMA_VERSION;
+const supportsSaveSchema = version => SUPPORTED_SAVE_SCHEMA_VERSIONS.includes(version);
 const FORMAT = "TSMR1";
 const PLAYER = -1;
 const FIXTURE = -2;
@@ -15,6 +16,38 @@ const STATS = -3;
 const MAX_RECONSTRUCTED_FIELDS = 8_000_000;
 const MAX_REUSED_CHARACTERS = 128 * 1024 * 1024;
 const isObject = value => value !== null && typeof value === "object" && !Array.isArray(value);
+
+function hasArchivedCareerFacts(state) {
+  if (!isObject(state)) return false;
+  if (state.archivedObservationText !== undefined) return true;
+  if ([state.loanHistory, state.activeLoans].some(rows => Array.isArray(rows) &&
+      rows.some(loan => loan?.archivedWageContribution !== undefined))) return true;
+  for (const key of ["players", "retiredPlayers", "unsignedYouth"]) {
+    const records = state[key];
+    if (!isObject(records)) continue;
+    for (const id in records) {
+      if (!Object.hasOwn(records, id)) continue;
+      const player = key === "unsignedYouth" ? records[id]?.player : records[id];
+      if (Array.isArray(player?.seasonRatings) && player.seasonRatings.some(Array.isArray)) return true;
+    }
+  }
+  return false;
+}
+
+/** Envelope floor for expanded data. Table packing has its own independent version. */
+function saveStateSchemaVersion(state) {
+  if (Array.isArray(state?.loanHistory) && state.loanHistory.some(Array.isArray)) return 10;
+  const reports = state?.reports;
+  if (isObject(reports)) {
+    for (const id in reports) {
+      if (Object.hasOwn(reports, id) && Object.hasOwn(reports[id]?.decisionReceipt ?? {}, "sharesReportObservationIds")) return 10;
+    }
+  }
+  const seasons = state?.worldHistory?.seasons;
+  if (Array.isArray(seasons) && seasons.some(year => [year?.clubs, year?.players].some(rows =>
+    Array.isArray(rows) && rows.some(Array.isArray)))) return 9;
+  return hasArchivedCareerFacts(state) ? 8 : ratingStateSchemaVersion(state);
+}
 
 function equalTable(left, right) {
   if (left === right) return true;
@@ -75,6 +108,7 @@ function packLegacyRatings(state) {
 }
 
 function prepareWireState(state) {
+  const archiveSchema = saveStateSchemaVersion(state);
   let packed = packLegacyRatings(state);
   let text = JSON.stringify(packed);
   if (isObject(packed) && ratingStateSchemaVersion(packed) === 6 && text.length > MAX_LEGACY_BODY_BYTES / 3 &&
@@ -88,7 +122,7 @@ function prepareWireState(state) {
       text = JSON.stringify(packed);
     }
   }
-  return { packed, text, schemaVersion: ratingStateSchemaVersion(packed) };
+  return { packed, text, schemaVersion: Math.max(archiveSchema, ratingStateSchemaVersion(packed)) };
 }
 
 function packRatingState(state) {
@@ -107,8 +141,12 @@ function invalid() {
 
 function packSaveRecord(record) {
   if (!isObject(record) || !supportsSaveSchema(record.schemaVersion)) return record;
-  const state = packRatingState(record.state);
-  const schemaVersion = ratingStateSchemaVersion(state) === 7 ? 7 : record.schemaVersion;
+  if (ratingStateSchemaVersion(record.state) === 7) {
+    const schemaVersion = Math.max(record.schemaVersion, saveStateSchemaVersion(record.state));
+    return schemaVersion === record.schemaVersion ? record : { ...record, schemaVersion };
+  }
+  const { packed: state, schemaVersion: requiredVersion } = prepareWireState(record.state);
+  const schemaVersion = requiredVersion > 6 ? Math.max(requiredVersion, record.schemaVersion) : record.schemaVersion;
   return state === record.state && schemaVersion === record.schemaVersion ? record : { ...record, state, schemaVersion };
 }
 
@@ -203,5 +241,5 @@ function unpackRatingState(state) {
   return { ...state, fixtures, matchRatings: ratings };
 }
 
-module.exports = { CURRENT_SAVE_SCHEMA_VERSION, supportsSaveSchema, packRatingState, packLegacyRatings, serializeRatingState, ratingStateSchemaVersion,
+module.exports = { CURRENT_SAVE_SCHEMA_VERSION, SUPPORTED_SAVE_SCHEMA_VERSIONS, supportsSaveSchema, packRatingState, packLegacyRatings, serializeRatingState, ratingStateSchemaVersion, saveStateSchemaVersion,
   unpackRatingState, packSaveRecord, packSaveFileText };

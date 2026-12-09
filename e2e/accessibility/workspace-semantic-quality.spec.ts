@@ -62,6 +62,35 @@ async function expectMobileActionReach(page: Page, locator: Locator, screen: str
 test.describe("Workspace semantic quality", () => {
   const focusVisible = expectVisibleFocusMatcher();
 
+  test("enlarged mobile workspace labels fit without splitting words", async ({ gamePage, page }) => {
+    test.skip(process.env.NEXT_PUBLIC_YOUTH_EARLY_ACCESS === "false", "Youth workspace navigation is edition-specific");
+    await gamePage.goto();
+    await gamePage.injectLateGameState("youth");
+    await page.setViewportSize({ width: 320, height: 568 });
+    await gamePage.setScreen("dashboard");
+    const navigation = page.getByRole("navigation", { name: "Youth Scout workspace" });
+    await page.evaluate(() => { document.documentElement.style.fontSize = "32px"; });
+
+    await expect(navigation).toBeVisible();
+    await expect.poll(() => navigation.getByRole("button").evaluateAll((buttons) =>
+      buttons.every((button) => {
+        const label = button.querySelector("span");
+        const bounds = button.getBoundingClientRect();
+        if (!label) return false;
+        const range = document.createRange();
+        range.selectNodeContents(label);
+        return range.getClientRects().length === 1
+          && bounds.width >= 44 && bounds.height >= 44
+          && bounds.left >= 0 && bounds.right <= window.innerWidth;
+      }),
+    )).toBe(true);
+    const prospects = navigation.getByRole("button", { name: "Prospects", exact: true });
+    await prospects.press("Enter");
+    await expect(prospects).toHaveAttribute("aria-current", "page");
+    await expect(page.getByRole("heading", { name: "Prospects", exact: true })).toBeVisible();
+    gamePage.expectNoConsoleErrors();
+  });
+
   test("desk, planner, reports, and career preserve semantic focus and mobile reach", async ({ gamePage }) => {
     const desktop = { width: 1440, height: 900 };
     const mobile = { width: 390, height: 844 };

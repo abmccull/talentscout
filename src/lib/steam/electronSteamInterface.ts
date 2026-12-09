@@ -7,10 +7,11 @@
  * after the first resolution, which happens before any meaningful game action.
  *
  * Falls back gracefully to no-op behaviour if window.electronAPI is undefined
- * (e.g. plain web builds that somehow import this module).
+ * (e.g. plain web builds that import this module).
  */
 
 import { gzipBytes, gunzipBytes } from "@/lib/saveCompression";
+import type { CareerDismissal } from "@/engine/career/careerAttempt";
 import type { SteamCloudSlotMeta, SteamInterface } from "./steamContract";
 
 // ---------------------------------------------------------------------------
@@ -111,6 +112,17 @@ export class ElectronSteamInterface implements SteamInterface {
 
   async getCloudAccount(): Promise<string | null> {
     return hasElectronAPI() ? api().steam.getCloudAccount() : null;
+  }
+
+  async readCareerDismissal(attemptId: string, account: string): Promise<CareerDismissal | null> {
+    return hasElectronAPI() && api().steam.readCareerDismissal
+      ? api().steam.readCareerDismissal(attemptId, account)
+      : null;
+  }
+
+  async writeCareerDismissal(receipt: CareerDismissal, account: string): Promise<CareerDismissal> {
+    if (!hasElectronAPI() || !api().steam.writeCareerDismissal) throw new Error("Steam Ironman sync is unavailable.");
+    return api().steam.writeCareerDismissal(receipt, account);
   }
 
   async deleteCloudSave(slot: number, guard?: string, deletedAt?: number, account?: string): Promise<string | void> {

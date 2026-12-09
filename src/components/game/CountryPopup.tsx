@@ -1,5 +1,6 @@
 "use client";
 
+import { useDialogFocusTrap } from "@/lib/a11y/useDialogFocusTrap";
 import * as React from "react";
 import { X, Plane, MapPin, FileText, Star, Building2, Trophy, Check, BookOpen, Eye, Users, Globe2 } from "lucide-react";
 import { getTierColors } from "@/components/game/WorldMap";
@@ -180,9 +181,10 @@ export function CountryPopup({
     return () => cancelAnimationFrame(raf);
   }, []);
 
-  // This is a non-modal dossier: move keyboard focus into it without trapping
-  // the player, then consume Escape before the app-level Escape-to-Desk
-  // shortcut can run. InternationalScreen restores focus to the opener.
+  const compact = containerRect.width < 640;
+  useDialogFocusTrap(popupRef, compact, { initialFocusRef: closeButtonRef, restoreFocus: false });
+
+  // Consume Escape before the app's shortcut. The parent restores the opener.
   React.useEffect(() => {
     (closeButtonRef.current ?? popupRef.current)?.focus({ preventScroll: true });
 
@@ -198,25 +200,15 @@ export function CountryPopup({
     return () => window.removeEventListener("keydown", handleEscape, true);
   }, [onClose]);
 
-  // Calculate position: prefer right of dot, flip left if in right third
-  const popupWidth = 300;
+  // On compact screens the list and dossier present the playable controls.
+  // Map pins remain a point of reference on larger screens.
+  const popupWidth = compact ? Math.max(1, containerRect.width - 16) : 300;
   const popupOffset = 20;
   const flipLeft = position.x > containerRect.width * 0.65;
-  let left = flipLeft ? position.x - popupWidth - popupOffset : position.x + popupOffset;
-  let top = position.y - 60;
-
-  // Edge clamping
-  left = Math.max(8, Math.min(left, containerRect.width - popupWidth - 8));
-  top = Math.max(8, top);
-
-  // The dossier grows with earned regional intelligence. Keep it inside the
-  // viewport and make the details scroll rather than clipping a booking CTA.
-  const maxPopupHeight = Math.max(220, containerRect.height - 16);
-  const estimatedHeight = Math.min(620, maxPopupHeight);
-  if (top + estimatedHeight > containerRect.height - 8) {
-    top = containerRect.height - estimatedHeight - 8;
-    if (top < 8) top = 8;
-  }
+  const anchorLeft = flipLeft ? position.x - popupWidth - popupOffset : position.x + popupOffset;
+  const left = compact ? 8 : Math.max(8, Math.min(anchorLeft, containerRect.width - popupWidth - 8));
+  const maxPopupHeight = Math.max(1, Math.min(compact ? Infinity : 620, containerRect.height - 16));
+  const top = compact ? 8 : Math.max(8, Math.min(position.y - 60, containerRect.height - maxPopupHeight - 8));
 
   const departure = addGameWeeksWithSeasonLength({ season: currentSeason, week: currentWeek }, 1, seasonLength);
   const arrivalHome = addGameWeeksWithSeasonLength(departure, travelDuration, seasonLength);
@@ -264,7 +256,7 @@ export function CountryPopup({
         transition: "transform 200ms cubic-bezier(0.34, 1.56, 0.64, 1), opacity 200ms ease",
       }}
       role="dialog"
-      aria-modal="false"
+      aria-modal={compact}
       aria-labelledby={titleId}
       tabIndex={-1}
     >

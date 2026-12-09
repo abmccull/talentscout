@@ -123,8 +123,9 @@ export class SupabaseCloudSaveProvider implements CloudSaveProvider {
     const userId = await this.requireAuthenticatedUserId();
     assertSaveSchemaVersion(sourceSchemaVersion);
     const packed = packRatingState(state);
-    const envelope = createSaveEnvelope(packed, savedAt, playerExperience);
-    envelope.schemaVersion = Math.max(sourceSchemaVersion, ratingStateSchemaVersion(packed));
+    const envelope = createSaveEnvelope(state, savedAt, playerExperience);
+    const wire = { ...envelope, state: packed,
+      schemaVersion: Math.max(sourceSchemaVersion, envelope.schemaVersion, ratingStateSchemaVersion(packed)) };
     const { data, error } = await supabase.from("save_slots").upsert(
       {
         user_id: userId,
@@ -139,8 +140,11 @@ export class SupabaseCloudSaveProvider implements CloudSaveProvider {
         // The trigger owns this column. Requesting it also keeps a pre-migration backend
         // from replacing a v5 slot before recoverable upgrades are available there.
         fieldwork_previous: null,
-        ...(envelope.schemaVersion >= 7 ? { large_save_previous: null } : {}),
-        state: envelope as unknown as Record<string, unknown>,
+        ...(wire.schemaVersion >= 7 ? { large_save_previous: null } : {}),
+        ...(wire.schemaVersion >= 8 ? { archive_save_previous: null } : {}),
+        ...(wire.schemaVersion >= 9 ? { world_history_save_previous: null } : {}),
+        ...(wire.schemaVersion >= 10 ? { loan_report_save_previous: null } : {}),
+        state: wire as unknown as Record<string, unknown>,
       },
       { onConflict: "user_id,slot" },
     ).select("saved_at").single<SaveSlotTimestampRow>();
@@ -181,16 +185,24 @@ export class SupabaseCloudSaveProvider implements CloudSaveProvider {
   async readFieldworkBackup(slot: number): Promise<SaveRecord | null> {
     if (!supabase) return null;
     const userId = await this.requireAuthenticatedUserId();
-    type Backup = { fieldwork_previous: Record<string, unknown> | null; large_save_previous?: Record<string, unknown> | null };
+    type Backup = {
+      fieldwork_previous: Record<string, unknown> | null;
+      large_save_previous?: Record<string, unknown> | null;
+      archive_save_previous?: Record<string, unknown> | null;
+      world_history_save_previous?: Record<string, unknown> | null;
+      loan_report_save_previous?: Record<string, unknown> | null;
+    };
     const selectBackups = (fields: string) => supabase!.from("save_slots").select(fields)
       .eq("user_id", userId).eq("slot", slot).maybeSingle<Backup>();
-    let { data, error } = await selectBackups("large_save_previous,fieldwork_previous");
-    if (error?.code === "42703" || error?.code === "PGRST204") {
-      ({ data, error } = await selectBackups("fieldwork_previous"));
+    const sources = ["loan_report_save_previous", "world_history_save_previous", "archive_save_previous", "large_save_previous", "fieldwork_previous"] as const;
+    let { data, error } = await selectBackups(sources.join(","));
+    for (let index = 1; index < sources.length && (error?.code === "42703" || error?.code === "PGRST204"); index++) {
+      ({ data, error } = await selectBackups(sources.slice(index).join(",")));
     }
     if (error) throw new Error(`Cloud recovery failed: ${error.message}`);
     let damaged: SaveMigrationError | undefined;
-    for (const row of [data?.large_save_previous, data?.fieldwork_previous]) {
+    for (const source of sources) {
+      const row = data?.[source];
       if (!row) continue;
       try {
         if (row.user_id !== userId || row.slot !== slot || !row.state || typeof row.state !== "object") {

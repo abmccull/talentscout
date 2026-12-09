@@ -1,5 +1,7 @@
 import type { GameState, LeagueAward } from "./types";
 import { readArchivedMovements } from "../world/archivedMovements";
+import { readArchivedPlayerSeason } from "../world/archivedSeasonSnapshots";
+import { readSeasonRating, seasonRatingYear } from "../players/seasonRatings";
 import { collectSeasonPerformances } from "../world/worldHistory";
 import type { PlayerMovementArchiveSummary, PlayerSeasonPerformance } from "../world/worldHistoryTypes";
 
@@ -15,7 +17,8 @@ function isMeasured(row: Performance | undefined): row is Performance {
 export function generateRecordedLeagueAwards(state: GameState, season: number, youthMaxAge: number): LeagueAward[] {
   const players = { ...state.retiredPlayers, ...state.players };
   const archive = state.worldHistory?.seasons.find(row => row.season === season);
-  const historicPlayers = new Map(archive?.players.map(row => [row.playerId, row]));
+  const historicRows = (archive?.players ?? []).map(readArchivedPlayerSeason);
+  const historicPlayers = new Map(historicRows.map(row => [row.playerId, row]));
   const playerName = (id: string) => {
     const player = players[id] ?? historicPlayers.get(id);
     return player?.firstName && player.lastName ? `${player.firstName} ${player.lastName}` : undefined;
@@ -27,10 +30,10 @@ export function generateRecordedLeagueAwards(state: GameState, season: number, y
   // Only a still-live season can use raw fixtures, since old fixtures may already have been pruned.
   const performances = new Map<string, Performance>();
   for (const player of Object.values(players)) {
-    const row = player.seasonRatings?.find(record => record.season === season);
+    const row = readSeasonRating(player.seasonRatings?.find(record => seasonRatingYear(record) === season));
     if (row) performances.set(player.id, { ...row, averageRating: row.avgRating });
   }
-  for (const row of archive?.players ?? []) {
+  for (const row of historicRows) {
     if (isMeasured(row.performance)) performances.set(row.playerId, row.performance);
   }
   if (state.currentSeason === season) {
@@ -82,7 +85,7 @@ export function generateRecordedLeagueAwards(state: GameState, season: number, y
   // Older saves can contain partial seasonRatings. Require the previous immutable
   // season snapshot before claiming an improvement.
   const prior = new Map(state.worldHistory?.seasons.find(row => row.season === season - 1)?.players
-    .map(row => [row.playerId, row.performance]));
+    .map(readArchivedPlayerSeason).map(row => [row.playerId, row.performance]));
   const discoveries = state.discoveryRecords.filter(row => row.discoveredSeason === season)
     .flatMap(({ playerId }) => {
       const current = performances.get(playerId), previous = prior.get(playerId);

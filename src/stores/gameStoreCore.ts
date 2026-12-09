@@ -1,9 +1,11 @@
 import { careerDate, recordReputationChange } from "@/engine/career/reputationJournal";
+import { careerAttemptIdOf } from "@/engine/career/careerAttempt";
+import { careerDismissalPatch } from "./actions/careerDismissal";
 import { withActivityGround } from "@/engine/world/observationBooking";
 import { hasSchoolMatchEntrants } from "@/engine/world/schoolMatch";
 import { availableStaffReferrals } from "@/engine/finance/staffReferralWatch";
 import { reportRendererError } from "@/lib/reportRendererError";
-import { revealKnownGamePortraits } from "@/engine/players/portraits/gameIntegration";
+import { revealLoadedGamePortraits } from "@/engine/players/portraits/gameIntegration";
 import { create } from "zustand";
 import { createNavigationActions } from "./actions/navigationActions";
 import { fileRoutineVisit } from "./actions/routineFieldwork";
@@ -83,9 +85,11 @@ import { getPlacementPitchOptions } from "@/engine/youth/placement";
 import { createLeaderboardEntry, submitLeaderboardEntry } from "@/lib/leaderboard";
 import { generateBoardProfile } from "@/engine/firstTeam/boardAI";
 import { createRNG } from "@/engine/rng";
-import { getActiveSeasonEvents } from "@/engine/core/seasonEvents";
+import { addCurrentSeasonDecisions, getActiveSeasonEvents } from "@/engine/core/seasonEvents";
+import { offerSeasonEventDecisions } from "@/engine/core/seasonEventEffects";
 import { generateContactForType } from "@/engine/network/contacts";
-import { ACTIVITY_SLOT_COSTS, getAvailableActivities } from "@/engine/core/calendar";
+import { ACTIVITY_SLOT_COSTS, SUGGESTED_MATCH_LIMIT, getAvailableActivities } from "@/engine/core/calendar";
+import { getWeekFixtureIds } from "@/engine/core/gameDate";
 import { isLiveEmployerVacancy } from "@/engine/youth/employerVacancy";
 import { type DelegationPolicyId, type WeeklyIntentId } from "@/engine/core/weeklyStrategy";
 import { getUnlockedPerks } from "@/engine/specializations/perks";
@@ -210,8 +214,7 @@ async function restoreOwnedCareer(get: () => GameStoreState, result: LoadResult,
   const raw = loadResultGameState(result);
   if (needsMatchRuntime(raw)) await import("./gameStore");
   if (!isCurrent()) return false;
-  await get().loadGame(raw, notice, result.playerExperience);
-  return true;
+  return (await get().loadGame(raw, notice, result.playerExperience, isCurrent)) === true;
 }
 
 export const useMenuGameStore = create<GameStore>((set, get) => ({
@@ -256,6 +259,8 @@ export const useMenuGameStore = create<GameStore>((set, get) => ({
   isResolvingSaveConflict: false,
   autosaveError: null,
   saveRecoveryNotice: null,
+  careerDismissal: null,
+  dismissCareerDismissal: () => set({ careerDismissal: null }),
 
   // Scenario transient state
   selectedScenarioId: null,
@@ -281,6 +286,7 @@ export const useMenuGameStore = create<GameStore>((set, get) => ({
   // Post-submit listing prompt (transient — not persisted)
   requestedReportId: null,
   requestedClientWork: null,
+  requestedCareerMomentId: null,
   requestedProspectView: "all",
   pendingListingReportId: null,
   dismissPendingListing: () => {
@@ -316,6 +322,7 @@ export const useMenuGameStore = create<GameStore>((set, get) => ({
       weeklyTransactionError: null,
     });
     newGameStartInFlight = true;
+    set({ careerDismissal: null });
     try {
       const [{ startNewCareer }] = await Promise.all([import("./startNewCareer"), import("./gameStore")]);
       await startNewCareer(config, get, set);
@@ -324,88 +331,112 @@ export const useMenuGameStore = create<GameStore>((set, get) => ({
     }
   },
 
-  loadGame: (rawState, recoveryNotice, playerExperience) => {
+  loadGame: (rawState, recoveryNotice, playerExperience, ownsLoad) => {
     // Every runtime entrypoint, including direct test/import loads, passes
     // through the same pure and idempotent migration used by save providers.
-    const migratedState = reconcileOpeningReportStage(migrateSaveState(rawState));
+    const decodedState = reconcileOpeningReportStage(migrateSaveState(rawState));
+    const seasonEvents = addCurrentSeasonDecisions(decodedState.seasonEvents, decodedState.currentWeek, decodedState.currentSeason);
+    const migratedState = offerSeasonEventDecisions(seasonEvents === decodedState.seasonEvents
+      ? decodedState : { ...decodedState, seasonEvents });
     // Provider conflict checks fingerprint the original v5 save. Remove old
     // discipline mirrors only after the player has accepted a career to load.
     normalizeSavedPlayerDiscipline(migratedState);
-    const scenarioSafeState = revealKnownGamePortraits(migratedState);
-    const allocatedPortraitsOnLoad = scenarioSafeState !== migratedState;
-    assertEarlyAccessSaveCompatibility(scenarioSafeState);
-    if (needsMatchRuntime(scenarioSafeState)) {
-      return runOwnedSaveLoad(get, set, "load", async isCurrent => {
-        await import("./gameStore");
-        if (isCurrent()) get().loadGame(rawState, recoveryNotice, playerExperience);
+    assertEarlyAccessSaveCompatibility(migratedState);
+    const commitLoaded = () => {
+      const scenarioSafeState = revealLoadedGamePortraits(migratedState);
+      const allocatedPortraitsOnLoad = scenarioSafeState !== migratedState;
+      terminateWeeklySimulationWorker();
+      const resumableSession = scenarioSafeState.activeObservationSession ?? null;
+      const resumedReflection = resumableSession?.state === "reflection"
+        ? createSessionReflectionResult(scenarioSafeState, resumableSession)
+        : null;
+      // Failed validation must leave the active career's queued save intact.
+      const hadPendingAutosave = resetGameplayAutosaveWatermark(scenarioSafeState);
+      const openingStage = scenarioSafeState.openingCase?.stage;
+      const restoreScreen = resumableSession
+        ? "observation"
+        : openingStage === "decision"
+          ? "openingDiscovery"
+          : openingStage === "report"
+            ? "reportWriter"
+            : "dashboard";
+      set({
+        comparisonPlayerIds: [],
+        gameState: scenarioSafeState,
+        saveRecoveryNotice: recoveryNotice ?? null,
+        careerDismissal: null,
+        isLoaded: true,
+        currentScreen: resolveGameScreenForBuild(restoreScreen, true),
+        selectedPlayerId: scenarioSafeState.openingCase?.playerId ?? null,
+        requestedCareerMomentId: null,
+        requestedReportId: null,
+        playerProfileOrigin: null,
+        portfolioReturnView: null,
+        scenarioProgress: null,
+        scenarioOutcome: null,
+        scenarioOutcomeScenarioId: null,
+        pendingCelebration: null,
+        activeMatch: null,
+        lastMatchResult: null,
+        activeSession: resumableSession,
+        lastReflectionResult: resumedReflection,
+        sessionReturnScreen: resumableSession
+          ? resolveGameScreenForBuild("dashboard", true)
+          : null,
+        weekSimulation: null,
+        lastWeekSummary: null,
+        batchSummary: null,
+        saveConflict: null,
+        activeSaveLoadId: null,
+        isLoadingSave: false,
+        isResolvingSaveConflict: false,
+        isAdvancingWeek: false,
+        activeWeeklyTransactionId: null,
+        lastWeeklyExecutionRoute: null,
+        lastWeeklyWorkerTelemetry: null,
+        weeklyTransactionError: null,
       });
-    }
-    terminateWeeklySimulationWorker();
-    const resumableSession = scenarioSafeState.activeObservationSession ?? null;
-    const resumedReflection = resumableSession?.state === "reflection"
-      ? createSessionReflectionResult(scenarioSafeState, resumableSession)
-      : null;
-    // Failed validation must leave the active career's queued save intact.
-    const hadPendingAutosave = resetGameplayAutosaveWatermark(scenarioSafeState);
-    const openingStage = scenarioSafeState.openingCase?.stage;
-    const restoreScreen = resumableSession
-      ? "observation"
-      : openingStage === "decision"
-        ? "openingDiscovery"
-        : openingStage === "report"
-          ? "reportWriter"
-          : "dashboard";
-    set({
-      comparisonPlayerIds: [],
-      gameState: scenarioSafeState,
-      saveRecoveryNotice: recoveryNotice ?? null,
-      isLoaded: true,
-      currentScreen: resolveGameScreenForBuild(restoreScreen, true),
-      selectedPlayerId: scenarioSafeState.openingCase?.playerId ?? null,
-      playerProfileOrigin: null,
-      portfolioReturnView: null,
-      scenarioProgress: null,
-      scenarioOutcome: null,
-      scenarioOutcomeScenarioId: null,
-      pendingCelebration: null,
-      activeMatch: null,
-      lastMatchResult: null,
-      activeSession: resumableSession,
-      lastReflectionResult: resumedReflection,
-      sessionReturnScreen: resumableSession
-        ? resolveGameScreenForBuild("dashboard", true)
-        : null,
-      weekSimulation: null,
-      lastWeekSummary: null,
-      batchSummary: null,
-      saveConflict: null,
-      activeSaveLoadId: null,
-      isLoadingSave: false,
-      isResolvingSaveConflict: false,
-      isAdvancingWeek: false,
-      activeWeeklyTransactionId: null,
-      lastWeeklyExecutionRoute: null,
-      lastWeeklyWorkerTelemetry: null,
-      weeklyTransactionError: null,
-    });
 
-    if (playerExperience) mergePersistedPlayerExperience(playerExperience);
+      if (playerExperience) mergePersistedPlayerExperience(playerExperience);
 
-    const watch = scenarioSafeState.activeFixtureWatch;
-    if (!resumableSession && watch) {
-      get().startMatch(watch.fixtureId);
-      if (!get().activeMatch) set({ gameState: { ...scenarioSafeState, activeFixtureWatch: undefined } });
-    }
+      const watch = scenarioSafeState.activeFixtureWatch;
+      if (!resumableSession && watch) {
+        get().startMatch(watch.fixtureId);
+        if (!get().activeMatch) set({ gameState: { ...scenarioSafeState, activeFixtureWatch: undefined } });
+      }
 
-    if (hadPendingAutosave || allocatedPortraitsOnLoad) {
-      // Newly visible legacy/pack bindings must persist with the same live ledger.
-      // An already-started old write cannot be cancelled. Commit the loaded
-      // career behind it so that old I/O can never become the final autosave.
-      const latest = get().gameState ?? scenarioSafeState;
-      queueGameplayAutosave(latest, set, latest);
-    }
+      if (hadPendingAutosave || allocatedPortraitsOnLoad) {
+        // Newly visible legacy/pack bindings must persist with the same live ledger.
+        // An already-started old write cannot be cancelled. Commit the loaded
+        // career behind it so that old I/O can never become the final autosave.
+        const latest = get().gameState ?? scenarioSafeState;
+        queueGameplayAutosave(latest, set, latest);
+      }
 
-    useTutorialStore.getState().resumeGuidedSession(scenarioSafeState);
+      useTutorialStore.getState().resumeGuidedSession(scenarioSafeState);
+      return true;
+    };
+
+    const ironman = migratedState.difficulty === "ironman";
+    if (!ironman && !needsMatchRuntime(migratedState)) return commitLoaded();
+
+    const checkAndLoad = async (isCurrent: () => boolean) => {
+      if (ironman) {
+        const { readCareerDismissal } = await import("@/lib/careerDismissalPersistence");
+        const ended = await readCareerDismissal(careerAttemptIdOf(migratedState));
+        if (!isCurrent()) return;
+        if (ended) {
+          resetGameplayAutosaveWatermark();
+          terminateWeeklySimulationWorker();
+          set({ ...careerDismissalPatch(ended), isAdvancingWeek: false, activeWeeklyTransactionId: null });
+          return;
+        }
+      }
+      if (needsMatchRuntime(migratedState)) await import("./gameStore");
+      if (isCurrent()) return commitLoaded();
+    };
+    if (ownsLoad) return checkAndLoad(ownsLoad);
+    return runOwnedSaveLoad(get, set, "load", async isCurrent => { await checkAndLoad(isCurrent); });
   },
 
   saveGame: () => {
@@ -498,6 +529,11 @@ export const useMenuGameStore = create<GameStore>((set, get) => ({
 
   refreshSaveSlots: async () => {
     const provider = await getActiveSaveProvider();
+    if (typeof window !== "undefined" && window.electronAPI?.steam) {
+      void import("@/lib/careerDismissalPersistence")
+        .then(({ retrySteamCareerDismissals }) => retrySteamCareerDismissals())
+        .catch(error => console.warn("Unable to retry Steam Ironman receipts:", error));
+    }
     const entries = await provider.listSaves();
     const slots: SaveSlotSummary[] = [];
     const bySlot = new Map<string, typeof entries>();
@@ -558,6 +594,11 @@ export const useMenuGameStore = create<GameStore>((set, get) => ({
 
   retryPendingSaveSync: async () => {
     const provider = await getActiveSaveProvider();
+    if (typeof window !== "undefined" && window.electronAPI?.steam) {
+      await import("@/lib/careerDismissalPersistence")
+        .then(({ retrySteamCareerDismissals }) => retrySteamCareerDismissals())
+        .catch(error => console.warn("Unable to retry Steam Ironman receipts:", error));
+    }
     const saveSyncStatus = await provider.retryPendingSync();
     set({ saveSyncStatus });
     const slot = saveSyncStatus.conflictSlots?.[0];
@@ -598,14 +639,14 @@ export const useMenuGameStore = create<GameStore>((set, get) => ({
   unscheduleActivity: (...args) => weekActions().unscheduleActivity(...args),
   setWeeklyIntent: (...args) => weekActions().setWeeklyIntent(...args),
   setDelegationPolicy: (...args) => weekActions().setDelegationPolicy(...args),
-  requestWeekAdvance: () => weekActions().requestWeekAdvance(),
+  requestWeekAdvance: (...args) => weekActions().requestWeekAdvance(...args),
   resolveSeasonEvent: (...args) => weekActions().resolveSeasonEvent(...args),
   advanceWeek: () => weekActions().advanceWeek(),
   autoSchedule: (...args) => weekActions().autoSchedule(...args),
   batchAdvance: (...args) => weekActions().batchAdvance(...args),
   delegateScouting: (...args) => weekActions().delegateScouting(...args),
   resolveLeadershipResponsibility: (...args) => weekActions().resolveLeadershipResponsibility(...args),
-  startWeekSimulation: () => weekActions().startWeekSimulation(),
+  startWeekSimulation: (...args) => weekActions().startWeekSimulation(...args),
   continueToNextDecision: () => weekActions().continueToNextDecision(),
   deferWeekDecision: (...args) => weekActions().deferWeekDecision(...args),
   setPersonalVisit: (...args) => weekActions().setPersonalVisit(...args),
@@ -638,7 +679,7 @@ export const useMenuGameStore = create<GameStore>((set, get) => ({
 
   // Helpers
 
-  getPendingMatches: () => {
+  getPendingMatches: (personalOnly = false) => {
     const { gameState } = get();
     if (!gameState) return [];
     // Collect unique fixture IDs from attendMatch activities in this week's
@@ -647,6 +688,7 @@ export const useMenuGameStore = create<GameStore>((set, get) => ({
     for (const activity of gameState.schedule.activities) {
       if (
         activity?.type === "attendMatch" &&
+        (personalOnly ? activity.attendPersonally === true : activity.attendPersonally !== false) &&
         activity.targetId &&
         !gameState.playedFixtures.includes(activity.targetId) &&
         getAttendableFixture(gameState, activity.targetId) &&
@@ -833,18 +875,19 @@ export const useMenuGameStore = create<GameStore>((set, get) => ({
     return gameState.performanceHistory;
   },
 
-  getAvailableCalendarActivities: () => {
+  getAvailableCalendarActivities: (fixtureScope) => {
     const { gameState } = get();
     if (!gameState) return [];
+    const completeMatchList = fixtureScope === "planner";
+    const { fixtures, currentSeason, currentWeek } = gameState;
+    const weekFixtures = gameState.scout.primarySpecialization === "youth" ? []
+      : getWeekFixtureIds(fixtures, currentSeason, currentWeek)
+        .map(id => fixtures[id])
+        .filter(fixture => !fixture.played && (!completeMatchList || getAttendableFixture(gameState, fixture.id)));
     const basicActivities = getAvailableActivities(
       gameState.scout,
-      gameState.currentWeek,
-      Object.values(gameState.fixtures).filter(
-        (f) =>
-          isFixtureInSeason(f, gameState.currentSeason) &&
-          f.week === gameState.currentWeek &&
-          !f.played,
-      ),
+      currentWeek,
+      completeMatchList ? weekFixtures : weekFixtures.slice(0, SUGGESTED_MATCH_LIMIT),
       Object.values(gameState.contacts),
       gameState.subRegions,
       gameState.observations,
@@ -874,9 +917,17 @@ export const useMenuGameStore = create<GameStore>((set, get) => ({
         id: player.id, name: `${player.firstName} ${player.lastName}`, age: player.age, position: player.position,
       })),
     });
+    const reservedTargets = new Set(gameState.finances?.ordinaryFixtureBookings
+      ?.filter(booking => booking.mode !== "coAttend").map(booking => booking.eventId));
+    if (completeMatchList) {
+      for (const activity of gameState.schedule.activities) {
+        if (activity?.type === "attendMatch" && activity.targetId) reservedTargets.add(activity.targetId);
+      }
+    }
     const eligibleActivities = () => ordinary.filter(activity => activity.type !== "schoolMatch" || activity.targetId || hasSchoolMatchEntrants(gameState))
-      .filter(activity => !activity.targetId || !gameState.finances?.ordinaryFixtureBookings?.some(b => b.eventId === activity.targetId && b.mode !== "coAttend"))
-      .map(activity => withActivityGround(gameState, activity));
+      .filter(activity => !activity.targetId || !reservedTargets.has(activity.targetId))
+      // Match venue snapshots are needed only for displayed cards and committed bookings.
+      .map(activity => completeMatchList && activity.type === "attendMatch" ? activity : withActivityGround(gameState, activity));
     if (gameState.scout.careerPath !== "club") return eligibleActivities();
     for (const brief of Object.values(gameState.youthRecruitmentBriefs)) {
       const choice = brief.employerChoice;

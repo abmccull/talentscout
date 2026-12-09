@@ -8,35 +8,22 @@ import {
 import type {
   ScoutingPhilosophy,
   Specialization,
-  YouthBriefPriority,
 } from "@/engine/core/types";
+import type {
+  ClubRecruitmentExpressionId,
+  RecruitmentEvidencePreference,
+  RecruitmentFocus,
+  RecruitmentReach,
+  RecruitmentRiskTolerance,
+} from "./recruitmentDoctrineTypes";
 
-export type RecruitmentEvidencePreference = "live" | "data" | "network" | "balanced";
-export type RecruitmentRiskTolerance = "low" | "medium" | "high";
-export type RecruitmentReach = "local" | "regional" | "international" | "global";
-export type RecruitmentFocus = YouthBriefPriority;
-
-export type ClubRecruitmentExpressionId =
-  | "academyLocalRoots"
-  | "academyMentorLadder"
-  | "academyPathwayWorkbench"
-  | "academyCommunityAnchor"
-  | "academyScholarBridge"
-  | "winNowPromotionSiege"
-  | "winNowSpineStabilizer"
-  | "winNowTacticalLock"
-  | "winNowLoanStrike"
-  | "winNowVeteranPatch"
-  | "marketSmartArbitrageCycle"
-  | "marketSmartContractExpiryHunt"
-  | "marketSmartSellOnWorkshop"
-  | "marketSmartMinutesMarketplace"
-  | "marketSmartRoleConversionDesk"
-  | "globalDiasporaMesh"
-  | "globalSatelliteBridge"
-  | "globalPassportPortfolio"
-  | "globalPermitChessboard"
-  | "globalShowcaseCircuit";
+export type {
+  ClubRecruitmentExpressionId,
+  RecruitmentEvidencePreference,
+  RecruitmentFocus,
+  RecruitmentReach,
+  RecruitmentRiskTolerance,
+} from "./recruitmentDoctrineTypes";
 
 export interface DoctrineBase {
   preferredSeniorAgeRange: [number, number];

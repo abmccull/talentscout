@@ -1,9 +1,8 @@
 "use client";
 
-import { useEffect, useMemo, useRef } from "react";
+import { useMemo, useRef } from "react";
 import {
   ArrowRight,
-  Globe2,
   MapPinned,
   ShieldAlert,
   Swords,
@@ -18,6 +17,7 @@ import {
   type TerritorialStrategyPosture,
 } from "@/engine/world/regionalPresence";
 import { getCountryDisplayName } from "@/lib/country";
+import { useDialogFocusTrap } from "@/lib/a11y/useDialogFocusTrap";
 import { usePersistentDisclosure } from "@/lib/usePersistentDisclosure";
 import { WorldConditionPanel } from "../career/WorldConditionPanel";
 
@@ -58,36 +58,15 @@ export function WorldOutlookDrawer({
     state.rivalOrganizationState?.opportunities ?? {},
   ).filter((opportunity) => opportunity.status === "open").length;
 
-  useEffect(() => {
-    closeButtonRef.current?.focus({ preventScroll: true });
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        event.preventDefault();
-        onClose();
-        return;
-      }
-      if (event.key !== "Tab") return;
-      const focusable = Array.from(dialogRef.current?.querySelectorAll<HTMLElement>(
-        "button:not([disabled]), a[href], summary, [tabindex]:not([tabindex='-1'])",
-      ) ?? []).filter((element) => !element.hasAttribute("hidden"));
-      if (focusable.length === 0) return;
-      const first = focusable[0];
-      const last = focusable[focusable.length - 1];
-      if (event.shiftKey && document.activeElement === first) {
-        event.preventDefault();
-        last.focus();
-      } else if (!event.shiftKey && document.activeElement === last) {
-        event.preventDefault();
-        first.focus();
-      }
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [onClose]);
+  useDialogFocusTrap(dialogRef, true, {
+    onClose,
+    initialFocusRef: closeButtonRef,
+    restoreFocus: false,
+  });
 
   return (
     <div
-      className="absolute inset-0 z-[70] flex justify-end bg-black/65 backdrop-blur-sm"
+      className="fixed inset-0 z-[70] flex justify-end bg-black/65 backdrop-blur-sm"
       role="presentation"
       onMouseDown={(event) => {
         if (event.target === event.currentTarget) onClose();
@@ -98,38 +77,33 @@ export function WorldOutlookDrawer({
         role="dialog"
         aria-modal="true"
         aria-labelledby="world-outlook-title"
+        aria-describedby="world-outlook-description"
         className="flex h-full w-full max-w-3xl flex-col border-l border-emerald-400/20 bg-[var(--surface)] shadow-2xl shadow-black/60"
         data-testid="world-outlook-drawer"
       >
-        <header className="flex items-start justify-between gap-4 border-b border-white/10 px-4 py-4 sm:px-6">
-          <div>
-            <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-emerald-300">
-              Your scouting world
-            </p>
-            <h1 id="world-outlook-title" className="mt-1 flex items-center gap-2 text-xl font-bold text-white">
-              <Globe2 size={20} aria-hidden="true" />
-              World outlook
-            </h1>
-            <p className="mt-1 max-w-2xl text-sm leading-6 text-zinc-400">
-              Your regional reach, changing conditions and rival pressure.
-            </p>
-          </div>
+        <header className="flex shrink-0 items-center justify-between gap-3 border-b border-[var(--border)] px-4 py-3 sm:px-6">
+          <h1 id="world-outlook-title" className="min-w-0 font-editorial text-xl leading-tight text-[var(--foreground)]">
+            World outlook
+          </h1>
           <button
             ref={closeButtonRef}
             type="button"
             onClick={onClose}
-            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border border-white/10 text-zinc-300 transition hover:border-white/25 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-300"
+            className="flex size-[44px] min-h-[44px]! min-w-[44px]! shrink-0 items-center justify-center rounded-lg border border-white/10 text-zinc-300 transition hover:border-white/25 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-300"
             aria-label="Close world outlook"
           >
             <X size={18} aria-hidden="true" />
           </button>
         </header>
 
-        <div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-4 py-5 sm:px-6">
+        <div data-testid="world-outlook-scroll" className="min-h-0 flex-1 space-y-5 overflow-y-auto overscroll-contain px-4 py-4 [overflow-wrap:anywhere] sm:px-6">
+          <p id="world-outlook-description" className="text-meta text-quiet">
+            Your regional reach, changing conditions and rival pressure.
+          </p>
           <section className="border-b border-[var(--border)] pb-5" aria-labelledby="recruitment-pressure-title">
             <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
               <div>
-                <p className="flex items-center gap-2 text-[10px] font-semibold uppercase tracking-[0.18em] text-[var(--primary)]">
+                <p className="flex items-center gap-2 text-eyebrow font-semibold uppercase tracking-wider text-[var(--primary)]">
                   <Swords size={14} aria-hidden="true" />
                   Recruitment pressure
                 </p>
@@ -138,7 +112,7 @@ export function WorldOutlookDrawer({
                     ? `${rivalCount} rival organization${rivalCount === 1 ? "" : "s"} are active`
                     : "The market is quiet for now"}
                 </h2>
-                <p className="mt-1 text-xs leading-5 text-zinc-400">
+                <p className="mt-1 text-meta text-quiet">
                   {openRivalOpportunities > 0
                     ? `${openRivalOpportunities} opening${openRivalOpportunities === 1 ? "" : "s"} can be acted on now. Waiting may protect your information, but it gives competitors time.`
                     : "Keep building evidence and relationships. Rival interest can turn a private lead into a contested decision quickly."}
@@ -158,7 +132,7 @@ export function WorldOutlookDrawer({
           <section className="border-b border-[var(--border)] pb-5" aria-labelledby="territorial-position-title">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
-                <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-emerald-300">
+                <p className="text-eyebrow font-semibold uppercase tracking-wider text-emerald-300">
                   Territorial position
                 </p>
                 <h2 id="territorial-position-title" className="mt-1 text-base font-semibold text-white">
@@ -240,12 +214,12 @@ export function WorldOutlookDrawer({
             open={landscapeOpen}
             onToggle={(event) => setLandscapeOpen(event.currentTarget.open)}
           >
-            <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 rounded-2xl px-4 py-3 text-sm font-semibold text-zinc-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-300">
+            <summary className="flex min-h-12 cursor-pointer list-none flex-wrap items-center justify-between gap-3 rounded-2xl px-4 py-3 text-sm font-semibold text-zinc-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-300">
               <span className="flex items-center gap-2">
                 <ShieldAlert size={16} className="text-zinc-400" aria-hidden="true" />
                 Long-term football landscape
               </span>
-              <span className="text-xs font-normal text-zinc-500">{traits.length} defining influence{traits.length === 1 ? "" : "s"}</span>
+              <span className="text-meta font-normal text-quiet">{traits.length} defining influence{traits.length === 1 ? "" : "s"}</span>
             </summary>
             <div className="grid gap-3 border-t border-white/10 p-4 sm:grid-cols-2">
               {traits.length === 0 ? (
@@ -254,11 +228,11 @@ export function WorldOutlookDrawer({
                 </p>
               ) : traits.map((trait) => (
                 <article key={trait.id} className="rounded-xl border border-white/10 bg-white/[0.025] p-4">
-                  <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-fuchsia-300">
+                  <p className="text-eyebrow font-semibold uppercase tracking-wider text-fuchsia-300">
                     {trait.dimension}
                   </p>
                   <h3 className="mt-1 font-semibold text-white">{trait.name}</h3>
-                  <p className="mt-2 text-xs leading-5 text-zinc-400">{trait.description}</p>
+                  <p className="mt-2 text-meta text-quiet">{trait.description}</p>
                   <ul className="mt-3 space-y-1.5 text-xs leading-5 text-zinc-300">
                     {trait.playerFacingEffects.map((effect) => (
                       <li key={effect} className="flex gap-2">

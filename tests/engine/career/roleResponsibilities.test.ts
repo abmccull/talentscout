@@ -7,6 +7,7 @@ import type {
   ClientRelationship,
   GameState,
   Scout,
+  ScoutReport,
 } from "@/engine/core/types";
 import { processWeeklyRoleResponsibilities } from "@/engine/career/roleResponsibilities";
 
@@ -61,6 +62,10 @@ function baseState(input: {
     },
     consequenceState: createConsequenceEngineState(),
     inbox: [],
+    observations: {},
+    contacts: {},
+    reports: {},
+    reportDeliveries: {},
     finances: {
       balance: 6_000,
       monthlyIncome: 0,
@@ -125,11 +130,16 @@ function baseState(input: {
 }
 
 describe("weekly career role responsibilities", () => {
-  test("rewards club territory owners for combining coverage and context and remains exact-once", () => {
+  test("rewards club territory owners for combining witnessed coverage and a substantive meeting exactly once", () => {
     const beforeWeek = baseState({
       scout: { careerTier: 3, careerPath: "club", clubTrust: 50, specializationReputation: 40 },
       activities: [activity("schoolMatch"), activity("networkMeeting")],
     });
+    beforeWeek.observations.observed = { id: "observed", playerId: "player", scoutId: beforeWeek.scout.id,
+      season: 2, week: 8, context: "schoolMatch", watchSourceId: "school-fixture", notes: [], flaggedMoments: [], attributeReadings: [] };
+    beforeWeek.contacts.contact = { id: "contact", name: "Lee", organization: "A local school", type: "schoolCoach",
+      relationship: 60, reliability: 60, knownPlayerIds: ["player"],
+      interactionHistory: [{ occurredAt: { season: 2, week: 8 }, type: "meeting", trustDelta: 1 }] };
 
     const processed = processWeeklyRoleResponsibilities({
       beforeWeek,
@@ -157,7 +167,7 @@ describe("weekly career role responsibilities", () => {
     expect(replayed.inbox).toEqual(processed.inbox);
   });
 
-  test("penalizes club leaders who ignore open leadership load", () => {
+  test("penalizes club leaders for an unresolved responsibility at its deadline", () => {
     const beforeWeek = baseState({
       scout: { careerTier: 4, careerPath: "club", clubTrust: 52, reputation: 61 },
       activities: [activity("schoolMatch")],
@@ -165,6 +175,8 @@ describe("weekly career role responsibilities", () => {
         "resp-1": {
           id: "resp-1",
           status: "open",
+          dueWeek: 8,
+          dueSeason: 2,
         },
       },
     });
@@ -176,14 +188,14 @@ describe("weekly career role responsibilities", () => {
 
     expect(processed.scout.clubTrust).toBe(51);
     expect(processed.scout.reputation).toBe(60);
-    expect(processed.inbox.at(-1)?.title).toBe("Leadership remit ignored");
+    expect(processed.inbox.at(-1)?.title).toBe("A leadership responsibility was missed");
     expect(processed.consequenceState.facts["fact:career-role:s2w8"]?.value).toMatchObject({
       stage: "leader",
       outcome: "warning",
     });
   });
 
-  test("turns short-runway independent weeks into client-facing consequences", () => {
+  test("turns short-runway weeks into practice pressure without harming an uninvolved client", () => {
     const beforeWeek = baseState({
       scout: {
         careerTier: 3,
@@ -218,11 +230,47 @@ describe("weekly career role responsibilities", () => {
     expect(processed.scout.reputation).toBe(57);
     expect(processed.finances?.clientRelationships[0]).toMatchObject({
       clubId: "client-1",
-      satisfaction: 57,
-      lastInteractionWeek: 8,
+      satisfaction: 61,
+      lastInteractionWeek: 7,
       lastInteractionSeason: 2,
     });
     expect(processed.inbox.at(-1)?.title).toBe("Runway pressure dictated the week");
+  });
+
+  test("does not award reputation or client satisfaction for preparing a report", () => {
+    const beforeWeek = baseState({
+      scout: { careerPath: "independent", currentClubId: undefined },
+      activities: [activity("writeReport"), activity("networkMeeting")],
+      clients: [{ clubId: "club-1", satisfaction: 61, totalReportsDelivered: 0, totalRevenue: 0,
+        tenureWeeks: 3, preferences: ["youth"], status: "active", lastInteractionWeek: 7, lastInteractionSeason: 2 }],
+    });
+    const prepared = { ...beforeWeek, reportWorkItems: { work: { id: "work", playerId: "player", scoutId: beforeWeek.scout.id,
+      createdWeek: 8, createdSeason: 2, status: "ready" as const, sourceActivity: "writeReport" as const,
+      preparationQualityPoints: 2, preparationQualityBonus: 0, freshObservationIds: ["witnessed"] } } };
+    expect(processWeeklyRoleResponsibilities({ beforeWeek, state: prepared })).toBe(prepared);
+  });
+
+  test("awards an actual report to its named client without rewarding a weaker unrelated relationship or another tick", () => {
+    const beforeWeek = baseState({
+      scout: { careerPath: "independent", currentClubId: undefined },
+      clients: ["club-1", "club-2"].map((clubId, index) => ({ clubId, satisfaction: index ? 40 : 61,
+        totalReportsDelivered: 0, totalRevenue: 0, tenureWeeks: 3, preferences: ["youth"], status: "active",
+        lastInteractionWeek: 7, lastInteractionSeason: 2 })),
+    });
+    const report: ScoutReport = { id: "report", caseId: "case", scoutId: beforeWeek.scout.id, playerId: "player",
+      submittedWeek: 7, submittedSeason: 2, qualityScore: 79, estimatedValue: 0, attributeAssessments: [],
+      strengths: [], weaknesses: [], conviction: "recommend", summary: "Filed a judgment." };
+    const delivered: GameState = { ...beforeWeek, currentWeek: 9, reports: { report },
+      reportDeliveries: { receipt: { id: "receipt", caseId: "case", reportId: report.id, clubId: "club-1",
+        channel: "marketplaceSale", status: "delivered", deliveredWeek: 8, deliveredSeason: 2 } } };
+    const processed = processWeeklyRoleResponsibilities({ beforeWeek, state: delivered });
+    expect(processed.scout.reputation).toBe(61);
+    expect(processed.finances?.clientRelationships?.map(client => client.satisfaction)).toEqual([64, 40]);
+    expect(processed.consequenceState.facts["fact:career-role:s2w8"].metadata).toMatchObject({
+      affectedClientClubId: "club-1", sourceIds: ["receipt"],
+    });
+    expect(processWeeklyRoleResponsibilities({ beforeWeek, state: processed })).toBe(processed);
+    expect(processWeeklyRoleResponsibilities({ beforeWeek: delivered, state: processed })).toBe(processed);
   });
 
   test("forces agency leaders to address low-morale staff", () => {

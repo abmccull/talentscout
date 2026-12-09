@@ -3,6 +3,9 @@ import AxeBuilder from "@axe-core/playwright";
 import { mkdir } from "node:fs/promises";
 import path from "node:path";
 import { getVisualEvidenceDirectory } from "../helpers/releaseEvidencePath";
+import { compactArchivedSeasonSnapshots } from "../../src/engine/world/archivedSeasonSnapshots";
+import { compactArchivedClubProfiles } from "../../src/engine/world/worldHistoryClubProfiles";
+import type { WorldHistoryState } from "../../src/engine/world/worldHistory";
 
 test.describe("World archive", () => {
   test("turns authoritative season history into an accessible, explorable story", async ({ gamePage }) => {
@@ -14,7 +17,7 @@ test.describe("World archive", () => {
       scout: { careerTier: 3, primarySpecialization: "youth" },
     });
 
-    const names = await gamePage.page.evaluate(() => {
+    const { names, history } = await gamePage.page.evaluate(() => {
       const store = (window as any).__GAME_STORE__;
       const state = store.getState().gameState;
       const clubs = Object.values(state.clubs) as any[];
@@ -22,10 +25,13 @@ test.describe("World archive", () => {
       const relegated = clubs[1] ?? clubs[0];
       const league = state.leagues[champion.leagueId];
       const player = Object.values(state.players)[0] as any;
-      store.getState().loadGame({
-        ...state,
-        currentSeason: 2,
-        worldHistory: {
+      return {
+        names: {
+          champion: champion.name,
+          relegated: relegated.name,
+          player: `${player.firstName} ${player.lastName}`,
+        },
+        history: {
           version: 1,
           latestRecordedSeason: 1,
           seasons: [{
@@ -91,10 +97,10 @@ test.describe("World archive", () => {
             ],
             players: [{
               playerId: player.id,
-              age: player.age,
+              age: 19,
               position: player.position,
               currentAbility: player.currentAbility,
-              marketValue: player.marketValue,
+              marketValue: 975_000,
               registeredClubId: champion.id,
               contractClubId: champion.id,
               status: "contracted",
@@ -111,28 +117,34 @@ test.describe("World archive", () => {
               },
             }],
           }],
-        },
-      });
-      return {
-        champion: champion.name,
-        relegated: relegated.name,
-        player: `${player.firstName} ${player.lastName}`,
+        } satisfies WorldHistoryState,
       };
     });
+    const packed = compactArchivedSeasonSnapshots(compactArchivedClubProfiles(history));
+    expect(packed.seasons[0].clubs.every(Array.isArray)).toBe(true);
+    expect(packed.seasons[0].players.every(Array.isArray)).toBe(true);
+    await gamePage.page.evaluate((worldHistory) => {
+      const store = (window as any).__GAME_STORE__;
+      store.getState().loadGame({ ...store.getState().gameState, worldHistory });
+    }, packed);
 
     await gamePage.navigateTo("internationalView");
     const trigger = gamePage.page.getByRole("button", { name: /World Archive/ });
     await trigger.click();
 
-    const archive = gamePage.page.getByRole("dialog", { name: "The seasons beyond your desk" });
+    const archive = gamePage.page.getByRole("dialog", { name: "World Archive", exact: true });
     await expect(archive).toBeVisible();
     await expect(archive).toBeFocused();
-    await expect(archive).toContainText("Season 1");
+    await expect(archive.getByLabel("Jump to archived season")).toHaveValue("1");
     await expect(archive).toContainText(names.champion);
     await expect(archive).toContainText(names.relegated);
     await expect(archive).toContainText(names.player);
     await expect(archive).toContainText("Avery Morgan");
+    await expect(archive).toContainText("88 points · +43 GD");
+    await expect(archive).toContainText("26 apps · 21 starts · 8 goals · 11 assists");
     await expect(archive).not.toContainText(/current ability/i);
+    await expect(archive.getByText(/contracted · Unvalued/)).toBeVisible();
+    await expect(archive).not.toContainText("£975K");
     const dismissAchievement = gamePage.page.getByRole("button", {
       name: "Dismiss achievement notification",
     });

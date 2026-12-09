@@ -19,6 +19,7 @@ import {
 import { initializeFinances } from "@/engine/finance/expenses";
 import { RNG } from "@/engine/rng";
 import { createScout } from "@/engine/scout/creation";
+import { completedPromotionWork } from "../fixtures/careerPromotion";
 
 const CONFIG: NewGameConfig = {
   scoutFirstName: "Career",
@@ -267,6 +268,7 @@ describe("career role depth", () => {
       lowTrust,
       finances,
       "performanceReview",
+      completedPromotionWork(lowTrust, ACADEMY_CLUB.id),
     );
     expect(blocked.decision.blockers).toContain("rolePressure");
     expect(blocked.decision.targetRole).toMatchObject({
@@ -280,6 +282,7 @@ describe("career role depth", () => {
       trusted,
       finances,
       "performanceReview",
+      completedPromotionWork(trusted, ACADEMY_CLUB.id),
     );
     expect(promoted.decision.eligible).toBe(true);
     expect(promoted.scout.careerTier).toBe(4);
@@ -308,6 +311,7 @@ describe("career role depth", () => {
       scout,
       fragile,
       "independentMilestone",
+      completedPromotionWork(scout, "dominant"),
     );
 
     expect(blocked.decision.blockers).toContain("agencyHealth");
@@ -329,6 +333,7 @@ describe("career role depth", () => {
       scout,
       stable,
       "independentMilestone",
+      completedPromotionWork(scout, "client-a"),
     );
 
     expect(promoted.decision.eligible).toBe(true);

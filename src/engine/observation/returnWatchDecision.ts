@@ -7,6 +7,7 @@ import { getScoutHomeCountry, isScoutAbroad } from "../world/travel";
 import { normalizeCountryKey } from "@/lib/country";
 import { knownScoutingIds, resolvePlayerEntity } from "@/lib/playerResolution";
 import { isUnannotatedBookmark } from "./frameComparison";
+import { readArchivedObservationSituation } from "./archivedSituationText";
 import { getReturnWatchAlternative } from "./eyeTestFollowUp";
 import { trialRoleQuestion, vacancyBrief } from "./trialRoleQuestions";
 import { disputedAttributeQuestion, rangeAttribute } from "../finance/fixtureObservationFocus";
@@ -105,7 +106,8 @@ export function returnWatchBrief(state: GameState, playerId: string): ReturnWatc
     notes.push({ priority: 1, question, at: observation, sourceId: observation.id,
       source: "Your " + plain(observation.context), reason: range
         ? "Your first-touch estimate was " + range.rangeLow + "–" + range.rangeHigh + "/20. Compare the next reception, particularly if a marker arrives with the ball."
-        : [moment ?? observation.situation?.contextTags?.[0], question === "keeperHandling" ? "Watch the keeper's response to the next shot."
+        : [moment ?? readArchivedObservationSituation(observation.situation, state.archivedObservationText)?.contextTags?.[0],
+          question === "keeperHandling" ? "Watch the keeper's response to the next shot."
           : question === "chanceCreation" ? "Look for a pass that gives a teammate a shot." : question === "defensiveIntervention" ?
             "Watch the player's position before a tackle or interception." : roleTest].filter(Boolean).join(" ") });
   }

@@ -1,5 +1,6 @@
 "use client";
 import { getEmployerTravelBudget } from "@/engine/world/travel";
+import { calculateSigningBonus } from "@/engine/finance/clubBonuses";
 
 import { useState } from "react";
 import { useGameStore } from "@/stores/gameStore";
@@ -59,7 +60,7 @@ import {
 } from "@/engine/career/politicalMeetings";
 import { LIFESTYLE_TIERS } from "@/engine/finance/lifestyle";
 import { calculateMonthlyRunRate } from "@/engine/finance/dashboard";
-import type { CareerPath, LifestyleLevel } from "@/engine/core/types";
+import type { LifestyleLevel } from "@/engine/core/types";
 import { ScreenBackground } from "@/components/ui/screen-background";
 import { getSeasonLength } from "@/engine/core/gameDate";
 import { deriveCareerRolePackage } from "@/engine/career/rolePackages";
@@ -101,6 +102,7 @@ import { deriveSeasonReviewMetrics } from "@/engine/career/seasonReviewContext";
 import { formatStanding } from "@/engine/career/standingDisplay";
 import { PersonalStandingHistory } from "./career/PersonalStandingHistory";
 import { CareerYouthWorkspace } from "./career/CareerYouthWorkspace";
+import { OverseasEmploymentNotice } from "./career/CareerScreenShared";
 import {
   ATTRIBUTE_LABELS,
   type CareerMetricTileProps,
@@ -111,6 +113,7 @@ import {
   derivePredictionCareerStats,
   deriveTransferCareerStats,
   getCareerCourseSummary as getCareerCourseSummaryModel,
+  getOverseasEmploymentContext,
 } from "./career/careerScreenModel";
 
 // ─── Labels ──────────────────────────────────────────────────────────────────
@@ -257,6 +260,7 @@ interface JobOfferCardProps {
 }
 
 function JobOfferCard({ offer, clubName, onAccept, onDecline }: JobOfferCardProps) {
+  const signingBonus = calculateSigningBonus(offer);
   return (
     <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/5 p-4">
       <div className="mb-3 flex items-start justify-between">
@@ -297,18 +301,21 @@ function JobOfferCard({ offer, clubName, onAccept, onDecline }: JobOfferCardProp
             Success measures
           </p>
           <div className="grid grid-cols-3 gap-2 text-[10px] text-zinc-300">
-            <span>{offer.objectives.reportsPerSeason} reports</span>
+            <span>{offer.objectives.reportsPerSeason} new cases with filed reports</span>
             <span>{offer.objectives.minimumAverageQuality}+ quality</span>
             <span>{offer.objectives.successfulRecommendations} signings</span>
           </div>
           <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-[10px] text-zinc-500">
-            {(offer.signingBonus ?? 0) > 0 && <span>{formatBalance(offer.signingBonus ?? 0)} signing bonus</span>}
+            {signingBonus > 0 && <span>{formatBalance(signingBonus)} signing bonus</span>}
             <span>{Math.round((offer.performanceBonusRate ?? 0) * 100)}% performance upside</span>
             <span>{offer.educationBudget ? `${formatBalance(offer.educationBudget)} education` : "No education budget"}</span>
             {offer.travelBudget !== undefined && <span>{formatBalance(offer.travelBudget)} travel allowance</span>}
             <span>{offer.severanceWeeks ?? 0} weeks severance</span>
           </div>
         </div>
+      )}
+      {!offer.objectives && signingBonus > 0 && (
+        <p className="mb-3 text-sm text-zinc-300">{formatBalance(signingBonus)} signing bonus</p>
       )}
       <div className="flex gap-2">
         <Button size="sm" className="flex-1" onClick={onAccept}>
@@ -324,6 +331,21 @@ function JobOfferCard({ offer, clubName, onAccept, onDecline }: JobOfferCardProp
 
 // ─── CareerScreen ─────────────────────────────────────────────────────────────
 
+function acceptReviewedClubPath(offer: JobOffer): boolean {
+  const { gameState, chooseCareerPath } = useGameStore.getState();
+  chooseCareerPath("club", offer);
+  const updated = useGameStore.getState().gameState;
+  return updated !== gameState && updated?.scout.currentClubId === offer.clubId;
+}
+
+function acceptIndependentPath(): boolean {
+  const { gameState, chooseCareerPath } = useGameStore.getState();
+  chooseCareerPath("independent");
+  const updated = useGameStore.getState().gameState;
+  return updated !== gameState && updated?.scout.careerPathChosen === true
+    && updated.scout.careerPath === "independent";
+}
+
 export function CareerScreen() {
   const gameState = useGameStore((state) => state.gameState);
   const acceptJob = useGameStore((state) => state.acceptJob);
@@ -331,6 +353,7 @@ export function CareerScreen() {
   const getClub = useGameStore((state) => state.getClub);
   const setScreen = useGameStore((state) => state.setScreen);
   const selectPlayer = useGameStore((state) => state.selectPlayer);
+  const openFiledReport = useGameStore((state) => state.openFiledReport);
   const unlockSecondarySpecialization = useGameStore(
     (state) => state.unlockSecondarySpecialization,
   );
@@ -634,6 +657,10 @@ export function CareerScreen() {
     boardProfile: gameState.boardProfile,
     latestTrackedPlayerTitle,
   });
+  const overseasEmployment = getOverseasEmploymentContext(gameState);
+  const employmentContext = overseasEmployment && (
+    <OverseasEmploymentNotice employment={overseasEmployment} onOpenWorld={() => setScreen("internationalView")} />
+  );
 
   if (scout.primarySpecialization === "youth") {
     return (
@@ -655,6 +682,7 @@ export function CareerScreen() {
           careerTier: scout.careerTier,
           viewModel: careerWorkspaceViewModel,
           fingerprint: careerFingerprint,
+          employmentContext,
           onPlanWeek: () => setScreen("calendar"),
           ...(openRivalOpportunityCount > 0
             ? {
@@ -684,7 +712,8 @@ export function CareerScreen() {
             selectPlayer(playerId);
             setScreen("playerProfile");
           },
-          onOpenReport: () => setScreen("reportHistory"),
+          scoutId: scout.id,
+          onOpenReport: openFiledReport,
         }}
         courseSummary={courseSummary}
         currentBuildAchievementCount={currentBuildAchievementCount}
@@ -714,8 +743,8 @@ export function CareerScreen() {
         onCareerPoliticsToggle={setCareerPoliticsOpen}
         onChangeLifestyle={(level) => useGameStore.getState().changeLifestyle(level as LifestyleLevel)}
         onChooseCareerRecovery={chooseCareerRecovery}
-        onChooseClubPath={() => useGameStore.getState().chooseCareerPath("club" as CareerPath)}
-        onChooseIndependentPath={() => useGameStore.getState().chooseCareerPath("independent" as CareerPath)}
+        onChooseClubPath={acceptReviewedClubPath}
+        onChooseIndependentPath={acceptIndependentPath}
         onOpenPlayerProfile={(playerId) => {
           selectPlayer(playerId);
           setScreen("playerProfile");
@@ -756,6 +785,7 @@ export function CareerScreen() {
         <div className="mb-6">
           <h1 className="text-2xl font-bold">Career</h1>
           <p className="text-sm text-zinc-400">Season {currentSeason}</p>
+          {employmentContext}
         </div>
 
         {gameState.careerRecovery?.current && (
@@ -767,8 +797,8 @@ export function CareerScreen() {
         <CareerPathChoicePanel
           gameState={gameState}
           eligible={showPathChoice}
-          onClub={() => useGameStore.getState().chooseCareerPath("club")}
-          onIndependent={() => useGameStore.getState().chooseCareerPath("independent")}
+          onClub={acceptReviewedClubPath}
+          onIndependent={acceptIndependentPath}
         />
 
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-3" data-tutorial-id="career-overview">
@@ -897,7 +927,7 @@ export function CareerScreen() {
                     <div className="flex items-center justify-between text-xs">
                       <span className="text-zinc-500">Season target</span>
                       <span className="text-zinc-200">
-                        {scout.employmentContract.objectives.reportsPerSeason} reports
+                        {scout.employmentContract.objectives.reportsPerSeason} new cases with filed reports
                       </span>
                     </div>
                     <div className="flex items-center justify-between text-xs">
@@ -1578,7 +1608,7 @@ export function CareerScreen() {
                           </div>
                         </div>
                         <div className="grid grid-cols-2 gap-1 text-xs text-zinc-400">
-                          <span>Reports: {review.reportsSubmitted}</span>
+                          <span>New cases filed {review.reportsSubmitted}</span>
                           <span>Avg Quality: {review.averageQuality}</span>
                           <span>Recs: {review.successfulRecommendations}</span>
                           <span>
@@ -1589,7 +1619,7 @@ export function CareerScreen() {
                         </div>
                         {review.contractSummary && (
                           <p className={`mt-2 text-[10px] ${review.contractSummary.objectivesMet === review.contractSummary.objectivesTotal ? "text-emerald-300" : "text-amber-300"}`}>
-                            Contract objectives: {review.contractSummary.objectivesMet}/{review.contractSummary.objectivesTotal} met · targets {review.contractSummary.reportsTarget} reports, {review.contractSummary.qualityTarget} quality, {review.contractSummary.recommendationsTarget} signings
+                            Contract objectives {review.contractSummary.objectivesMet}/{review.contractSummary.objectivesTotal} met · targets {review.contractSummary.reportsTarget} new cases with filed reports, {review.contractSummary.qualityTarget} quality, {review.contractSummary.recommendationsTarget} signings
                           </p>
                         )}
                         {review.developmentSummary && (

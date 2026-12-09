@@ -260,12 +260,14 @@ export class GamePage {
     lastName?: string;
     specialization?: "youth" | "firstTeam" | "regional" | "data";
     worldSeed?: string;
+    expectedScreen?: "dashboard" | "observation";
   } = {}): Promise<void> {
     const {
       firstName = "Test",
       lastName = "Scout",
       specialization = "youth",
       worldSeed,
+      expectedScreen = "dashboard",
     } = config;
 
     if ((await this.getCurrentScreen()) === "mainMenu") {
@@ -318,7 +320,7 @@ export class GamePage {
     await this.page.waitForTimeout(400);
 
     await this.page.click('button:has-text("Begin Career")');
-    await this.waitForScreen("dashboard", 30_000);
+    await this.waitForScreen(expectedScreen, 30_000);
     // Starting a career intentionally initializes contextual onboarding. E2E
     // gameplay stories test the underlying screen/action contract, so dismiss
     // that overlay after creation just as state-injection helpers do.

@@ -223,6 +223,18 @@ export interface RevenueBreakdown {
   total: number;
 }
 
+type LedgerTransaction = FinancialRecord["transactions"][number];
+
+/** Preserve explicit categories and recognize positive scout payroll from older ledgers. */
+export function ledgerTransactionCategory(transaction: LedgerTransaction): LedgerTransaction["category"] {
+  if (transaction.category || transaction.kind === "openingBalance" || !Number.isFinite(transaction.amount) || transaction.amount <= 0) {
+    return transaction.category;
+  }
+  const isLegacySalary = transaction.referenceId?.endsWith(":scout-income")
+    || transaction.description === "Monthly salary";
+  return isLegacySalary ? "salary" : undefined;
+}
+
 /**
  * Calculate ledger-recorded lifetime revenue by source.
  */
@@ -230,11 +242,9 @@ export function calculateRevenueBreakdown(
   finances: FinancialRecord,
   _scout: Scout,
 ): RevenueBreakdown {
-  const salary = finances.transactions.reduce((total, transaction) => {
-    const isSalary = transaction.referenceId?.endsWith(":scout-income")
-      || transaction.description === "Monthly salary";
-    return isSalary ? total + Math.max(0, transaction.amount) : total;
-  }, 0);
+  const salary = finances.transactions.reduce((total, transaction) =>
+    ledgerTransactionCategory(transaction) === "salary" && transaction.kind !== "openingBalance"
+      ? total + Math.max(0, transaction.amount) : total, 0);
   return {
     salary,
     reportSales: finances.reportSalesRevenue,

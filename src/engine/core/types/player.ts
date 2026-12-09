@@ -392,7 +392,7 @@ export interface Player {
   playerTraits: PlayerTrait[];
   playerTraitsRevealed: PlayerTrait[];
   recentMatchRatings: MatchFormEntry[];
-  seasonRatings: SeasonRatingRecord[];
+  seasonRatings: StoredSeasonRatingRecord[];
   developmentHistory?: import("../../world/developmentEnvironment").StoredDevelopmentTurn[];
   personalityProfile?: PersonalityProfile;
   /** Last recorded disciplinary season for a scout-linked or retired player. Live bans use GameState.disciplinaryRecords. */
@@ -469,6 +469,14 @@ export interface SeasonRatingRecord {
   assists: number;
   cleanSheets: number;
 }
+
+export type PackedSeasonRatingRecord = [
+  version: 1, season: number, avgRating: number, appearances: number,
+  goals: number, assists: number, cleanSheets: number, minutesPlayed?: number,
+];
+
+/** Read through the season rating helpers so old careers keep their object rows. */
+export type StoredSeasonRatingRecord = SeasonRatingRecord | PackedSeasonRatingRecord;
 
 // =============================================================================
 // UTILITY TYPES

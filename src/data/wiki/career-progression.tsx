@@ -85,11 +85,11 @@ export const careerProgressionArticles: WikiArticle[] = [
     summary:
       "Club Path versus Independent Path: stability and hierarchy versus agency ownership and marketplace income.",
     searchText:
-      "From tier 3 onward you can choose between two career paths. Club Path: Climb the club hierarchy from scout to Head of Scouting to Director of Football. Stable salary, manager directives, performance reviews, and potential job offers from rival clubs. Independent Path: Run your own scouting agency. Sell reports on the marketplace, take retainer contracts from clubs, hire employees, upgrade your office, and build a business. Higher earning potential but less stability.",
+      "At tier 2, qualifying scouts can choose between two career paths. Club Path: Climb the club hierarchy from scout to Head of Scouting to Director of Football. Stable salary, manager directives, performance reviews, and potential job offers from rival clubs. Independent Path: Run your own scouting agency. Sell reports on the marketplace, take retainer contracts from clubs, hire employees, upgrade your office, and build a business. Higher earning potential but less stability.",
     content: (
       <SectionBlock>
         <Para>
-          From tier 3 onward you can choose between two career paths:
+          At tier 2, qualifying scouts can choose between two career paths:
         </Para>
         <GridCards>
           <InfoCard title="Club Path" color="emerald">

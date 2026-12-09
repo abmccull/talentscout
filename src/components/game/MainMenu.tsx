@@ -57,6 +57,8 @@ export function MainMenu() {
     isResolvingSaveConflict,
     selectedScenarioId,
     setSelectedScenario,
+    careerDismissal,
+    dismissCareerDismissal,
   } = useGameStore(useShallow((state) => ({
     setScreen: state.setScreen,
     saveSlots: state.saveSlots,
@@ -70,6 +72,8 @@ export function MainMenu() {
     isResolvingSaveConflict: state.isResolvingSaveConflict,
     selectedScenarioId: state.selectedScenarioId,
     setSelectedScenario: state.setSelectedScenario,
+    careerDismissal: state.careerDismissal,
+    dismissCareerDismissal: state.dismissCareerDismissal,
   })));
 
   const {
@@ -94,6 +98,7 @@ export function MainMenu() {
   const [deleteConfirmSlot, setDeleteConfirmSlot] = useState<number | null>(null);
   const [deletingSlot, setDeletingSlot] = useState<number | null>(null);
   const [conflictError, setConflictError] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const splashTimerRef = useRef<ReturnType<typeof setTimeout>>(undefined);
 
   useEffect(() => {
@@ -169,17 +174,19 @@ export function MainMenu() {
 
   const handleContinue = async () => {
     if (continueSave) {
-      setConflictError(null);
-      await loadFromSlot(continueSave.slot);
+      await handleLoad(continueSave.slot);
     }
   };
 
   const handleLoad = async (slot: number) => {
     setDeleteConfirmSlot(null);
     setConflictError(null);
-    await loadFromSlot(slot);
-    if (!useGameStore.getState().saveConflict) {
-      setShowLoadPicker(false);
+    setLoadError(null);
+    try {
+      await loadFromSlot(slot);
+      if (!useGameStore.getState().saveConflict) setShowLoadPicker(false);
+    } catch (error) {
+      setLoadError(error instanceof Error ? error.message : "Unable to load this career.");
     }
   };
 
@@ -300,6 +307,19 @@ export function MainMenu() {
         </p>
 
       </div>
+
+      {careerDismissal && (
+        <section aria-labelledby="ironman-recap-title" role="status" className="relative z-10 mb-6 max-w-lg rounded-lg border border-white/20 bg-black/55 p-4 text-zinc-100">
+          <h2 id="ironman-recap-title" className="font-editorial text-2xl">Ironman career ended</h2>
+          <p className="mt-2 text-sm leading-relaxed">
+            {careerDismissal.clubName} dismissed {careerDismissal.scoutName} after the season review.
+            Season {careerDismissal.season} · Week {careerDismissal.week}
+          </p>
+          <p className="mt-2 text-sm leading-relaxed">Previous saves of this attempt open this recap. You can start a new career with the same seed.</p>
+          <Button variant="outline" className="mt-3" onClick={dismissCareerDismissal}>Dismiss recap</Button>
+        </section>
+      )}
+      {loadError && <p role="alert" className="relative z-10 mb-4 max-w-lg rounded-lg bg-black/75 p-3 text-sm text-rose-100">{loadError}</p>}
 
       {!showLoadPicker ? (
         <div

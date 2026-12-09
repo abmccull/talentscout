@@ -1,5 +1,6 @@
 import type { Club, GameState, Player } from "@/engine/core/types";
 import { getCurrentSeasonAppearances } from "./appearanceLedger";
+import { readSeasonRating } from "../players/seasonRatings";
 
 export type RetirementIntentStatus = "settled" | "considering" | "ready";
 export type RetirementTrendDirection = "rising" | "stable" | "falling";
@@ -73,9 +74,9 @@ function assessAbilityTrend(player: Player): {
 
   const seasonRatings = player.seasonRatings ?? [];
   if (seasonRatings.length >= 2) {
-    const latest = seasonRatings[seasonRatings.length - 1];
-    const prior = seasonRatings[seasonRatings.length - 2];
-    if (latest.appearances >= 8 && prior.appearances >= 8) {
+    const latest = readSeasonRating(seasonRatings.at(-1));
+    const prior = readSeasonRating(seasonRatings.at(-2));
+    if (latest && prior && latest.appearances >= 8 && prior.appearances >= 8) {
       const delta = latest.avgRating - prior.avgRating;
       if (delta <= -0.3) {
         score += 16;
@@ -111,7 +112,7 @@ function playingTimePressure(
   club: Club | undefined,
   state: RetirementPlanningWorldContext,
 ): number {
-  const fallbackAppearances = player.seasonRatings?.[player.seasonRatings.length - 1]?.appearances ?? 0;
+  const fallbackAppearances = readSeasonRating(player.seasonRatings?.at(-1))?.appearances ?? 0;
   const appearances = club ? getCurrentSeasonAppearances(player, club.id, state) : fallbackAppearances;
   const elapsedWeeks = Math.max(1, state.currentWeek ?? 0);
   const expectedStarts = Math.max(1, Math.floor(elapsedWeeks / 2));

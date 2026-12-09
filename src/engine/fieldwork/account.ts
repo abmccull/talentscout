@@ -1,5 +1,6 @@
 import type { EvidenceClassificationId, EyeTestMark, Player, PlayerMatchRating, Position } from "../core/types";
 import type { GroundSnapshot } from "../world/observationGroundTypes";
+import { witnessedGround } from "./witnessedGround";
 import type { ObservationSession } from "../observation/types";
 import { createRNG } from "../rng";
 import { FIELDWORK_CATALOGUE_VERSION, isFieldworkCatalogueVersion, type FieldworkCatalogueVersion } from "./footballTypes";
@@ -329,12 +330,15 @@ export function fileFieldFact(session: ObservationSession, factId: string): Obse
     ?.facts.find((f) => f.factId === factId);
   if (!fact?.subject || session.eyeTestMarks?.some((m) => m.factId === factId)) return session;
   const subject = fact.subject;
+  const area = openingFieldArea(fact.problemId);
   const mark: EyeTestMark = {
     id: "note:" + factId,
     clipId: `field:${fact.sourceId}:${fact.phaseIndex}`,
     phaseIndex: fact.phaseIndex,
     frameIndex: 0,
     witnessedMinute: fact.minute,
+    ...(session.observationGround && { witnessedGround: witnessedGround(session.observationGround) }),
+    ...(area && { witnessedArea: area }),
     playerId: subject.playerId ?? "shirt:" + subject.alias,
     ...(!subject.playerId ? { contextual: true as const } : {}),
     factId,

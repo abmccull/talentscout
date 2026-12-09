@@ -1,4 +1,6 @@
-import { recordedSubstitutions, playDiscipline, planAppearances, playGoals, recordedShots, positionGroup, type MatchAppearance, type ScoringEvent } from "../match/simulatedEvents";
+import { recordedSubstitutions, playDiscipline, planAppearances, positionGroup, type MatchAppearance, type ScoringEvent } from "../match/simulatedEvents";
+import { CAUSAL_FIXTURE_RULES, simulateFixtureChances, type FixtureShotTotals } from "../match/causalFixture";
+import { calculateTacticalMatchup } from "../match/tactics";
 import type {
   CardEvent,
   Club,
@@ -11,7 +13,7 @@ import type {
 } from "@/engine/core/types";
 import { fixtureWeather } from "./fixtures";
 import { getWeekFixtureIds } from "@/engine/core/gameDate";
-import { RNG, samplePoisson } from "@/engine/rng";
+import { RNG } from "@/engine/rng";
 import { getEligibleMatchRoster } from "@/engine/match/eligibleRoster";
 
 export const ABSTRACT_COMPETITION_SIMULATION_DETAIL = "abstract" as const;
@@ -368,6 +370,7 @@ function buildRatings(
   goalsFor: number,
   goalsAgainst: number,
   goals: ScoringEvent[],
+  shotTotals: ReadonlyMap<string, FixtureShotTotals>,
   rng: RNG,
 ): Record<string, PlayerMatchRating> {
   const statsByPlayerId = new Map<string, PlayerMatchRating["stats"]>();
@@ -390,11 +393,12 @@ function buildRatings(
   for (const participant of teamParticipants) {
     const group = positionGroup(participant.player.position);
     const stats = { ...(statsByPlayerId.get(participant.player.id) ?? {}) };
+    const shooting = shotTotals.get(participant.player.id);
 
     if (group === "gk") {
-      stats.saves = Math.max(0, goalsAgainst + rng.nextInt(0, 3) - 1);
-      stats.goalsConceded = goalsAgainst;
-      if (goalsAgainst === 0) stats.cleanSheet = true;
+      stats.saves = shooting?.saves ?? 0;
+      stats.goalsConceded = shooting?.goalsConceded ?? 0;
+      if (stats.goalsConceded === 0 && participant.left - participant.entered >= 60) stats.cleanSheet = true;
     } else if (group === "def") {
       stats.tackles = (stats.tackles ?? 0) + rng.nextInt(1, participant.started ? 4 : 2);
       stats.interceptions = (stats.interceptions ?? 0) + rng.nextInt(1, participant.started ? 3 : 2);
@@ -403,14 +407,12 @@ function buildRatings(
       stats.tackles = (stats.tackles ?? 0) + rng.nextInt(0, 3);
       stats.keyPasses = (stats.keyPasses ?? 0) + rng.nextInt(0, 3);
       stats.dribbles = (stats.dribbles ?? 0) + rng.nextInt(0, 3);
-      stats.shots = (stats.shots ?? 0) + rng.nextInt(0, 2);
     } else {
       stats.dribbles = (stats.dribbles ?? 0) + rng.nextInt(0, 4);
-      stats.shots = (stats.shots ?? 0) + rng.nextInt(0, 3);
       stats.keyPasses = (stats.keyPasses ?? 0) + rng.nextInt(0, 2);
     }
 
-    stats.shots = recordedShots(rng, participant, stats.goals ?? 0, stats.shots ?? 0);
+    stats.shots = shooting?.shots ?? 0;
 
     const resultBonus = teamWon ? 0.45 : teamDrew ? 0.08 : -0.24;
     const abilityBonus = (participant.player.currentAbility - opponentStrength) / 135;
@@ -478,31 +480,19 @@ function simulateFixture(
   const homeLineup = selectParticipants(homeClub, players, new RNG(`${fixtureId}:home`), discipline);
   const awayLineup = selectParticipants(awayClub, players, new RNG(`${fixtureId}:away`), discipline);
 
-  const homeStrength = averageStrength(homeLineup);
-  const awayStrength = averageStrength(awayLineup);
-  const homeExpectedGoals = clamp(
-    1.18 + (homeStrength - awayStrength) / 34 + 0.18,
-    0.3,
-    3.6,
-  );
-  const awayExpectedGoals = clamp(
-    1.02 + (awayStrength - homeStrength) / 36,
-    0.2,
-    3.3,
-  );
-  // Do not create goals that cannot be attributed to any active participant.
-  // The lifecycle/intake systems can restore the roster at the next boundary;
-  // the current fixture remains deterministic and recoverable in the meantime.
-  const homeChances = homeLineup.length ? samplePoisson(homeExpectedGoals, rng) : 0;
-  const awayChances = awayLineup.length ? samplePoisson(awayExpectedGoals, rng) : 0;
   const firstCard = cards.length;
-  const homeParticipants = playDiscipline(rng, fixtureId, homeLineup, cards);
-  const awayParticipants = playDiscipline(rng, fixtureId, awayLineup, cards);
-  const homeScorers = playGoals(rng, homeParticipants, homeChances);
-  const awayScorers = playGoals(rng, awayParticipants, awayChances);
+  const disciplineRng = rng.fork("lineups");
+  const homeParticipants = playDiscipline(disciplineRng, fixtureId, homeLineup, cards);
+  const awayParticipants = playDiscipline(disciplineRng, fixtureId, awayLineup, cards);
+  const weather = existingFixture?.weather ?? fixtureWeather(rng, week, season, league.country);
+  const tactics = homeClub.tacticalStyle && awayClub.tacticalStyle
+    ? calculateTacticalMatchup(homeClub.tacticalStyle, awayClub.tacticalStyle)
+    : undefined;
+  const { homeScorers, awayScorers, playerTotals } = simulateFixtureChances(
+    rng.fork(CAUSAL_FIXTURE_RULES), homeParticipants, awayParticipants, weather, undefined, tactics,
+  );
   const homeGoals = homeScorers.length;
   const awayGoals = awayScorers.length;
-  const weather = existingFixture?.weather ?? fixtureWeather(rng, week, season, league.country);
   const playerRatings = {
     ...buildRatings(
       fixtureId, "home",
@@ -511,6 +501,7 @@ function simulateFixture(
       homeGoals,
       awayGoals,
       homeScorers,
+      playerTotals,
       new RNG(`${fixtureId}:home-ratings`),
     ),
     ...buildRatings(
@@ -520,6 +511,7 @@ function simulateFixture(
       awayGoals,
       homeGoals,
       awayScorers,
+      playerTotals,
       new RNG(`${fixtureId}:away-ratings`),
     ),
   };
@@ -540,6 +532,7 @@ function simulateFixture(
     scorers: [...homeScorers, ...awayScorers].sort((a, b) => a.minute - b.minute),
     officialEvents: { cards: cards.slice(firstCard), substitutions: recordedSubstitutions(homeParticipants, awayParticipants) },
     simulationDetail: ABSTRACT_COMPETITION_SIMULATION_DETAIL,
+    resolutionRules: CAUSAL_FIXTURE_RULES,
     playerRatings,
   };
 }

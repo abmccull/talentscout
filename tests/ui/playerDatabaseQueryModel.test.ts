@@ -141,6 +141,7 @@ describe("player database query model", () => {
           firstName: "Alex",
           lastName: "North",
           marketValue: 900_000,
+          age: 22,
         }),
         clubId: "club-a",
         clubName: "North FC",
@@ -149,13 +150,14 @@ describe("player database query model", () => {
         reportCount: 1,
         lastSeen: { season: 2026, week: 7 },
         perceived: null,
+        publicValue: 900_000,
       },
       {
         player: createPlayer("bravo", {
           firstName: "Ben",
           lastName: "West",
           marketValue: 300_000,
-          age: 20,
+          age: 23,
         }),
         clubId: "club-b",
         clubName: "West FC",
@@ -164,6 +166,7 @@ describe("player database query model", () => {
         reportCount: 0,
         lastSeen: { season: 2026, week: 5 },
         perceived: null,
+        publicValue: 300_000,
       },
     ];
 
@@ -172,8 +175,8 @@ describe("player database query model", () => {
       {
         search: "fc",
         positionFilter: "",
-        minAge: 18,
-        maxAge: 19,
+        minAge: 22,
+        maxAge: 23,
         nationalityFilter: "",
         leagueFilter: "",
         minValue: 500_000,
@@ -187,6 +190,27 @@ describe("player database query model", () => {
 
     expect(filtered).toHaveLength(1);
     expect(filtered[0].player.id).toBe("alpha");
+  });
+
+  it("does not disclose raw youth valuations through display, filters or sort order", () => {
+    const rows = buildPlayerDatabaseRows([
+      createPlayer("high", { age: 19, marketValue: 90_000_000 }),
+      createPlayer("low", { age: 21, marketValue: 1 }),
+      createPlayer("adult", { age: 23, marketValue: 500_000 }),
+    ], {}, {}, buildPlayerDatabaseIndexes({}, {}));
+    const filters = {
+      search: "", positionFilter: "" as const, nationalityFilter: "", leagueFilter: "",
+      watchlistOnly: false, watchlist: new Set<string>(),
+    };
+    expect(rows.map(row => row.publicValue)).toEqual([null, null, 500_000]);
+    for (const dir of ["asc", "desc"] as const) {
+      expect(filterAndSortPlayerRows(rows, filters, "value", dir).map(row => row.player.id))
+        .toEqual(["adult", "high", "low"]);
+    }
+    for (const bounds of [{ minValue: 0 }, { maxValue: 100_000_000 }]) {
+      expect(filterAndSortPlayerRows(rows, { ...filters, ...bounds }, "value", "asc").map(row => row.player.id))
+        .toEqual(["adult"]);
+    }
   });
 
   it("applies youth specialization gating only to global search pools and paginates safely", () => {

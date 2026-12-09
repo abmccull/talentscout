@@ -50,6 +50,16 @@ describe("audio director", () => {
     expect(directAudioScene({ screen, ground: { indoor: false, weather: "rain", crowd: 500 } }).ambience).toBe("rain-stadium");
   });
 
+  it("carries the marked visit's bed into the opening decision without inventing a celebration", () => {
+    const smallGround = { indoor: false, weather: "rain", crowd: 14 } as const;
+    const watched = directAudioScene({ screen: "observation", ground: smallGround });
+    const decided = directAudioScene({ screen: "openingDiscovery", ground: smallGround });
+    expect(decided).toEqual({ ...watched, context: "discovery" });
+    expect(decided).toMatchObject({ music: "observation", ambience: "rain" });
+    expect(directAudioScene({ screen: "openingDiscovery", ground: { ...smallGround, indoor: true } }).ambience).toBeNull();
+    expect(directAudioScene({ screen: "openingDiscovery" }).ambience).toBeNull();
+  });
+
   it("uses ambience only on dense reading screens", () => {
     expect(directAudioScene({ screen: "reportHistory" })).toMatchObject({
       context: "readingRoom",

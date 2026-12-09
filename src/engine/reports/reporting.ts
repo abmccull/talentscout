@@ -9,6 +9,7 @@
  * All functions are pure (no side effects, no mutation of inputs).
  */
 
+import { readSeasonRatings } from "@/engine/players/seasonRatings";
 import type {
   Player,
   Scout,
@@ -805,7 +806,7 @@ export function trackPostTransfer(
   let knownMinutes = 0;
   let seasonsWithMinutes = 0;
   const scoredSeasons: readonly ReportSeasonPerformance[] = performance
-    ?? (player.seasonRatings ?? [])
+    ?? readSeasonRatings(player)
       .filter((season) => season.season > report.submittedSeason
         && season.season <= report.submittedSeason + seasonsSinceSigning)
       .map((season) => ({ appearances: season.appearances, averageRating: season.avgRating }));

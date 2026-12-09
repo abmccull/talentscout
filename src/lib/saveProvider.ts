@@ -67,6 +67,7 @@ import type { SaveReadPayload } from "./saveReadResult";
 import type { ObservationSaveSnapshot } from "./observationSaveSnapshot";
 import type { SaveHeadMetadata } from "./localSaveCodec";
 import type { GameState } from "@/engine/core/types";
+import { careerAttemptIdOf } from "@/engine/career/careerAttempt";
 import { reportRendererError as captureException } from "@/lib/reportRendererError";
 import { mergePersistedPlayerExperience } from "@/lib/playerExperience";
 import { CURRENT_SAVE_SCHEMA_VERSION, SaveMigrationError } from "@/lib/saveEnvelope";
@@ -823,11 +824,12 @@ class SaveProviderImpl implements SaveProvider {
   }
 
   private async finishRead(candidate: RecordCandidate, deferAcknowledgement = false): Promise<LoadResult> {
-    const { steamRead, steamDigest } = candidate;
-    if (!deferAcknowledgement && steamRead && steamDigest) await this.rememberSteamRead(steamRead, steamDigest);
+    const { steamRead, steamDigest, record } = candidate;
+    const attemptId = steamRead && record.state.difficulty === "ironman" ? careerAttemptIdOf(record.state) : undefined;
+    if (!deferAcknowledgement && steamRead && steamDigest) await this.rememberSteamRead(steamRead, steamDigest, attemptId);
     const result = candidateToLoadResult(candidate, this.deferPlayerExperience);
     if (deferAcknowledgement && steamRead && steamDigest) {
-      result.acknowledgeSteamLoad = () => this.rememberSteamRead(steamRead, steamDigest);
+      result.acknowledgeSteamLoad = () => this.rememberSteamRead(steamRead, steamDigest, attemptId);
     }
     return result;
   }
@@ -837,8 +839,8 @@ class SaveProviderImpl implements SaveProvider {
     return account && getSteam().isAvailable() ? captureSteamReadSnapshot(slot, account) : undefined;
   }
 
-  private async rememberSteamRead(snapshot: SteamReadSnapshot, digest: string): Promise<void> {
-    if (await this.steamAccount() === snapshot.account) await rememberSteamRead(snapshot, digest);
+  private async rememberSteamRead(snapshot: SteamReadSnapshot, digest: string, attemptId?: string): Promise<void> {
+    if (await this.steamAccount() === snapshot.account) await rememberSteamRead(snapshot, digest, attemptId);
   }
 
   private _loadRecordFromSource(

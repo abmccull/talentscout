@@ -382,7 +382,7 @@ it("requires a later cited personal observation on the verification branch and p
     "draft-1": {
       ...rechecked.reports["draft-1"],
       decisionReceipt: {
-        ...rechecked.reports["draft-1"].decisionReceipt!,
+        ...createScoutingDecisionReceipt(rechecked.reports["draft-1"]),
         evidenceObservationIds: ["first", "follow"],
       },
     },

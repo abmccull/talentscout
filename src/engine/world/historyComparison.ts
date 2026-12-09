@@ -5,6 +5,7 @@ import type {
   WorldHistoryState,
 } from "@/engine/world/worldHistory";
 import { readArchivedClubDoctrine, readArchivedClubProfile } from "./worldHistoryClubProfiles";
+import { readArchivedClubSeason, readArchivedPlayerSeason } from "./archivedSeasonSnapshots";
 
 /**
  * Player-facing archive projections.
@@ -156,7 +157,8 @@ export function buildPlayerArchiveTimelines(
   }>();
 
   for (const season of [...(history?.seasons ?? [])].sort((a, b) => a.season - b.season)) {
-    for (const player of season.players) {
+    for (const row of season.players) {
+      const player = readArchivedPlayerSeason(row);
       const playerRows = rows.get(player.playerId) ?? [];
       playerRows.push({
         season: season.season,
@@ -244,7 +246,8 @@ export function buildClubArchiveTimelines(
   const rows = new Map<string, ClubArchiveSeason[]>();
 
   for (const season of [...(history?.seasons ?? [])].sort((a, b) => a.season - b.season)) {
-    for (const entry of season.clubs) {
+    for (const row of season.clubs) {
+      const entry = readArchivedClubSeason(row);
       const club = {
         ...entry,
         ...readArchivedClubProfile(history, entry),
@@ -325,7 +328,8 @@ export function buildManagerArchiveTimelines(
   const names = new Map<string, string>();
 
   for (const season of [...(history?.seasons ?? [])].sort((a, b) => a.season - b.season)) {
-    for (const club of season.clubs) {
+    for (const row of season.clubs) {
+      const club = readArchivedClubSeason(row);
       const { manager } = readArchivedClubProfile(history, club);
       if (!manager) continue;
       const managerRows = rows.get(manager.managerId) ?? [];

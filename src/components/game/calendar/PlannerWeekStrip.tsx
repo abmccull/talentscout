@@ -11,6 +11,7 @@ import { PersonalVisitToggle } from "./WeekDecisionControls";
 interface PlannerWeekStripProps {
   dayKeys: readonly string[];
   activities: Array<Activity | null>;
+  activityStartDays: ReadonlySet<number>;
   selectedActivity: Activity | null;
   receiptMessage?: string | null;
   dragOverDay: number | null;
@@ -41,6 +42,7 @@ interface PlannerWeekStripProps {
 export function PlannerWeekStrip({
   dayKeys,
   activities,
+  activityStartDays,
   selectedActivity,
   receiptMessage,
   dragOverDay,
@@ -85,7 +87,7 @@ export function PlannerWeekStrip({
       id="planner-itinerary"
       data-tutorial-id="calendar-grid"
       aria-labelledby="itinerary-heading"
-      className="relative mb-6 border-y border-[var(--border)] py-5"
+      className="relative mb-6 min-w-0 border-y border-[var(--border)] py-5 [overflow-wrap:anywhere]"
     >
       <div className="mb-4 flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
         <div className="min-w-0">
@@ -143,7 +145,7 @@ export function PlannerWeekStrip({
         className="flex snap-x gap-2 overflow-x-auto pb-1 [scrollbar-width:thin] xl:grid xl:grid-cols-4 2xl:grid-cols-7 xl:overflow-visible xl:pb-0"
         tabIndex={0}
         role="region"
-        aria-label="Your seven days days. Use left and right arrow keys to scroll."
+        aria-label="Your seven days. Use left and right arrow keys to scroll."
         onKeyDown={(event) => {
           if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
           event.preventDefault();
@@ -171,7 +173,7 @@ export function PlannerWeekStrip({
           return (
             <div
               key={dayKey}
-              className={`workspace-interactive relative min-h-11 min-w-[15rem] snap-start rounded border p-3 transition sm:min-h-[120px] sm:p-3 xl:min-h-[132px] xl:min-w-0 ${
+              className={`workspace-interactive relative min-h-11 min-w-[min(15rem,100%)] max-w-full snap-start rounded border p-3 transition sm:min-h-[120px] xl:min-h-[132px] xl:min-w-0 ${
                 activity
                   ? openingShell
                     ? "border-[color:var(--primary)]/30 bg-[color:var(--primary)]/[0.08]"
@@ -265,7 +267,7 @@ export function PlannerWeekStrip({
                   <p className="text-meta text-zinc-400">
                     Occupies {activity.slots} day{activity.slots === 1 ? "" : "s"}.
                   </p>
-                  {!planningLocked && !elapsed && <PersonalVisitToggle activity={activity} day={dayIndex} />}
+                  {!planningLocked && !elapsed && activityStartDays.has(dayIndex) && <PersonalVisitToggle activity={activity} day={dayIndex} />}
                 </div>
               ) : elapsed ? <p className="mt-4 text-sm text-zinc-300">Day complete</p> : (
                 <button

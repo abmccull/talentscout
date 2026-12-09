@@ -6,6 +6,7 @@ import {
 } from "@/engine/core/gameLoop";
 import { processNPCDelegations } from "@/engine/core/quickScout";
 import { recordWeeklyStrategyOutcome } from "@/engine/core/weeklyStrategy";
+import { offerSeasonEventDecisions } from "@/engine/core/seasonEventEffects";
 import { createRNG, type RNG } from "@/engine/rng";
 import { synchronizeInternationalAssignmentProgress } from "@/engine/world/internationalDeliverables";
 import { repairCompetitiveRosterGaps } from "@/engine/freeAgents/emergencyRestock";
@@ -31,7 +32,7 @@ export interface WeeklyWorldProgressionResult {
 
 /** Process invitations and decisions due on the date the owner is about to play. */
 export function processNewWeekConsequences(state: GameState): GameState {
-  return emitProfessionalCaseCallbacks(processWeeklyConsequenceLifecycle(state));
+  return offerSeasonEventDecisions(emitProfessionalCaseCallbacks(processWeeklyConsequenceLifecycle(state)));
 }
 
 /** Advance the living world. At rollover the old season must close before the new week's decisions settle. */

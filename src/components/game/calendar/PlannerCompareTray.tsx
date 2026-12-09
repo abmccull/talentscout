@@ -83,10 +83,10 @@ export function PlannerCompareTray({
     <section
       data-testid="planner-compare-tray"
       aria-labelledby="planner-compare-title"
-      className="rounded-2xl border border-blue-400/20 bg-[linear-gradient(145deg,rgba(15,21,31,0.98),rgba(10,13,17,0.98))] p-4 shadow-xl shadow-black/20"
+      className="min-w-0 rounded-xl border border-[var(--border)] bg-[var(--surface)] p-4 [overflow-wrap:anywhere]"
     >
       <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
+        <div className="min-w-0">
           <p className="text-xs font-semibold uppercase tracking-[0.18em] text-blue-200">
             Opportunity compare
           </p>
@@ -112,7 +112,7 @@ export function PlannerCompareTray({
       <div className="mt-4 grid gap-3">
         {compareItems.map((item) => (
           <div key={item.label} className="rounded-xl border border-white/10 bg-black/20 p-3">
-            <p className="text-xs font-semibold uppercase tracking-[0.16em] text-zinc-500">
+            <p className="dossier-eyebrow">
               {item.label}
             </p>
             <p className={`mt-1 text-sm leading-6 ${item.label === "Fatigue" ? fatigue.fatigueTone : "text-zinc-200"}`}>
@@ -123,7 +123,7 @@ export function PlannerCompareTray({
       </div>
 
       <div className="mt-4 rounded-xl border border-white/10 bg-black/20 p-3">
-        <p className="text-xs font-semibold uppercase tracking-[0.16em] text-zinc-500">
+        <p className="dossier-eyebrow">
           Decision focus
         </p>
         <p className="mt-1 text-sm leading-6 text-zinc-200">{guide.question}</p>

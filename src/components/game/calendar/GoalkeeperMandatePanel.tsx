@@ -72,7 +72,7 @@ function FixtureEntry({ state, mandate, visit, decide }: { state: GameState; man
   const paid = (visit.travelPaid ?? 0) + (visit.coverFee ?? 0);
   return <article aria-label={person.name + " " + fixtureLabel(visit, mandate)} className="min-w-0 py-4">
     <p className="text-xs font-semibold text-zinc-400">{fixtureLabel(visit, mandate)} · {date(visit)}</p>
-    <h4 className="mt-1 text-lg font-semibold text-white">{person.name}</h4>
+    <h3 className="mt-1 text-lg font-semibold text-white">{person.name}</h3>
     <p className={detail}>{visit.ground.groundName} · {visit.ground.pitchName}</p>
     {visit.status === "open" ? <>
       <label className="mt-3 block text-xs font-semibold text-zinc-300">Who covers {person.name}?

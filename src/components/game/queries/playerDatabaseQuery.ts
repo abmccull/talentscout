@@ -17,6 +17,7 @@ import {
   getPerceivedAbility,
   type PerceivedAbility,
 } from "@/engine/scout/perceivedAbility";
+import { publicMarketValue } from "../player-profile/playerProfileFormatting";
 
 export type PlayerDatabaseSortKey =
   | "name"
@@ -42,6 +43,7 @@ export interface PlayerRow {
   reportCount: number;
   lastSeen: Pick<Observation, "season" | "week"> | null;
   perceived: PerceivedAbility | null;
+  publicValue: number | null;
 }
 
 export interface PlayerDatabaseIndexes {
@@ -143,6 +145,7 @@ export function buildPlayerDatabaseRows(
       reportCount: indexes.reportCountByPlayer.get(player.id) ?? 0,
       lastSeen: indexes.lastSeenByPlayer.get(player.id) ?? null,
       perceived: getPerceivedAbility(playerObservations, player.id),
+      publicValue: publicMarketValue(player.age, false, player.marketValue),
     };
   });
 }
@@ -195,11 +198,11 @@ export function filterAndSortPlayerRows(
       return false;
     }
 
-    if (filters.minValue != null && row.player.marketValue < filters.minValue) {
+    if (filters.minValue != null && (row.publicValue === null || row.publicValue < filters.minValue)) {
       return false;
     }
 
-    if (filters.maxValue != null && row.player.marketValue > filters.maxValue) {
+    if (filters.maxValue != null && (row.publicValue === null || row.publicValue > filters.maxValue)) {
       return false;
     }
 
@@ -231,7 +234,10 @@ export function filterAndSortPlayerRows(
         comparison = left.leagueName.localeCompare(right.leagueName);
         break;
       case "value":
-        comparison = left.player.marketValue - right.player.marketValue;
+        if (left.publicValue === null || right.publicValue === null) {
+          return Number(left.publicValue === null) - Number(right.publicValue === null);
+        }
+        comparison = left.publicValue - right.publicValue;
         break;
       case "ca":
         comparison =

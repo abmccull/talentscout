@@ -28,7 +28,7 @@ import { createFinanceActions } from "@/stores/actions/financeActions";
 import type { GameStoreState, SetState } from "@/stores/actions/types";
 import { RNG } from "@/engine/rng";
 import { createScout } from "@/engine/scout/creation";
-import { deliverRetainerReport, eligibleRetainerReports } from "@/engine/finance/authoredRetainerDelivery";
+import { deliverRetainerReport, eligibleRetainerOfferReports, eligibleRetainerReports } from "@/engine/finance/authoredRetainerDelivery";
 import { getReportMarketAudience } from "@/engine/reports/reportAudience";
 import { fieldworkReports } from "@/engine/finance/clientFieldwork";
 
@@ -148,6 +148,39 @@ describe("authored report delivery under a named retainer", () => {
     expect(eligibleRetainerReports(next, "other-retainer").map(r => r.id)).toEqual(["revised"]);
   });
 
+  it("recovers a missed period through an authored report without paying before settlement", () => {
+    const initial = authoredState();
+    const [first] = initial.finances!.retainerContracts;
+    const missed = closeRetainerPeriod({ ...initial.finances!, retainerContracts: [first] }, 4, 1);
+    expect(missed.events).toMatchObject([{ outcome: "missed", amount: 0 }]);
+    const recovery = { ...initial, currentWeek: 8, finances: missed.finances };
+    const sent = deliverRetainerReport(recovery, first.id, "report");
+    expect(sent.reports.report.retainerDelivery).toMatchObject({ contractId: first.id, week: 8 });
+    expect(sent.finances!.retainerContracts[0]).toMatchObject({ status: "suspended", reportsDeliveredThisMonth: 1 });
+    expect(sent.finances!.balance).toBe(initial.finances!.balance);
+    expect(deliverRetainerReport(sent, first.id, "report")).toBe(sent);
+    const closed = closeRetainerPeriod(sent.finances!, 8, 1);
+    expect(closed.events).toMatchObject([{ outcome: "paid", amount: first.monthlyFee }]);
+    expect(closed.finances.retainerContracts[0]).toMatchObject({ status: "active", reportsDeliveredThisMonth: 0 });
+    expect(closed.finances.balance).toBe(initial.finances!.balance + first.monthlyFee);
+    expect(closeRetainerPeriod(closed.finances, 8, 1).finances).toBe(closed.finances);
+    const overdue = { ...recovery, currentWeek: 9 };
+    expect(deliverRetainerReport(overdue, first.id, "report")).toBe(overdue);
+  });
+
+  it("previews named evidence for a live pending offer without accepting it or paying fees", () => {
+    const initial = authoredState();
+    const offered = { ...initial.finances!.retainerContracts[0], offeredSeason: 1, offeredWeek: 2,
+      nextSettlementWeek: undefined, nextSettlementSeason: undefined, offerExpiresSeason: 1, offerExpiresWeek: 5 };
+    const state = { ...initial, finances: { ...initial.finances!, retainerContracts: [], pendingRetainerOffers: [offered] } };
+    expect(eligibleRetainerOfferReports(state, offered).map(report => report.id)).toEqual(["report"]);
+    expect(eligibleRetainerOfferReports(state, { id: "unissued" })).toEqual([]);
+    expect(eligibleRetainerOfferReports({ ...state, currentWeek: 5 }, offered)).toEqual([]);
+    expect(eligibleRetainerReports(state, offered.id)).toEqual([]);
+    expect(deliverRetainerReport(state, offered.id, "report")).toBe(state);
+    expect(state.finances.balance).toBe(initial.finances!.balance);
+  });
+
   it("validates retained note, dossier, player ownership, rights, scout and contract before any write", () => {
     const base = authoredState();
     const amend = (patch: Partial<ScoutReport>) => ({ ...base, reports: { report: { ...base.reports.report, ...patch } } });
@@ -157,12 +190,14 @@ describe("authored report delivery under a named retainer", () => {
     const current = base.finances!.retainerContracts[0];
     const excluded = [
       amend({ intendedClubId: "another" }), amend({ briefId: "unknown" }), amend({ scoutId: "another" }),
-      amend({ recommendedAction: "pass" }), amend({ qualityScore: 15 }), amend({ submittedWeek: 4 }),
+      amend({ recommendedAction: "pass" }),
+      amend({ recommendedAction: "monitor", decisionReceipt: { action: "pass" } as ScoutReport["decisionReceipt"] }),
+      amend({ qualityScore: 15 }), amend({ submittedWeek: 4 }),
       amend({ evidenceObservationIds: ["absent"] }), note({ playerId: "another" }), note({ scoutId: "another" }),
       note({ week: 3 }), person({ age: 24 }), person({ position: "GK" }), person({ clubId: "academy" }),
       person({ contractClubId: "academy" }), { ...base, scout: { ...base.scout, careerPath: "club" as const } },
       { ...base, reports: { ...base.reports, revision: { ...base.reports.report, id: "revision", supersedesReportId: "report" } } },
-      { ...base, finances: { ...base.finances!, retainerContracts: [contract({ status: "suspended" })] } },
+      { ...base, finances: { ...base.finances!, retainerContracts: [{ ...current, status: "cancelled" as const }] } },
       { ...base, finances: { ...base.finances!, retainerContracts: [{ ...current, startWeek: 4, startSeason: 1 }] } },
       { ...base, finances: { ...base.finances!, retainerContracts: [{ ...current, brief: { ...current.brief!, country: "spain" } }] } },
       { ...base, finances: { ...base.finances!, reportListings: [listing as ReportListing] } },

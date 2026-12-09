@@ -97,7 +97,7 @@ export function createWeeklyQuickScoutActions(
           if (!scheduled) break;
           const scheduledInstances = getScheduledActivityInstances(scheduled.schedule);
 
-          get().startWeekSimulation();
+          get().startWeekSimulation("standing");
           if (!get().weekSimulation) break;
           await get().fastForwardWeek();
 

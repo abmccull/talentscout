@@ -30,7 +30,8 @@ function valuesEquivalent(
   seen: WeakMap<object, object | WeakSet<object>>,
   keepUndefined = false,
 ): boolean {
-  if (Object.is(left, right)) return true;
+  // JSON writes signed zero as zero. Structured worker messages preserve the sign.
+  if (Object.is(left, right) || (!keepUndefined && left === 0 && right === 0)) return true;
   if (left === null || right === null) return false;
   if (typeof left !== "object" || typeof right !== "object") return false;
 

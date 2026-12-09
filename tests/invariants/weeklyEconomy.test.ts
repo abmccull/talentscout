@@ -14,6 +14,7 @@ import {
   createWeekSchedule,
 } from "@/engine/core/calendar";
 import { createConsequenceEngineState } from "@/engine/consequences";
+import { completedPromotionWork } from "../fixtures/careerPromotion";
 
 vi.mock("@/lib/activeSaveProvider", () => ({
   getActiveSaveProvider: async () => ({ save: async () => undefined }),
@@ -86,15 +87,26 @@ function economyState(): GameState {
 describe("weekly economy orchestration", () => {
   it("records the first earned independent promotion on its actual week", () => {
     const state = economyState();
+    const work = completedPromotionWork(state.scout, "client");
+    const deliveries = Object.values(work.reportDeliveries ?? {}).slice(0, 5);
+    state.reportDeliveries = {};
+    for (const delivery of deliveries) {
+      const report = delivery.reportId && work.reports[delivery.reportId];
+      if (!report) throw new Error("Every promotion fixture delivery must have a report.");
+      state.reports[report.id] = { ...report, submittedWeek: 1, submittedSeason: state.currentSeason };
+      state.reportDeliveries[delivery.id] = { ...delivery, deliveredWeek: 2, deliveredSeason: state.currentSeason };
+    }
     state.scout.reputation = 30;
-    state.scout.reportsSubmitted = 5;
+    state.scout.reportsSubmitted = Object.keys(state.reports).length;
     state.finances!.balance = 2_000;
     const promoted = processWeeklyEconomy(state, state);
     expect(promoted.scout.careerTier).toBe(2);
     expect(promoted.careerChronology).toMatchObject({ peakTier: 2,
       tierReachedAt: { 2: { season: state.currentSeason, week: state.currentWeek } } });
     const followUp = { ...promoted, currentWeek: state.currentWeek + 1 };
-    expect(processWeeklyEconomy(followUp, followUp).careerChronology?.tierReachedAt[2])
+    const replayed = processWeeklyEconomy(followUp, followUp);
+    expect(replayed.scout.careerTier).toBe(2);
+    expect(replayed.careerChronology?.tierReachedAt[2])
       .toEqual({ season: state.currentSeason, week: state.currentWeek });
   });
   it("is deterministic and does not mutate its input state", () => {

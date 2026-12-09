@@ -2,8 +2,9 @@ import { describe, expect, it } from "vitest";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { CareerPathChoicePanel } from "@/components/game/career/CareerPathChoicePanel";
-import type { AlumniRecord, GameState, PlacementReport, PlayerMovementEvent, ScoutReport } from "@/engine/core/types";
+import type { AlumniRecord, GameState, JobOffer, PlacementReport, PlayerMovementEvent, ScoutReport } from "@/engine/core/types";
 import { attemptCareerTierAdvancement, canChooseCareerPath, getProfessionalPlacementReferences } from "@/engine/career/pathChoice";
+import { acceptJobOffer } from "@/engine/career/progression";
 import { initializeFinances } from "@/engine/finance/expenses";
 import { RNG } from "@/engine/rng";
 import { createScout } from "@/engine/scout/creation";
@@ -105,11 +106,11 @@ describe("career references from professional placements", () => {
     expect(earned.scout.careerTier).toBe(2);
     expect(canChooseCareerPath(earned.scout, { ...funded, balance: 500 }, state)).toBe(true);
     expect(canChooseCareerPath(working, funded, state)).toBe(false);
-    expect(canChooseCareerPath({ ...earned.scout, reportsSubmitted: 4 }, funded, state)).toBe(false);
+    expect(canChooseCareerPath({ ...earned.scout, reportsSubmitted: 3 }, funded, state)).toBe(false);
     expect(canChooseCareerPath(earned.scout, { ...funded, balance: 499 }, state)).toBe(false);
     expect(canChooseCareerPath({ ...earned.scout, careerPathChosen: true }, funded, state)).toBe(false);
     expect(canChooseCareerPath({ ...earned.scout, id: "another-scout" }, funded, state)).toBe(false);
-    expect(advance({ ...working, reportsSubmitted: 4 }).decision.blockers).toContain("reports");
+    expect(advance({ ...working, reportsSubmitted: 3 }).decision.blockers).toContain("reports");
     expect(advance(working, { ...funded, balance: 999 }).decision.blockers).toContain("balance");
     expect(advance({ ...working, careerPath: "club" }).decision.blockers).toContain("careerPath");
 
@@ -120,6 +121,29 @@ describe("career references from professional placements", () => {
     const ordinary = attemptCareerTierAdvancement(recognized, funded, "independentMilestone");
     expect(ordinary.decision.eligible).toBe(true);
     expect(canChooseCareerPath(ordinary.scout, funded)).toBe(true);
+  });
+
+  it("credits two completed Youth registrations once toward the report gate while preserving standing and cash", () => {
+    const state = referenceState(signing("keeper", "city"), signing("wing", "city"));
+    const working = { ...scout, reportsSubmitted: 4, reputation: 20 };
+    const funded = { ...finances, balance: 1_000 };
+    const advance = (candidate = working, accounts = funded, portfolio = state) =>
+      attemptCareerTierAdvancement(candidate, accounts, "independentMilestone", portfolio);
+    const earned = advance();
+    expect(earned.decision.eligible).toBe(true);
+    expect(earned.scout.careerTier).toBe(2);
+    expect(canChooseCareerPath(earned.scout, { ...funded, balance: 500 }, state)).toBe(true);
+    expect(canChooseCareerPath(earned.scout, { ...funded, balance: 499 }, state)).toBe(false);
+    expect(advance(working, { ...funded, balance: 999 }).decision.blockers).toEqual(["balance"]);
+    expect(advance({ ...working, reportsSubmitted: 3 }).decision.blockers).toEqual(["reports"]);
+    expect(advance({ ...working, primarySpecialization: "firstTeam" }).decision.blockers).toEqual(["reports"]);
+    expect(advance({ ...working, reputation: 18 }).decision.blockers).toEqual(["reputation"]);
+    const duplicated = referenceState(signing("keeper", "city"));
+    duplicated.alumniRecords.push({ ...duplicated.alumniRecords[0], id: "duplicated-keeper" });
+    duplicated.playerMovementHistory.push({ ...duplicated.playerMovementHistory[0], id: "duplicated-registration" });
+    expect(advance(working, funded, duplicated).decision.blockers).toEqual(["reports"]);
+    expect(canChooseCareerPath(earned.scout, funded, duplicated)).toBe(false);
+    expect(advance(working, funded, { ...state, playerMovementHistory: [] }).decision.blockers).toEqual(["reports"]);
   });
 
   it("requires reputation, retainers and qualifications again on the established professional ladder", () => {
@@ -138,19 +162,71 @@ describe("career references from professional placements", () => {
 
 it("shows both earned paths and their live qualifying references in Career", () => {
   const state = eligibleReferences();
-  const renderAt = (candidate: typeof scout) => {
-    const eligible = canChooseCareerPath(candidate, finances, state);
+  const legacyOffer: JobOffer = {
+    id: "rive-offer", clubId: "rive", tier: 2, role: "Youth Scout", salary: 836,
+    contractLength: 2, expiresWeek: 46,
+  };
+  const renderAt = (candidate: typeof scout, accounts = finances, portfolio = state) => {
+    const eligible = canChooseCareerPath(candidate, accounts, portfolio);
     return renderToStaticMarkup(createElement(CareerPathChoicePanel, {
-      gameState: { ...state, scout: candidate, finances }, eligible, onClub() {}, onIndependent() {},
+      gameState: {
+        ...portfolio,
+        scout: candidate,
+        finances: accounts,
+        seed: "career-references",
+        fixtures: {},
+        leagues: {
+          cameroon: { id: "cameroon", country: "cameroon", name: "Cameroon league", shortName: "CM", tier: 1, clubIds: ["rive"], season: 1 },
+        },
+        clubs: {
+          rive: { id: "rive", name: "Rive Sporting", shortName: "RIV", leagueId: "cameroon", reputation: 42, budget: 500_000,
+            scoutingPhilosophy: "academyFirst", managerId: "manager", playerIds: [], youthAcademyRating: 12 },
+        },
+        jobOffers: [legacyOffer],
+      },
+      eligible,
+      onClub: () => false,
+      onIndependent: () => false,
     }));
   };
   const newcomer = { ...scout, reportsSubmitted: 5, reputation: 12 };
-  const early = renderAt(newcomer);
+  const early = renderAt({ ...newcomer, reportsSubmitted: 4 }, { ...finances, balance: 800 });
   expect(early).toContain("Registered prospects 3/3");
   expect(early).toContain("Receiving clubs 2/2");
+  expect(early).toContain("Professional reports on different players 4/4");
+  expect(early).toContain("Cash on hand £800 · £1,000 needed to reach tier 2");
   expect(early).not.toContain("<button");
-  const earned = renderAt({ ...newcomer, careerTier: 2 });
+  const noRegistrations = renderAt({ ...newcomer, reportsSubmitted: 4 }, finances, referenceState());
+  expect(noRegistrations).toContain("Professional reports on different players 4/5");
+  expect(noRegistrations).toContain("When 2 of your recommended prospects complete registration, you can qualify with reports on 4 different players.");
+  const shortOfCash = renderAt({ ...newcomer, careerTier: 2 }, { ...finances, balance: 499 });
+  expect(shortOfCash).toContain("Cash on hand £499 · £500 needed to choose a path");
+  expect(shortOfCash).not.toContain("<button");
+  const earnedScout = { ...newcomer, careerTier: 2 as const, reportsSubmitted: 4 };
+  const earned = renderAt(earnedScout);
   expect(earned).toContain("Club Scout");
+  expect(earned).toContain("Rive Sporting");
+  expect(earned).toContain("Cameroon");
+  expect(earned).toContain("£836 per week");
+  expect(earned).toContain("£2,000 club travel allowance");
+  expect(earned).toContain("Accept club role");
   expect(earned).toContain("Independent Scout");
+  const accepted = acceptJobOffer(earnedScout, legacyOffer, state.currentSeason).employmentContract!;
+  expect(accepted).toMatchObject({
+    weeklySalary: 836,
+    startSeason: 2,
+    endSeason: 4,
+    performanceBonusRate: 0.05,
+    educationBudget: 0,
+    severanceWeeks: 4,
+    travelBudget: 2_000,
+  });
+  expect(earned).toContain(`${accepted.objectives.reportsPerSeason} new cases with filed reports`);
+  expect(earned).toContain(`${accepted.objectives.minimumAverageQuality}+ quality`);
+  const signings = accepted.objectives.successfulRecommendations;
+  expect(earned).toContain(`${signings} signing${signings === 1 ? "" : "s"}`);
+  expect(earned).toContain("5% contract performance rate");
+  expect(earned).toContain("No education budget");
+  expect(earned).toContain("4 weeks severance");
   expect(renderAt({ ...newcomer, careerPathChosen: true })).toBe("");
 });

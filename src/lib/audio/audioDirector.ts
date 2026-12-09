@@ -129,6 +129,14 @@ function scene(
   return { context, music, ambience, musicGain, ambienceGain };
 }
 
+function groundScene(context: "discovery" | "liveObservation", { indoor, weather, crowd }: NonNullable<AudioDirectorInput["ground"]>) {
+  const rain = !indoor && weather === "rain";
+  const gallery = crowd >= 60;
+  const bed = gallery ? (rain ? "rain-stadium" : "stadium-crowd") : rain ? "rain" : null;
+  return scene(context, "observation", bed, 0.64,
+    gallery ? Math.min(0.72, 0.22 + crowd / 900) : rain ? 0.45 : 0);
+}
+
 /** Pure, deterministic mapping from game meaning to an adaptive audio scene. */
 export function directAudioScene(input: AudioDirectorInput): AudioScene {
   const { screen, weather, narrativeMoment, careerMomentCue, isTraveling = false } = input;
@@ -141,18 +149,14 @@ export function directAudioScene(input: AudioDirectorInput): AudioScene {
   }
 
   if (screen === "openingDiscovery") {
-    return scene("discovery", "wonderkid", "stadium-crowd", 0.66, 0.22);
+    return input.ground ? groundScene("discovery", input.ground)
+      : scene("discovery", "report-writing", null, 0.42, 0);
   }
 
   // Task-specific focus takes precedence over ambient narrative events.
   if (screen === "match" || screen === "observation") {
     if (screen === "observation" && input.ground) {
-      const { indoor, weather: localWeather, crowd } = input.ground;
-      const rain = !indoor && localWeather === "rain";
-      const gallery = crowd >= 60;
-      const bed = gallery ? (rain ? "rain-stadium" : "stadium-crowd") : rain ? "rain" : null;
-      return scene("liveObservation", "observation", bed, 0.64,
-        gallery ? Math.min(0.72, 0.22 + crowd / 900) : rain ? 0.45 : 0);
+      return groundScene("liveObservation", input.ground);
     }
     const wetWeather = weather === "rain" || weather === "heavyRain" || weather === "snow";
     return scene(

@@ -65,9 +65,16 @@ export function compareSeasonWeekDesc(
   return right.week - left.week;
 }
 
-/** A youth's simulated price depends on latent ability. Only recorded transfers are public evidence. */
+/** Keep a prospect's model price private. Recorded fees can still appear in movement history. */
+export function publicMarketValue(age: number, isUnsigned: boolean, marketValue: number): number | null {
+  return !isUnsigned && Number.isFinite(age) && age > 21 && Number.isFinite(marketValue)
+    ? marketValue
+    : null;
+}
+
 export function dossierMarketValue(age: number, isUnsigned: boolean, marketValue: number): string {
-  return isUnsigned || age <= 18 ? "Unvalued" : formatMarketValue(marketValue);
+  const value = publicMarketValue(age, isUnsigned, marketValue);
+  return value === null ? "Unvalued" : formatMarketValue(value);
 }
 
 export function formatMarketValue(value: number): string {

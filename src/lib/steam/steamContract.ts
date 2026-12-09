@@ -1,3 +1,4 @@
+import type { CareerDismissal } from "@/engine/career/careerAttempt";
 export interface SteamCloudSlotMeta {
   slot: number;
   name: string;
@@ -37,6 +38,8 @@ export interface SteamInterface {
   /** Delete data from a Steam Cloud save slot. Missing slots are a no-op. */
   deleteCloudSave(slot: number, guard?: string, deletedAt?: number, account?: string): Promise<string | void>;
   getCloudAccount?(): Promise<string | null>;
+  readCareerDismissal?(attemptId: string, account: string): Promise<CareerDismissal | null>;
+  writeCareerDismissal?(receipt: CareerDismissal, account: string): Promise<CareerDismissal>;
 
   /** Returns the Steam player's display name, or null if unavailable. */
   getPlayerName(): string | null;

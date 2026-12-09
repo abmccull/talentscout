@@ -19,6 +19,7 @@ import {
 } from "@/engine/core/calendar";
 import { resolveOfficialFixture } from "@/engine/core/gameLoop";
 import { createRNG } from "@/engine/rng";
+import type { NonScoringShot } from "@/engine/match/causalFixture";
 import { generateMatchPhases } from "@/engine/match/phases";
 import { rolePassageAnswers } from "@/engine/match/rolePassages";
 import { hasOfficialFocusEvidence } from "@/engine/match/officialPassages";
@@ -52,13 +53,21 @@ function onTeamSheet(player: Player, positions?: Record<string, Player["position
 
 export function createMatchActions(get: GetState, set: SetState, persistenceEnabled = true) {
   type Active = NonNullable<GameStoreState["activeMatch"]>;
+  function watchState(match: Active): NonNullable<GameState["activeFixtureWatch"]> {
+    const { fixtureId, currentPhase, focusSelections, fieldwork } = match;
+    const resolutionRules = match.officialResult?.resolutionRules;
+    return {
+      fixtureId, currentPhase, focusSelections,
+      ...(fieldwork && { fieldwork }),
+      ...(resolutionRules && { resolutionRules }),
+      ...(match.commentaryOnly && { commentaryOnly: true, commentaryTargetId: match.commentaryTargetId ?? null }),
+    };
+  }
   function commit(game: GameState, match: Active, open = false) {
     const current = get();
-    const { fixtureId, currentPhase, focusSelections, fieldwork } = match;
-    const next = { ...game, activeObservationSession: current.activeSession, activeFixtureWatch: { fixtureId, currentPhase, focusSelections, ...(fieldwork && {fieldwork}),
-      ...(match.commentaryOnly && {commentaryOnly:true as const, commentaryTargetId:match.commentaryTargetId ?? null}) } };
+    const next = { ...game, activeObservationSession: current.activeSession, activeFixtureWatch: watchState(match) };
     set({ activeMatch: match, gameState: next, ...(open && {currentScreen: "match" as const}) });
-    if (persistenceEnabled) queueGameplayAutosave(next, set, fieldwork ? current.gameState ?? undefined : undefined);
+    if (persistenceEnabled) queueGameplayAutosave(next, set, match.fieldwork ? current.gameState ?? undefined : undefined);
   }
   function reveal(game: GameState, match: Active, prior: OfficialFieldworkProgress, subjectId: string | null, open = false) {
     const i = match.currentPhase;
@@ -212,9 +221,9 @@ export function createMatchActions(get: GetState, set: SetState, persistenceEnab
       if (!watchQuestionPlayerId || isWeekPlanningLocked(gameState) || get().weekSimulation || get().activeMatch
         || !allowsReservationFocus(gameState, alreadyScheduled, watchQuestionPlayerId)
         || ownerReturnFixtureDay(gameState,fixtureId) === undefined) return false;
-      if (alreadyScheduled.watchQuestionPlayerId === watchQuestionPlayerId) return true;
+      if (alreadyScheduled.watchQuestionPlayerId === watchQuestionPlayerId && alreadyScheduled.attendPersonally) return true;
       const activities = gameState.schedule.activities.map(a => a?.type === "attendMatch" && a.targetId === fixtureId
-        ? {...a,watchQuestionPlayerId} : a);
+        ? {...a,watchQuestionPlayerId,attendPersonally:true as const} : a);
       const next = {...gameState,schedule:{...gameState.schedule,activities}};
       set({gameState:next});
       if (persistenceEnabled) queueGameplayAutosave(snapshotPersistedGameState(next),set);
@@ -227,6 +236,7 @@ export function createMatchActions(get: GetState, set: SetState, persistenceEnab
     const activity: Activity = {
       type: "attendMatch",
       slots: slotCost,
+      attendPersonally: true,
       ...(seniorCallId && { seniorCallId }),
       ...(watchQuestionPlayerId && { watchQuestionPlayerId }),
       targetId: fixture.id,
@@ -259,7 +269,8 @@ export function createMatchActions(get: GetState, set: SetState, persistenceEnab
     if (get().activeMatch && get().activeMatch!.fixtureId !== fixtureId) return;
 
     if (!gameState.clubs[fixture.homeClubId] || !gameState.clubs[fixture.awayClubId]) return;
-    const official = resolveOfficialFixture(gameState, fixture);
+    const openShots: NonScoringShot[] = [];
+    const official = resolveOfficialFixture(gameState, fixture, { recordOpenShot: shot => openShots.push(shot) });
     const matchPositions: Record<string, Player["position"]> = {};
     const sides = {
       home: { starters: [] as Player[], bench: [] as Player[] },
@@ -276,7 +287,8 @@ export function createMatchActions(get: GetState, set: SetState, persistenceEnab
     const rng = createRNG(`${gameState.seed}-match-${fixtureId}`);
     const phases = generateMatchPhases(rng, {
       fixture, homePlayers, awayPlayers, homeBench, awayBench, weather: official.weather,
-      official: { ...official.officialEvents, scorers: official.scorers ?? [], ratings: official.playerRatings },
+      official: { ...official.officialEvents, scorers: official.scorers ?? [], ratings: official.playerRatings,
+        ...(official.resolutionRules && { openShots }) },
     });
 
     const resume = gameState.activeFixtureWatch?.fixtureId === fixtureId ? gameState.activeFixtureWatch : undefined;
@@ -353,9 +365,7 @@ export function createMatchActions(get: GetState, set: SetState, persistenceEnab
       focusSelections.push({ playerId: returnSubject, lens: "general", phases: [currentPhase] });
     }
     const next = { ...activeMatch, currentPhase, focusSelections };
-    set({ activeMatch: next, gameState: { ...gameState, activeFixtureWatch: {
-      fixtureId: next.fixtureId, currentPhase: next.currentPhase, focusSelections: next.focusSelections,
-    } } });
+    set({ activeMatch: next, gameState: { ...gameState, activeFixtureWatch: watchState(next) } });
   },
 
   setFocus: (playerId: string, lens: LensType) => {
@@ -398,8 +408,7 @@ export function createMatchActions(get: GetState, set: SetState, persistenceEnab
     const current = get();
     if (current.gameState && current.activeMatch) {
       const revealed = revealGamePortraits(current.gameState, [playerId], "observed");
-      const { fixtureId, currentPhase, focusSelections } = current.activeMatch;
-      const nextState = { ...revealed, activeFixtureWatch: { fixtureId, currentPhase, focusSelections } };
+      const nextState = { ...revealed, activeFixtureWatch: watchState(current.activeMatch) };
       set({ gameState: nextState });
       if (persistenceEnabled && revealed !== current.gameState)
         queueGameplayAutosave(snapshotPersistedGameState(nextState, current.activeSession), set);

@@ -20,6 +20,7 @@ import { Badge } from "@/components/ui/badge";
 import { useState, useMemo } from "react";
 import { getReturnMatchOpponents, getReturnWatchAlternative } from "@/engine/observation/eyeTestFollowUp";
 import { canAttendReturnWatch } from "@/engine/world/observationBooking";
+import { readStoredLoanDeal, storedLoanId } from "@/engine/world/archivedLoanHistory";
 import { FileText, ArrowLeft, Eye, Star, ArrowUp, ArrowDown, Minus, MessageCircle, GraduationCap, Target, TrendingUp, TrendingDown, AlertTriangle, CalendarPlus, ClipboardList, Phone, Users, HeartPulse, Handshake, Flame, Snowflake, Send, RotateCcw, X, Globe, ChevronRight } from "lucide-react";
 import type {
   AttributeReading,
@@ -327,7 +328,7 @@ export function PlayerProfile() {
     .filter((event) => event.playerId === player.id)
     .sort((a, b) => b.season - a.season || b.week - a.week);
   const loanDealsById = new Map(
-    [...(gameState.activeLoans ?? []), ...(gameState.loanHistory ?? [])].map((deal) => [deal.id, deal] as const),
+    [...(gameState.activeLoans ?? []), ...(gameState.loanHistory ?? [])].map((deal) => [storedLoanId(deal), deal] as const),
   );
 
   // Aggregate readings from all observations
@@ -2054,7 +2055,7 @@ export function PlayerProfile() {
                     const toName = event.toClubId ? gameState.clubs[event.toClubId]?.name : undefined;
                     const presentation = buildPlayerMovementPresentation({
                       movement: event,
-                      loanDeal: event.loanDealId ? loanDealsById.get(event.loanDealId) : undefined,
+                      loanDeal: event.loanDealId ? readStoredLoanDeal(loanDealsById.get(event.loanDealId)) : undefined,
                       resolveClubName: (clubId) => clubId ? gameState.clubs[clubId]?.name : undefined,
                     });
                     const route = fromName && toName

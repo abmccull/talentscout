@@ -47,8 +47,9 @@ export function isWitnessedFrame(card: ScoutingEvidenceCard): card is ScoutingEv
 }
 
 function cite(mark: EyeTestMark, observedAt?: ScoutingEvidenceCard["observedAt"]): FiledFrameCitation {
-  const { id, clipId, phaseIndex, frameIndex, atSeconds, cameraAngle, cameraTargetId, playerId, description, interpretation, confidence, witnessedMinute } = mark;
+  const { id, clipId, phaseIndex, frameIndex, atSeconds, cameraAngle, cameraTargetId, playerId, description, interpretation, confidence, witnessedMinute, witnessedGround, witnessedArea } = mark;
   return { id, clipId, phaseIndex, frameIndex, playerId, description, interpretation, confidence,
+    ...(witnessedGround && { witnessedGround }), ...(witnessedArea && { witnessedArea }),
     ...(witnessedMinute !== undefined && { witnessedMinute }), ...(atSeconds !== undefined && { atSeconds }), ...(cameraAngle && { cameraAngle }), ...(cameraTargetId !== undefined && { cameraTargetId }), ...(observedAt && { observedAt }) };
 }
 

@@ -3,6 +3,7 @@
 import { useMemo } from "react";
 import type { GameState } from "@/engine/core/types";
 import { clientFieldworkOffers, findAvailableFieldwork } from "@/engine/finance/clientFieldwork";
+import { retainerHasDeliveryWindow } from "@/engine/finance/authoredRetainerDelivery";
 import { getAgencyOperatingPolicyDefinition, normalizeAgencyStrategyState } from "@/engine/finance/agencyStrategyState";
 import { calculateMonthlyExpenses } from "@/engine/finance/expenses";
 import { isFinancialPeriodClose } from "@/engine/core/annualization";
@@ -34,7 +35,8 @@ export function AgencyWeekBook({ state, navigate }: { state: GameState; navigate
   const proposals = Object.values(state.placementReports ?? {}).filter(p => p.scoutId === state.scout.id);
   const awaitingClub = proposals.filter(p => p.clubResponse === "pending" && !p.offer);
   const openOffers = proposals.filter(p => p.offer?.status === "open");
-  const retainer = state.finances?.retainerContracts.filter(r => r.status === "active")
+  const date = { season: state.currentSeason, week: state.currentWeek };
+  const retainer = state.finances?.retainerContracts.filter(r => retainerHasDeliveryWindow(r, date))
     .sort((a, b) => Number(a.reportsDeliveredThisMonth >= a.requiredReportsPerMonth)
       - Number(b.reportsDeliveredThisMonth >= b.requiredReportsPerMonth)
       || (a.nextSettlementSeason ?? Infinity) - (b.nextSettlementSeason ?? Infinity)
@@ -58,7 +60,7 @@ export function AgencyWeekBook({ state, navigate }: { state: GameState; navigate
   }, [state.scout, state.fixtures, state.currentWeek, state.currentSeason, finance]);
   const hasWork = Boolean(book.known || clubWork || retainer || awaitingClub.length || openOffers.length);
 
-  return <section aria-label="Agency week" className="mb-6 border-y border-[var(--border)] py-3">
+  return <section aria-label="Agency week" className="my-6 border-y border-[var(--border)] py-3">
     <div className="flex flex-wrap items-center justify-between gap-x-4">
       <h2 className="font-editorial text-xl font-semibold">Prospect book</h2>
       <button className={actionStyle} onClick={() => openBook("all")}>Open prospect book</button>
@@ -82,8 +84,9 @@ export function AgencyWeekBook({ state, navigate }: { state: GameState; navigate
           <button className={actionStyle} onClick={() => openClientWork(clubWork.id, commission?.playerId ?? available?.playerId)}>{commission ? "Review commissioned work" : "See commission terms"}</button>
         </div>}
         {retainer && <details className="mt-1 border-t border-[var(--border)]">
-          <summary className="cursor-pointer py-3 font-semibold">{clubName(retainer.clubId)} retainer · {retainer.reportsDeliveredThisMonth}/{retainer.requiredReportsPerMonth} reports delivered</summary>
+          <summary className="cursor-pointer py-3 font-semibold">{clubName(retainer.clubId)} retainer · {retainer.reportsDeliveredThisMonth}/{retainer.requiredReportsPerMonth} reports delivered{retainer.status === "suspended" ? " · suspended" : ""}</summary>
           <p className="mb-2 text-[var(--muted-foreground)]">{pounds.format(retainer.monthlyFee)} payable when the period’s work is complete{retainer.nextSettlementWeek ? ` · settlement week ${retainer.nextSettlementWeek}` : ""}.</p>
+          {retainer.status === "suspended" && <p className="mb-2 text-[var(--muted-foreground)]">Meet the quota to restore this contract at settlement.</p>}
           <RetainerReportDelivery contractId={retainer.id} clientName={clubName(retainer.clubId)} />
         </details>}
         {(openOffers.length > 0 || awaitingClub.length > 0) && <button className={actionStyle} onClick={() => navigate("youthScouting")}>

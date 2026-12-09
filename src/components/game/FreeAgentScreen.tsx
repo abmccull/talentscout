@@ -5,7 +5,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { useGameStore } from "@/stores/gameStore";
-import type { FreeAgent, FreeAgentNegotiation, Position } from "@/engine/core/types";
+import type { FreeAgent, FreeAgentNegotiation, InboxMessage, Position } from "@/engine/core/types";
 import { getFamiliarityVisibility } from "@/engine/freeAgents/discovery";
 import {
   getPerceivedAbility,
@@ -112,6 +112,7 @@ export function FreeAgentScreen() {
   const [sortKey, setSortKey] = useState<SortKey>("ca");
   const [sortDir, setSortDir] = useState<SortDir>("desc");
   const [discoveredOnly, setDiscoveredOnly] = useState(false);
+  const [talksFeedback, setTalksFeedback] = useState<Pick<InboxMessage, "title" | "body"> | null>(null);
 
   const pool = gameState?.freeAgentPool;
   const scout = gameState?.scout;
@@ -239,6 +240,16 @@ export function FreeAgentScreen() {
     );
   };
 
+  function showTalksResult(submit: () => void) {
+    const messageCount = useGameStore.getState().gameState?.inbox.length ?? 0;
+    submit();
+    const receipt = useGameStore.getState().gameState?.inbox[messageCount];
+    setTalksFeedback(receipt ?? {
+      title: "Talks could not proceed",
+      body: "Check the club mandate and the player's current availability.",
+    });
+  }
+
   if (!gameState || !pool || !scout) return null;
 
   const totalAvailable = pool.agents.filter((a) => a.status === "available").length;
@@ -249,14 +260,23 @@ export function FreeAgentScreen() {
       {/* Header */}
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-3">
-          <Button variant="ghost" size="sm" onClick={() => setScreen("dashboard")}>
-            <ArrowLeft size={14} />
+          <Button variant="ghost" size="sm" aria-label="Back to Dashboard" onClick={() => setScreen("dashboard")}>
+            <ArrowLeft size={14} aria-hidden="true" />
           </Button>
           <h1 className="text-lg font-bold">Free Agents</h1>
           <Badge variant="outline" className="text-zinc-400">
             {filtered.length} visible / {totalAvailable} global
           </Badge>
         </div>
+      </div>
+
+      <div role="status" aria-atomic="true">
+        {talksFeedback && (
+          <div className="rounded-md border border-[var(--border)] bg-[var(--surface)] p-4 text-sm">
+            <p className="font-semibold">{talksFeedback.title}</p>
+            <p className="mt-1 text-[var(--muted-foreground)]">{talksFeedback.body}</p>
+          </div>
+        )}
       </div>
 
       {/* Stats Bar */}
@@ -302,6 +322,7 @@ export function FreeAgentScreen() {
             <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-500" />
             <input
               type="text"
+              aria-label="Search free agents"
               placeholder="Search free agents..."
               value={search}
               onChange={(e) => setSearch(e.target.value)}
@@ -310,6 +331,7 @@ export function FreeAgentScreen() {
           </div>
 
           <select
+            aria-label="Filter free agents by position"
             value={positionFilter}
             onChange={(e) => setPositionFilter(e.target.value as Position | "")}
             className="rounded-md border border-[#27272a] bg-[#0a0a0a] px-3 py-2 text-sm text-white focus:outline-none focus:ring-1 focus:ring-emerald-500"
@@ -387,23 +409,23 @@ export function FreeAgentScreen() {
                   perceived={perceivedByPlayer.get(agent.playerId)}
                   negotiation={negotiationByPlayer.get(agent.playerId)}
                   canNegotiate={hasClubContext}
-                  onOpenTalks={() =>
+                  onOpenTalks={() => showTalksResult(() =>
                     initiateFreeAgentNegotiation(
                       agent.playerId,
                       agent.wageExpectation,
                       agent.signingBonusExpectation,
                       3,
                     )
-                  }
+                  )}
                   onSubmitCounter={() => {
                     const negotiation = negotiationByPlayer.get(agent.playerId);
                     if (!negotiation) return;
-                    submitFreeAgentOffer(
+                    showTalksResult(() => submitFreeAgentOffer(
                       agent.playerId,
                       negotiation.counterWage ?? agent.wageExpectation,
                       negotiation.counterBonus ?? agent.signingBonusExpectation,
                       negotiation.offeredContractLength,
-                    );
+                    ));
                   }}
                   onClick={() => {
                     selectPlayer(agent.playerId);
@@ -467,11 +489,15 @@ function FreeAgentRow({
     >
       <td className="px-4 py-3">
         <div>
-          <p className="font-medium text-white">
+          <button
+            type="button"
+            className="min-h-11 text-left font-medium text-white underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-4"
+            onClick={(event) => { event.stopPropagation(); onClick(); }}
+          >
             {familiarity >= 20 || agent.discoveredByScout
               ? `${player.firstName} ${player.lastName}`
               : "Unknown Player"}
-          </p>
+          </button>
           <p className="text-xs text-zinc-500">
             {formerClub ? `ex-${formerClub.name}` : ""}
             {geographyLabel ? ` · ${geographyLabel}` : ""}

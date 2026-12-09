@@ -5,9 +5,9 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { SeasonTimeline } from "@/components/game/SeasonTimeline";
 import { RNG } from "@/engine/rng";
-import { generateSeasonEvents, getActiveSeasonEvents, isInternationalBreak } from "@/engine/core/seasonEvents";
+import { addCurrentSeasonDecisions, generateSeasonEvents, getActiveSeasonEvents, isInternationalBreak } from "@/engine/core/seasonEvents";
 import { applySeasonEventEffects, canResolveSeasonEvent, getSeasonEventChoiceOptions,
-  getActiveSeasonEventDisplayEffects, resolveSeasonEventChoice } from "@/engine/core/seasonEventEffects";
+  getActiveSeasonEventDisplayEffects, offerSeasonEventDecisions, resolveSeasonEventChoice } from "@/engine/core/seasonEventEffects";
 import { reconcileInboxActionRequirements } from "@/engine/world/inboxActionAuthority";
 import { migrateSaveState } from "@/lib/db";
 import goldenSave from "../fixtures/saves/v5-save-record.json";
@@ -745,14 +745,15 @@ describe("season event promises follow actual consequences", () => {
     expect(applied.state.scout).toEqual(state.scout);
   });
 
-  it("suppresses all current dominated calendar choices without selecting a winner or changing base effects", () => {
+  it("suppresses legacy dominated options and publishes four authored decisions", () => {
     const events = generateSeasonEvents(1);
     expect(events).toHaveLength(21);
-    expect(events.filter((event) => event.choices?.length)).toHaveLength(10);
-    expect(events.flatMap(getSeasonEventChoiceOptions)).toEqual([]);
+    expect(events.filter((event) => getSeasonEventChoiceOptions(event).length > 0).map((event) => event.type)).toEqual([
+      "earlySeasonAssessment", "injuryCrisisPeriod", "midSeasonReview", "springRevival",
+    ]);
     const calendar = renderToStaticMarkup(createElement(SeasonTimeline, { seasonEvents: events, currentWeek: 2, seasonLength: 38, onResolveEvent: () => {} }));
-    expect(calendar).not.toContain(">Choose<");
-    for (const event of events.filter((candidate) => candidate.choices?.length)) {
+    expect(calendar).not.toContain("Review choices");
+    for (const event of events.filter((candidate) => candidate.choices?.length && !candidate.decisionPrompt)) {
       const state = stateFor(event);
       state.scout.primarySpecialization = "firstTeam";
       const before = JSON.stringify(state);
@@ -768,6 +769,53 @@ describe("season event promises follow actual consequences", () => {
     }
   });
 
+  it("opens a single-week notice before its only closing tick and preserves the default when ignored", () => {
+    const event = generateSeasonEvents(1).find((candidate) => candidate.type === "earlySeasonAssessment")!;
+    const untouched = stateFor(event);
+    expect(event.endWeek).toBe(event.startWeek);
+    expect(offerSeasonEventDecisions({ ...untouched, currentWeek: event.startWeek - 1 }).inbox).toEqual([]);
+    const live = offerSeasonEventDecisions(untouched);
+    expect(live.inbox).toEqual([expect.objectContaining({
+      id: `season-decision-open:${event.id}`, week: event.startWeek, actionRequired: true,
+    })]);
+    expect(offerSeasonEventDecisions(live)).toBe(live);
+    const pick = resolveSeasonEventChoice(live, event.id, 0);
+    const rest = resolveSeasonEventChoice(live, event.id, 1);
+    expect(pick.inbox[0]).toMatchObject({ read: true, actionRequired: false });
+    expect(pick.inbox.at(-1)?.title).toBe("Early Season Assessment — Choice recorded");
+    expect(pick.scout).toBe(live.scout);
+    const outgoing = [live, pick, rest].map((branch) => {
+      const rng = new RNG("seasonal-football-stream");
+      const settled = applySeasonEventEffects(branch, branch.seasonEvents, rng);
+      return { settled, nextDraw: rng.nextInt(1, 1000000) };
+    });
+    expect(outgoing.map(({ settled }) => [settled.state.scout.reputation, settled.state.scout.fatigue])).toEqual([
+      [22, 40], [23, 44], [21, 37],
+    ]);
+    expect(new Set(outgoing.map((result) => result.nextDraw)).size).toBe(1);
+    expect(outgoing[0].settled.messages).toEqual([]);
+    expect(outgoing[1].settled.messages[0].body).toContain("+3 reputation and +4 fatigue");
+    const expired = { ...live, currentWeek: event.endWeek + 1 };
+    expect(offerSeasonEventDecisions(expired)).toBe(expired);
+    expect(resolveSeasonEventChoice(expired, event.id, 0)).toBe(expired);
+    expect(reconcileInboxActionRequirements(expired)[0].actionRequired).toBe(false);
+  });
+
+  it("upgrades only open or future uncommitted calendar rows and preserves their saved dates", () => {
+    const authored = generateSeasonEvents(3, 46).filter((event) => event.decisionPrompt);
+    const legacy = authored.map(({ choices: _choices, decisionPrompt: _prompt, ...event }) => event);
+    const alreadyResolved = { ...legacy[3], resolved: true, choiceSelected: 0 };
+    const custom = { ...legacy[2], id: "custom-midseason-review" };
+    const before = [...legacy.slice(0, 3), alreadyResolved, custom];
+    const after = addCurrentSeasonDecisions(before, legacy[1].startWeek, 3);
+    expect(after[0]).toBe(before[0]);
+    expect(after[1]).toMatchObject({ id: before[1].id, startWeek: before[1].startWeek, choices: authored[1].choices });
+    expect(after[2].choices).toEqual(authored[2].choices);
+    expect(after[3]).toBe(alreadyResolved);
+    expect(after[4]).toBe(custom);
+    expect(addCurrentSeasonDecisions(after, legacy[1].startWeek, 3)).toBe(after);
+  });
+
   it("keeps genuine reputation-for-fatigue tradeoffs while removing a dominated original index", () => {
     const event: SeasonEvent = { id: "tradeoff", name: "Present findings", type: "midSeasonReview",
       startWeek: 2, endWeek: 2, description: "Choose workload", choices: [
@@ -779,7 +827,7 @@ describe("season event promises follow actual consequences", () => {
     const state = stateFor(event);
     expect(resolveSeasonEventChoice(state, event.id, 1)).toBe(state);
     const rendered = renderToStaticMarkup(createElement(SeasonTimeline, { seasonEvents: [event], currentWeek: 2, seasonLength: 38, onResolveEvent: () => {} }));
-    expect(rendered).toContain(">Choose<");
+    expect(rendered).toContain("Choose how to handle Present findings");
     const resolved = resolveSeasonEventChoice(state, event.id, 0);
     expect(resolved.seasonEvents[0].choiceSelected).toBe(0);
     expect(applySeasonEventEffects(resolved, resolved.seasonEvents, new RNG("tradeoff")).state.scout)

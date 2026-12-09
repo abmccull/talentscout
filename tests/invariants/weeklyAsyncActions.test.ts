@@ -4,6 +4,7 @@ import type { GameStoreState, GetState, SetState } from "@/stores/actions/types"
 
 const mocks = vi.hoisted(() => ({
   runTransaction: vi.fn(),
+  materializeCommit: vi.fn(),
   applyTutorialCommands: vi.fn(),
   queueAutosave: vi.fn(),
 }));
@@ -16,6 +17,9 @@ vi.mock("@/lib/saveProvider", () => ({
 }));
 vi.mock("@/lib/weeklySimulationWorkerClient", () => ({
   runWeeklyWorkerTransaction: mocks.runTransaction,
+}));
+vi.mock("@/stores/actions/weeklyHeadlessTransaction", () => ({
+  materializeWeeklyWorkerCommit: mocks.materializeCommit,
 }));
 vi.mock("@/stores/actions/weeklyActions", () => ({
   applyWeeklyTutorialCommands: mocks.applyTutorialCommands,
@@ -64,6 +68,7 @@ describe("weekly async transaction coordinator", () => {
     else reject(new Error("Worker interrupted"));
     await pending;
     expect(store.gameState).toBe(edited);
+    expect(mocks.materializeCommit).not.toHaveBeenCalled();
     expect(store.isAdvancingWeek).toBe(false);
     expect(store.weeklyTransactionError).toMatch(/retry/i);
     expect(mocks.queueAutosave).not.toHaveBeenCalled();
@@ -87,13 +92,16 @@ describe("weekly async transaction coordinator", () => {
     const first = actions.advanceWeekAsync();
     const observed = actions.advanceWeekAsync().then(() => store.gameState?.currentWeek);
     await Promise.resolve();
+    const delta = { kind: "delta" };
+    mocks.materializeCommit.mockReturnValueOnce({ patch: { gameState: { ...source, currentWeek: 2 } }, tutorialCommands: [] });
     finish({
-      materializedCommit: { patch: { gameState: { ...source, currentWeek: 2 } }, tutorialCommands: [] },
+      commit: delta,
       route: "worker",
     });
     await first;
     expect(await observed).toBe(2);
     expect(mocks.runTransaction).toHaveBeenCalledOnce();
+    expect(mocks.materializeCommit).toHaveBeenCalledExactlyOnceWith(source, delta);
   });
 
   it("keeps the Desk's live visit history and save receipt when the worker commits the week", async () => {

@@ -3,11 +3,14 @@
  * private judgment, not a recruitment action or a future reward entitlement.
  * Reviews read only dated performance and movement records, never ability/PA.
  */
+import { readSeasonRatings } from "@/engine/players/seasonRatings";
+import { readScoutingDecisionReceipt } from "@/engine/reports/archivedDecisionEvidence";
 import type {
   ClubDecision,
   GameState,
   Player,
   PlayerMovementEvent,
+  SeasonRatingRecord,
   RecommendationReview,
   ScoutReport,
   ScoutingDecisionReceipt,
@@ -35,7 +38,8 @@ function atOrAfter(
 }
 
 export function createScoutingDecisionReceipt(report: ScoutReport): ScoutingDecisionReceipt {
-  if (report.decisionReceipt) return report.decisionReceipt;
+  const filedReceipt = readScoutingDecisionReceipt(report);
+  if (filedReceipt) return filedReceipt;
   return {
     id: `scouting_decision_${report.id}`,
     action: report.recommendedAction ?? "monitor",
@@ -159,8 +163,8 @@ export function completeScoutingDecisionReview(input: {
   ).sort((left, right) => left.season - right.season || left.week - right.week || left.id.localeCompare(right.id));
   // Only completed seasons are stable historical evidence. A partial current
   // season can otherwise rewrite a late-loaded checkpoint with future results.
-  const ratingsBySeason = new Map<number, NonNullable<Player["seasonRatings"]>[number]>();
-  for (const rating of player?.seasonRatings ?? []) {
+  const ratingsBySeason = new Map<number, SeasonRatingRecord>();
+  for (const rating of readSeasonRatings(player)) {
     // Annual totals cannot separate matches before a mid-season judgment.
     // Do not treat a pre-existing good season as evidence of a later miss.
     if ((rating.season > receipt.season || (receipt.week === 1 && rating.season === receipt.season))

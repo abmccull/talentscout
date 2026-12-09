@@ -361,4 +361,28 @@ describe("career consequence cinema model", () => {
     expect(story.original.body).not.toMatch(/hidden simulation|engine-only/i);
     expect(story.callbackLine).toMatch(/career|recommendations|score|chain|world/i);
   });
+
+  it("includes one explicitly opened older moment without growing the recent reel", () => {
+    const careerMoments = Array.from({ length: 25 }, (_, index) => createFarewellCareerMoment({
+      rootSeed: "career-archive",
+      scoutId: "scout-1",
+      date: { season: index + 1, week: 1 },
+      title: "Career moment " + (index + 1),
+      summary: "A recorded career outcome.",
+      stakeholderIds: [],
+    }));
+    const input = source({ careerMoments });
+    const oldestStoryId = "career-moment:" + careerMoments[0].id;
+    const recentStories = buildCareerStoryReel(input);
+    const requested = buildCareerStoryReel(input, undefined, oldestStoryId);
+
+    expect(recentStories).toHaveLength(24);
+    expect(recentStories.some((story) => story.id === oldestStoryId)).toBe(false);
+    expect(requested).toHaveLength(24);
+    expect(requested.slice(0, -1)).toEqual(recentStories.slice(0, -1));
+    expect(requested.at(-1)?.id).toBe(oldestStoryId);
+    expect(buildCareerStoryReel(input, undefined, recentStories[0].id)).toEqual(recentStories);
+    expect(buildCareerStoryReel(input, undefined, "career-moment:missing")).toEqual(recentStories);
+    expect(buildCareerStoryReel(input, 0, oldestStoryId)).toEqual([]);
+  });
 });

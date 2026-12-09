@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { AlumniRecord, LoanDeal, Player, PlayerMatchRating } from "@/engine/core/types";
 import { buildStandingsByLeague } from "@/engine/core/standings";
+import { readSeasonRatings } from "@/engine/players/seasonRatings";
 import { generateAlumniSeasonSummary } from "@/engine/youth/alumni";
 import { simulateAbstractCompetitionWeek } from "@/engine/world/abstractCompetition";
 import { processLoanPerformance } from "@/engine/world/loans";
@@ -199,7 +200,7 @@ describe("abstract competition cross-consumer authority", () => {
       clubId: player.clubId,
     });
     expect(alumniSummary.seasonStats[0].appearances).not.toBe(
-      player.seasonRatings[0].appearances,
+      readSeasonRatings(player)[0].appearances,
     );
   });
 });

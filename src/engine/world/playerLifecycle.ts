@@ -7,6 +7,7 @@ import type {
   Player,
   PlayerMovementEvent,
   PlayerMovementType,
+  StoredLoanDeal,
   TransferAddOn,
 } from "@/engine/core/types";
 import { calculatePlayerWeeklyWage, getContractWageBaseline } from "@/engine/finance/wages";
@@ -29,7 +30,7 @@ export interface LifecycleWorldState {
   disciplinaryRecords?: GameState["disciplinaryRecords"];
   clubs: Record<string, Club>;
   activeLoans: LoanDeal[];
-  loanHistory: LoanDeal[];
+  loanHistory: StoredLoanDeal[];
   retiredPlayers: Record<string, Player>;
   retiredPlayerIds: string[];
   playerMovementHistory: PlayerMovementEvent[];

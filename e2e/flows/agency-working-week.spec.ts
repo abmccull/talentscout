@@ -8,6 +8,8 @@ import { readNativeSave } from "../helpers/native-save";
 
 const seed = "agency-generalist-week";
 const control = process.env.AGENCY_CONTROL_BUILD === "1";
+test.skip(process.env.NEXT_PUBLIC_YOUTH_EARLY_ACCESS === "false",
+  "This journey starts at the Youth Early Access desk.");
 test.beforeEach(({ page }) => { page.setDefaultTimeout(15_000); });
 
 async function receipt(testInfo: TestInfo, name: string, data: string | Buffer, contentType: string) {
@@ -238,8 +240,10 @@ test("an unmarked live visit and a quick week preserve every eligible name from 
     await liveGame.advanceCanonicalWeek({
       launchLiveSession: true,
       async watchSession(watch) {
-        await watch.locator('[data-tutorial-id="observation-begin-session"]').click();
-        const finish = watch.getByRole("button", { name: "Finish this visit", exact: true });
+        const begin = watch.getByTestId("fieldwork-begin");
+        const finish = watch.getByTestId("fieldwork-finish");
+        await expect(begin.or(finish)).toBeVisible();
+        if (await begin.isVisible()) await begin.click();
         await expect(finish).toBeVisible({ timeout: 25_000 });
         await finish.click();
         await expect(watch.getByText(/You left the visit without a personal observation/)).toBeVisible();

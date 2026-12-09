@@ -131,6 +131,22 @@ describe("football health snapshots", () => {
     expect(collectGameSystemsHealth(source, 5).finance.cashReconciliation.ledgerBalanceThroughSnapshot).toBeNull();
   });
 
+  it("classifies legacy scout payroll without reclassifying unrelated cash", () => {
+    const source = state();
+    source.finances!.transactions.push(
+      { season: 5, week: 4, amount: 350, description: "Scout payroll", referenceId: "monthly-finance:s5w4:scout-income" },
+      { season: 5, week: 8, amount: 350, description: "Monthly salary" },
+      { season: 5, week: 1, amount: 300, description: "Starter scouting stipend" },
+      { season: 6, week: 1, amount: 1_200, description: "Seasonal football-market dividend" },
+    );
+    const finance = collectGameSystemsHealth(source, 5).finance;
+    expect(finance.completedSeasonTransactionCategories).toMatchObject({ salary: 3, unclassified: 1 });
+    expect(finance.completedSeasonCashFlowByCategory.salary).toMatchObject({ count: 3, inflows: 900 });
+    expect(finance.completedSeasonCashFlowByCategory.unclassified.inflows).toBe(300);
+    expect(finance.currentSeasonThroughSnapshotCashFlowByCategory.unclassified.inflows).toBe(1_200);
+    expect(finance.retainedCashFlowByCategory.unclassified.inflows).toBe(1_500);
+  });
+
   it("counts sale receipts, linked versions and buyers separately from accepted bids, other revenue and placement fees", () => {
     const source = state();
     source.finances!.reportListings = [{

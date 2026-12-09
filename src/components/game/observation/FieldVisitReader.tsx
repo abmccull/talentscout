@@ -1,17 +1,19 @@
 "use client";
 
-import { useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { ScreenBackground } from "@/components/ui/screen-background";
 import { useGameStore } from "@/stores/gameStore";
 import type { EvidenceClassificationId } from "@/engine/core/types";
 import type { ObservationSession } from "@/engine/observation/types";
 import { isOpeningDiscoverySession } from "@/engine/youth/openingCase";
 import { findTouchlineEncounter } from "@/engine/rivals/touchlineEncounter";
-import { fieldAreaLabels, isFieldArea } from "@/engine/fieldwork/areas";
+import { fieldAreaLabels, isFieldArea, openingFieldArea } from "@/engine/fieldwork/areas";
 import { witnessedReturnQuestion } from "@/engine/fieldwork/returnQuestion";
 import { WATCH_QUESTIONS } from "@/engine/observation/footballCase";
 import { FieldTerms } from "./FieldTerms";
 import { FieldDiagram, useFieldDiagram } from "./FieldDiagram";
+import { fieldGroundArt } from "./fieldGroundArt";
 import { canFileRoutineVisit } from "@/stores/actions/routineFieldwork";
 import { useFieldworkController } from "./useFieldworkController";
 import { FieldworkExit } from "./FieldworkExit";
@@ -22,6 +24,9 @@ export function FieldVisitReader({ session }: { session: ObservationSession }) {
   const game = useGameStore((s) => s.gameState);
   const [diagram, setDiagram] = useFieldDiagram();
   const surface = useFieldworkController();
+  const markButton = useRef<HTMLButtonElement>(null);
+  const readingSummary = useRef<HTMLElement>(null);
+  const moveFocusAfterMark = useRef(false);
   const [selection, setSelection] = useState<string>();
   const [message, setMessage] = useState("");
   const visit = session.fieldAccount!;
@@ -37,6 +42,7 @@ export function FieldVisitReader({ session }: { session: ObservationSession }) {
   const last = phase >= session.phases.length - 1;
   const current = visit.witnessed.find((w) => w.phaseIndex === phase);
   const fact = current?.facts[0];
+  const area = openingFieldArea(fact?.problemId);
   const shirt = visit.participants.find((p) => p.alias === visit.nextFocus);
   const marks = session.eyeTestMarks ?? [];
   const latest = marks.at(-1);
@@ -44,8 +50,14 @@ export function FieldVisitReader({ session }: { session: ObservationSession }) {
   const selected =
     selection !== undefined && named.includes(selection) ? selection : named.length === 1 ? named[0] : undefined;
   const ground = session.observationGround;
+  const background = fieldGroundArt(ground);
   const savedMark = marks.find((m) => m.factId === fact?.factId);
   const marked = Boolean(savedMark);
+  useLayoutEffect(() => {
+    if (!moveFocusAfterMark.current) return;
+    moveFocusAfterMark.current = false;
+    (marked ? readingSummary.current : markButton.current)?.focus();
+  }, [marked]);
   const draft =
     session.fieldReadingDraft?.factId === fact?.factId ? session.fieldReadingDraft?.reading : undefined;
   const reading = {
@@ -66,6 +78,9 @@ export function FieldVisitReader({ session }: { session: ObservationSession }) {
   const encounter = game && findTouchlineEncounter(game, session);
   const leave = () => store().finishFieldwork(selected ?? null);
   const related = (fact?.others ?? []).map((p) => p.part ? p.part + " · " + p.label : p.label);
+  const alternativeShirts = marked && !session.nextFieldPitchId
+    ? (fact?.others ?? []).filter(person => person.part === "Supporting player" || person.part === "Opponent")
+    : [];
   const routine = canFileRoutineVisit(session) ? <div className="mt-3">
     <Button variant="outline" className="min-h-11" aria-describedby="routine-remit" onClick={() => store().fileRoutineVisit()}>File routine visit</Button>
     <p id="routine-remit" className="mt-1 text-sm text-[var(--muted-foreground)]">Stay {shirt ? "with " + shirt.label : "on whole play"} through the last spell.</p>
@@ -77,19 +92,22 @@ export function FieldVisitReader({ session }: { session: ObservationSession }) {
       className="mx-auto w-full max-w-5xl px-4 py-6 sm:px-8 lg:py-10"
       data-testid="fieldwork-reader"
     >
-      <header className="border-b border-[var(--border)] pb-4">
-        <p className="mb-1 text-sm text-[var(--muted-foreground)]">
-          {ground ? groundActivityLabel(session.activityType, ground.setting) : "Scouting visit"} · Week{" "}
-          {session.startedAtWeek}
-        </p>
-        <h1 className="font-editorial text-3xl sm:text-4xl">{ground?.groundName ?? "At the touchline"}</h1>
-        {ground && (
-          <p className="mt-1 text-sm text-[var(--muted-foreground)]">
-            {ground.pitchName} · {ground.locality}
+      <header data-testid="fieldwork-ground" className="relative isolate overflow-hidden border-b border-[var(--border)] px-4 py-4 sm:px-5">
+        {background && <ScreenBackground src={background} opacity={0.84} position="center 62%" />}
+        <div className="relative">
+          <p className="mb-1 text-sm text-[var(--muted-foreground)]">
+            {ground ? groundActivityLabel(session.activityType, ground.setting) : "Scouting visit"} · Week{" "}
+            {session.startedAtWeek}
           </p>
-        )}
-        {!setup && brief && <p className="mt-3 max-w-prose text-sm">{brief}</p>}
-        {!setup && session.eyeTestFollowUp?.originalNote && <blockquote className="mt-2 border-l-2 border-[var(--border)] pl-3 text-sm">{session.eyeTestFollowUp.originalNote}</blockquote>}
+          <h1 className="font-editorial text-3xl sm:text-4xl">{ground?.groundName ?? "At the touchline"}</h1>
+          {ground && (
+            <p className="mt-1 text-sm text-[var(--muted-foreground)]">
+              {ground.pitchName} · {ground.locality}
+            </p>
+          )}
+          {!setup && brief && <p className="mt-3 max-w-prose text-sm">{brief}</p>}
+          {!setup && session.eyeTestFollowUp?.originalNote && <blockquote className="mt-2 border-l-2 border-[var(--border)] pl-3 text-sm">{session.eyeTestFollowUp.originalNote}</blockquote>}
+        </div>
       </header>
       {setup ? (
         <section className="max-w-2xl py-7">
@@ -120,7 +138,7 @@ export function FieldVisitReader({ session }: { session: ObservationSession }) {
         current &&
         fact && (
           <div className="grid items-start gap-x-10 lg:grid-cols-[minmax(0,2fr)_minmax(240px,1fr)]">
-            <article className="min-w-0 py-6">
+            <article className="min-w-0 py-6 max-sm:[&_:is(button,input,select,summary,textarea)]:scroll-mb-[calc(4rem+env(safe-area-inset-bottom))]">
               <p className="text-sm tabular-nums text-[var(--muted-foreground)]">
                 {fact.minute}′ · Spell {phase + 1} of {session.phases.length}
               </p>
@@ -132,37 +150,46 @@ export function FieldVisitReader({ session }: { session: ObservationSession }) {
               {fact.subject && (
                 <div className="mt-4 flex flex-wrap items-center gap-3">
                   <Button
+                    ref={markButton}
                     data-testid="fieldwork-mark"
                     data-tutorial-id="fieldwork-mark"
                     variant="outline"
                     className="min-h-11"
                     disabled={marked}
-                    onClick={() => {
+                    onClick={(event) => {
+                      moveFocusAfterMark.current = event.detail === 0;
                       if (store().fileFieldFact(fact.factId)) setMessage("Observation saved in your notebook.");
+                      else moveFocusAfterMark.current = false;
                     }}
                   >
                     {marked ? "Marked in notebook" : "Mark observation"}
                   </Button>
-                {marked && <Button variant="outline" className="min-h-11" onClick={()=>{if(store().undoFieldMark(fact.factId))setMessage("Mark removed. The witnessed passage remains available.");}}>Undo mark</Button>}
-                  {related.length > 0 && (
+                  {marked && (
+                    <Button variant="outline" className="min-h-11" onClick={(event) => {
+                      moveFocusAfterMark.current = event.detail === 0;
+                      if (store().undoFieldMark(fact.factId)) setMessage("Mark removed. The witnessed passage remains available.");
+                      else moveFocusAfterMark.current = false;
+                    }}>
+                      Undo mark
+                    </Button>
+                  )}
+                  {area && (
                     <button
                       type="button"
                       aria-pressed={diagram}
                       className="min-h-11 underline underline-offset-4"
                       onClick={() => setDiagram(!diagram)}
                     >
-                      {diagram ? "Hide diagram" : "Show diagram"}
+                      {diagram ? "Hide pitch area" : "Show pitch area"}
                     </button>
                   )}
                 </div>
               )}
-              {diagram && fact.subject && related.length > 0 && (
-                <FieldDiagram problemId={fact.problemId} subject={fact.subject.label} others={related} />
-              )}
+              {diagram && area && <FieldDiagram area={area} />}
               <FieldTerms text={fact.text} />
               {marked && (
                 <details className="mt-4">
-                  <summary className="min-h-11 cursor-pointer py-2 text-sm">Add your reading</summary>
+                  <summary ref={readingSummary} className="min-h-11 cursor-pointer py-2 text-sm">Add your reading</summary>
                   <div className="grid max-w-lg gap-3">
                     <label className="text-sm">
                       Your assessment
@@ -269,6 +296,17 @@ export function FieldVisitReader({ session }: { session: ObservationSession }) {
                       <optgroup label="Area of play">{Object.entries(fieldAreaLabels).filter(([key]) => (ground?.playersPerSide ?? 11) > 5 || key === "wide" || key === "central").map(([key,label]) => <option key={key} value={"area:" + key}>{label}</option>)}</optgroup>
                     </select>
                   </label>
+                  {alternativeShirts.length > 0 && <div className="mt-3 flex flex-wrap gap-2" role="group" aria-label="Follow a shirt from this passage next">
+                    {alternativeShirts.map(person => <Button
+                      key={person.alias}
+                      variant="outline"
+                      aria-pressed={visit.nextFocus === person.alias}
+                      className="min-h-11 whitespace-normal text-left"
+                      onClick={() => store().chooseFieldFocus(person.alias)}
+                    >
+                      Follow {person.label} next
+                    </Button>)}
+                  </div>}
                   {session.fieldPitches?.length && ground ? (
                     <label className="mt-3 block text-sm">
                       Next pitch
@@ -286,7 +324,7 @@ export function FieldVisitReader({ session }: { session: ObservationSession }) {
                       </select>
                     </label>
                   ) : null}
-                  {encounter ? (
+                  {encounter && (
                     <div role="region" aria-label="Touchline decision" className="mt-4">
                       <p>
                         {encounter.rivalName} is approaching {encounter.youth.player.lastName}’s family.
@@ -298,20 +336,23 @@ export function FieldVisitReader({ session }: { session: ObservationSession }) {
                         Stay and watch
                       </Button>
                     </div>
-                  ) : (
-                    <Button
-                      className="mt-4 min-h-11"
-                      data-testid="fieldwork-next"
-                      data-tutorial-id="fieldwork-next"
-                      onClick={() => {
-                        setMessage("");
-                        store().advanceSessionPhase();
-                      }}
-                    >
-                      Next spell
-                    </Button>
                   )}
                 </section>
+              )}
+              {!last && !encounter && (
+                <div className="mt-4 max-sm:pointer-events-none max-sm:sticky max-sm:bottom-[calc(0.5rem+env(safe-area-inset-bottom))] max-sm:z-10 max-sm:flex max-sm:justify-end">
+                  <Button
+                    className="min-h-11 max-sm:pointer-events-auto"
+                    data-testid="fieldwork-next"
+                    data-tutorial-id="fieldwork-next"
+                    onClick={() => {
+                      setMessage("");
+                      store().advanceSessionPhase();
+                    }}
+                  >
+                    Next spell
+                  </Button>
+                </div>
               )}
             </article>
             <aside

@@ -6,6 +6,9 @@ import type { ClubFinancialObligationType } from "./world";
 
 export type LoanDealStatus = "active" | "completed" | "recalled" | "terminated";
 
+/** The remaining fields of a settled wage obligation are fixed or owned by its loan. */
+export type ArchivedLoanWageContribution = [version: 1, weeklyAmount: number, settledWeek: number, settledSeason: number];
+
 export interface LoanDeal {
   id: string;
   playerId: string;
@@ -38,6 +41,7 @@ export interface LoanDeal {
   /** Scout who recommended this loan, if any. */
   scoutId?: string;
   performanceRecord?: LoanPerformanceRecord;
+  archivedWageContribution?: ArchivedLoanWageContribution;
 }
 
 export interface LoanPerformanceRecord {
@@ -52,6 +56,23 @@ export interface LoanPerformanceRecord {
   /** 0–100, loan club satisfaction with loan outcome. */
   loanClubSatisfaction: number;
 }
+
+export type PackedLoanPerformance = [
+  appearances: number, goals: number, assists: number, avgRating: number, developmentDelta: number,
+  parentClubSatisfaction: number, loanClubSatisfaction: number,
+];
+
+/** Closed world loan with a recorded wage settlement. Null slots denote omitted fields. */
+export type PackedLoanDeal = [
+  version: 1, id: string, playerId: string, parentClubId: string, loanClubId: string,
+  startWeek: number, startSeason: number, endWeek: number, endSeason: number, loanFee: number,
+  wageContribution: number, recallClause: boolean, outcome: LoanOutcome,
+  archivedWageContribution: ArchivedLoanWageContribution, buyOptionFee: number | null,
+  agreedPlayingTime: NonNullable<LoanDeal["agreedPlayingTime"]> | null, startCurrentAbility: number | null,
+  monitoringWeeks: string[] | null, performanceRecord: PackedLoanPerformance | null,
+];
+
+export type StoredLoanDeal = LoanDeal | PackedLoanDeal;
 
 export type LoanOutcome =
   | "successful"

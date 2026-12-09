@@ -30,6 +30,7 @@ import {
   type PlayerDatabaseSortDir,
   type PlayerDatabaseSortKey,
 } from "./queries/playerDatabaseQuery";
+import { formatMarketValue } from "./player-profile/playerProfileFormatting";
 
 const PAGE_SIZE = 50;
 const POSITIONS: Position[] = [
@@ -44,12 +45,6 @@ const POSITIONS: Position[] = [
   "RW",
   "ST",
 ];
-
-function formatValue(n: number): string {
-  if (n >= 1_000_000) return `\u00A3${(n / 1_000_000).toFixed(1)}M`;
-  if (n >= 1_000) return `\u00A3${(n / 1_000).toFixed(0)}K`;
-  return `\u00A3${n}`;
-}
 
 function parseValueInput(input: string): number {
   const trimmed = input.trim().replace(/[\u00A3,]/g, "");
@@ -583,7 +578,7 @@ export function PlayerDatabase() {
                         </td>
                         <td className="px-4 py-3 text-zinc-500">{row.leagueName}</td>
                         <td className="px-4 py-3 text-zinc-400">
-                          {formatValue(row.player.marketValue)}
+                          {row.publicValue === null ? "Unvalued" : formatMarketValue(row.publicValue)}
                         </td>
                         <td className="px-4 py-3">
                           <MiniStarRange perceived={row.perceived} mode="ca" />

@@ -1,11 +1,13 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import { useGameStore } from "@/stores/gameStore";
 import { SCENARIOS, type ScenarioDef } from "@/engine/scenarios";
 import { getScenarioUnlockDescriptions, readLegacyProfile } from "@/engine/career";
 import { ArrowLeft, Clock, Target, ChevronRight, CheckCircle2, Circle, Lock } from "lucide-react";
 import { ScreenBackground } from "@/components/ui/screen-background";
+import { useDialogFocusTrap } from "@/lib/a11y/useDialogFocusTrap";
+import { scenarioDeadlineLabel } from "./ScenarioProgressPanel";
 
 // =============================================================================
 // CONSTANTS
@@ -54,7 +56,7 @@ function ObjectiveList({ scenario }: { scenario: ScenarioDef }) {
   return (
     <div className="mt-3 space-y-1.5">
       {required.map((obj) => (
-        <div key={obj.id} className="flex items-start gap-2 text-xs text-zinc-300">
+        <div key={obj.id} className="flex items-start gap-2 text-sm text-zinc-300">
           <CheckCircle2
             size={13}
             className="mt-0.5 shrink-0 text-emerald-400"
@@ -64,7 +66,7 @@ function ObjectiveList({ scenario }: { scenario: ScenarioDef }) {
         </div>
       ))}
       {bonus.map((obj) => (
-        <div key={obj.id} className="flex items-start gap-2 text-xs text-zinc-500">
+        <div key={obj.id} className="flex items-start gap-2 text-sm text-zinc-400">
           <Circle size={13} className="mt-0.5 shrink-0" aria-hidden="true" />
           <span className="italic">{obj.description} (bonus)</span>
         </div>
@@ -93,7 +95,7 @@ function ScenarioCard({
       }`}
     >
       {/* Header */}
-      <div className="mb-2 flex items-start justify-between gap-3">
+      <div className="mb-2 flex flex-wrap items-start justify-between gap-2">
         <h3 className="text-base font-semibold text-white">{scenario.name}</h3>
         <div className="flex items-center gap-2">
           {!isUnlocked && (
@@ -107,13 +109,13 @@ function ScenarioCard({
       </div>
 
       {/* Meta */}
-      <div className="mb-3 flex items-center gap-4 text-xs text-zinc-500">
+      <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-zinc-300">
         <span className="flex items-center gap-1">
-          <Clock size={11} aria-hidden="true" />
-          {scenario.estimatedSeasons} season{scenario.estimatedSeasons !== 1 ? "s" : ""}
+          <Clock size={14} className="shrink-0" aria-hidden="true" />
+          {scenarioDeadlineLabel(scenario)}
         </span>
         <span className="flex items-center gap-1">
-          <Target size={11} aria-hidden="true" />
+          <Target size={14} className="shrink-0" aria-hidden="true" />
           {scenario.objectives.filter((o) => o.required).length} required goal
           {scenario.objectives.filter((o) => o.required).length !== 1 ? "s" : ""}
         </span>
@@ -186,6 +188,7 @@ export function ScenarioSelect() {
   const handleSelect = (scenario: ScenarioDef) => {
     setLocalSelectedScenario(scenario);
   };
+  const closeConfirmation = useCallback(() => setLocalSelectedScenario(null), []);
 
   const handleConfirm = () => {
     if (selectedScenario === null) return;
@@ -202,7 +205,7 @@ export function ScenarioSelect() {
         <ConfirmOverlay
           scenario={selectedScenario}
           onConfirm={handleConfirm}
-          onCancel={() => setLocalSelectedScenario(null)}
+          onCancel={closeConfirmation}
         />
       )}
 
@@ -286,19 +289,27 @@ function ConfirmOverlay({
   onConfirm: () => void;
   onCancel: () => void;
 }) {
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const cancelRef = useRef<HTMLButtonElement>(null);
+  useDialogFocusTrap(dialogRef, true, { onClose: onCancel, initialFocusRef: cancelRef });
+
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 px-4 backdrop-blur-sm">
-      <div className="w-full max-w-md rounded-2xl border border-[#2a2a2a] bg-[#111] p-6 shadow-2xl">
-        <h2 className="mb-1 text-xl font-bold text-white">{scenario.name}</h2>
-        <div className="mb-4 flex items-center gap-2">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm">
+      <div
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="scenario-confirmation-title"
+        aria-describedby="scenario-confirmation-deadline scenario-confirmation-brief"
+        className="max-h-[90dvh] w-full max-w-md overflow-y-auto rounded-2xl border border-[#2a2a2a] bg-[#111] p-4 shadow-2xl sm:p-6"
+      >
+        <h2 id="scenario-confirmation-title" className="mb-1 text-xl font-bold text-white">{scenario.name}</h2>
+        <div className="mb-4 flex flex-wrap items-center gap-2">
           <DifficultyBadge difficulty={scenario.difficulty} />
-          <span className="text-xs text-zinc-500">
-            Est. {scenario.estimatedSeasons} season
-            {scenario.estimatedSeasons !== 1 ? "s" : ""}
-          </span>
+          <span id="scenario-confirmation-deadline" className="text-sm text-zinc-300">{scenarioDeadlineLabel(scenario)}</span>
         </div>
 
-        <p className="mb-4 text-sm leading-relaxed text-zinc-400">
+        <p id="scenario-confirmation-brief" className="mb-4 text-sm leading-relaxed text-zinc-400">
           {scenario.description}
         </p>
 
@@ -318,16 +329,19 @@ function ConfirmOverlay({
           </div>
         </div>
 
-        <div className="flex gap-3">
+        <div className="flex flex-wrap gap-3">
           <button
+            ref={cancelRef}
+            type="button"
             onClick={onCancel}
-            className="flex-1 rounded-lg border border-[#333] py-2.5 text-sm font-medium text-zinc-400 transition hover:border-zinc-500 hover:text-zinc-200"
+            className="min-h-11 min-w-28 flex-1 rounded-lg border border-[#333] px-2 py-2.5 text-sm font-medium text-zinc-300 transition hover:border-zinc-500 hover:text-zinc-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2"
           >
             Cancel
           </button>
           <button
+            type="button"
             onClick={onConfirm}
-            className="flex-1 rounded-lg bg-emerald-600 py-2.5 text-sm font-semibold text-white transition hover:bg-emerald-500"
+            className="min-h-11 min-w-28 flex-1 rounded-lg bg-emerald-600 px-2 py-2.5 text-sm font-semibold text-white transition hover:bg-emerald-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2"
           >
             Start Scenario
           </button>

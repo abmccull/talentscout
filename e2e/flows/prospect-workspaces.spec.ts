@@ -122,7 +122,14 @@ test("three known prospects can be tagged, filtered and compared before a report
   await page.keyboard.press("Escape");
   await expect(nav.getByRole("button", { name: "Working cases" })).toHaveAttribute("aria-current", "page");
   await nav.getByRole("button", { name: "Scouted archive" }).click();
+  const firstResult = archive.getByRole("table", { name: "Scouted prospects" }).getByRole("row").nth(1);
+  await expect(firstResult).toBeInViewport();
+  const filters = archive.getByRole("button", { name: /^Filters/ });
+  await expect(filters).toHaveAttribute("aria-expanded", "false");
+  await filters.click();
   await archive.getByRole("combobox", { name: "Tag", exact: true }).selectOption("readyToPitch");
+  await filters.click();
+  await expect(filters).toHaveAccessibleName("Filters (1)");
   await expect(archive.getByRole("button", { name: names[0], exact: true })).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath("archive-phone.png") });
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);

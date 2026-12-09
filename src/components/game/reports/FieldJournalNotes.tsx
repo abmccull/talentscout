@@ -3,8 +3,10 @@
 import { useState } from "react";
 import type { ReflectionJournalEntry } from "@/engine/core/types";
 import { fieldIdentitySources } from "@/engine/fieldwork/identification";
+import { archivedAccount, markedTimeLabel } from "@/engine/observation/archivedAccount";
 import { useGameStore } from "@/stores/gameStore";
 import { Button } from "@/components/ui/button";
+import { FieldDiagram } from "../observation/FieldDiagram";
 
 export function FieldJournalNotes({ entry }: { entry: ReflectionJournalEntry }) {
   const state = useGameStore(s => s.gameState);
@@ -20,8 +22,15 @@ export function FieldJournalNotes({ entry }: { entry: ReflectionJournalEntry }) 
       const confirmation = replies.find(r => r.confirmed);
       const sources = fieldIdentitySources(state, entry, mark.id);
       const choice = sources.find(s => s.id === choices[mark.id]) ?? sources[0];
+      const { area, ground } = archivedAccount(undefined, mark);
+      const accountContext = [markedTimeLabel(mark), ground].filter(Boolean).join(" · ");
       return <div key={mark.id} className="space-y-2 border-l-2 border-[var(--border)] pl-3 text-sm">
+        {accountContext && <p className="font-medium">{accountContext}</p>}
         <p>{mark.description}</p>
+        {area && <details>
+          <summary className="min-h-11 cursor-pointer py-3 font-medium">Show recorded pitch area</summary>
+          <FieldDiagram area={area} />
+        </details>}
         {replies.map(r => <p key={r.source} role="status">{r.confirmed
           ? r.sourceName + " identified " + r.confirmed.name
           : r.sourceName + " could not confirm the shirt"} · W{r.date.week}, S{r.date.season}</p>)}

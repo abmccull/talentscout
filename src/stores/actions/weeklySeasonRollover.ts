@@ -1,5 +1,7 @@
 import { recruitOpeningLoans } from "@/engine/freeAgents/openingLoans";
+import { readSeasonRatings } from "@/engine/players/seasonRatings";
 import { repairCompetitiveRosterGaps } from "@/engine/freeAgents/emergencyRestock";
+import { findArchivedClubSeason, findArchivedPlayerSeason } from "@/engine/world/archivedSeasonSnapshots";
 import type {
   DiscoveryRecord,
   GameState,
@@ -152,14 +154,14 @@ function getReportCareerPerformance(
 
   // Use complete seasons after filing to exclude pre-report performances.
   const bySeason = new Map<number, ReportSeasonPerformance>();
-  for (const season of player.seasonRatings ?? []) {
+  for (const season of readSeasonRatings(player)) {
     if (season.season > startSeason && season.season <= completedSeason) {
       bySeason.set(season.season, { appearances: season.appearances, averageRating: season.avgRating });
     }
   }
   for (const season of state.worldHistory?.seasons ?? []) {
     if (season.season <= startSeason || season.season > completedSeason) continue;
-    const history = season.players.find((entry) => entry.playerId === player.id);
+    const history = findArchivedPlayerSeason(season.players, player.id);
     if (history?.performance) bySeason.set(season.season, history.performance);
   }
   return [...bySeason.values()];
@@ -241,8 +243,10 @@ function getMatureCareerOutcome(
   // evidence. An absent or unsimulated competition ledger is not.
   if (!performance.some((row) => row.appearances > 0 || row.minutesPlayed !== undefined)) return undefined;
   const playerClub = state.clubs?.[player.clubId];
-  const destinationAtSigning = signing && state.worldHistory?.seasons
-    .find((season) => season.season === signing.season)?.clubs.find((club) => club.clubId === signing.clubId);
+  const destinationAtSigning = signing && findArchivedClubSeason(
+    state.worldHistory?.seasons.find((season) => season.season === signing.season)?.clubs,
+    signing.clubId,
+  );
   const targetRep = destinationAtSigning?.reputation
     ?? (signing ? state.clubs?.[signing.clubId]?.reputation : undefined)
     ?? report.clubReputationAtSubmission ?? 50;
@@ -612,6 +616,7 @@ export function processWeeklySeasonRollover(
           newState.scout,
           newState.finances,
           "performanceReview",
+          newState,
         );
         if (!advancement.decision.eligible) {
           effectiveReview = {
@@ -629,6 +634,7 @@ export function processWeeklySeasonRollover(
           const qualificationBlocked = advancement.decision.blockers.includes("qualification");
           const independentCareer = advancement.decision.blockers.includes("careerPath")
             && newState.scout.careerPath === "independent";
+          const promotionPortfolio = advancement.decision.promotionPortfolio;
           seasonEndMessages.push({
             id: `promotion-blocked-s${completedSeason}`,
             week: newState.currentWeek,
@@ -639,7 +645,9 @@ export function processWeeklySeasonRollover(
               ? "Your performance merited a promotion, but you lack the required course qualifications for the next tier. Complete the necessary courses to advance."
               : independentCareer
                 ? "Your annual review recognized promotion-level work. Independent career tiers advance through the agency's business milestones and qualification gate, so this review retained your current tier."
-                : "Your performance merited a promotion, but advancement requires an active club employer and the shared qualification gate.",
+                : promotionPortfolio && advancement.decision.blockers.includes("outcomePortfolio")
+                  ? `You earned ${promotionPortfolio.points}/${promotionPortfolio.requiredPoints} outcome points across ${promotionPortfolio.categories}/${promotionPortfolio.requiredCategories} kinds of work. See Promotion record in Career for the next requirements.`
+                  : "Your performance merited a promotion, but advancement requires an active club employer and sufficient club trust.",
             read: false,
             actionRequired: false,
           });
@@ -659,6 +667,7 @@ export function processWeeklySeasonRollover(
           newState.scout,
           newState.finances,
           "performanceReview",
+          newState,
         );
         const newTier = advancement.decision.targetTier;
         if (!advancement.decision.eligible || newTier === undefined) {
@@ -704,7 +713,7 @@ export function processWeeklySeasonRollover(
         title: `Season ${completedSeason} Performance Review`,
         body: [
           youthCaseReview ? formatYouthSeasonReviewBody(youthCaseReview) : null,
-          `Reports submitted: ${review.reportsSubmitted} | Avg craft: ${review.averageQuality}/100`,
+          `New cases filed ${review.reportsSubmitted} · Average craft ${review.averageQuality}/100`,
           `Successful recommendations: ${review.successfulRecommendations}`,
           reportAccountability.validatedCases > 0
             ? `Validated cases: ${reportAccountability.validatedCases} | Accuracy: ${reportAccountability.averageAccuracy}/100 | Decision value: ${reportAccountability.averageDecisionValue === undefined ? "pending" : `${reportAccountability.averageDecisionValue}/100`}`
@@ -831,7 +840,7 @@ export function processWeeklySeasonRollover(
       const recoveryTrigger = {
         triggerReportId: recoveryTriggerReport?.id,
         triggerPlayerId: recoveryTriggerReport?.playerId,
-        triggerSummary: `the Season ${completedSeason} review (${effectiveReview.outcome} after ${effectiveReview.reportsSubmitted} reports at ${effectiveReview.averageQuality}/100 average quality)`,
+        triggerSummary: `the Season ${completedSeason} review (${effectiveReview.outcome} after ${effectiveReview.reportsSubmitted} new cases filed at ${effectiveReview.averageQuality}/100 average quality)`,
         affectedStakeholders: [
           ...(recoveryClubId ? [{ kind: "board" as const, id: recoveryClubId }] : []),
           ...(recoveryManager ? [recoveryManager] : []),
@@ -908,7 +917,7 @@ export function processWeeklySeasonRollover(
           week: newState.currentWeek,
           season: newState.currentSeason,
           title: `Contract Renewal: ${newState.clubs[renewalOffer.clubId]?.name ?? "Current Club"}`,
-          body: `Your club has offered £${renewalOffer.salary.toLocaleString()}/week for ${renewalOffer.contractLength} season${renewalOffer.contractLength === 1 ? "" : "s"}. The new targets are ${renewalOffer.objectives?.reportsPerSeason} reports at ${renewalOffer.objectives?.minimumAverageQuality}+ average quality. Decide by week ${renewalOffer.expiresWeek}.`,
+          body: `Your club has offered £${renewalOffer.salary.toLocaleString()}/week for ${renewalOffer.contractLength} season${renewalOffer.contractLength === 1 ? "" : "s"}. File reports on ${renewalOffer.objectives?.reportsPerSeason} new scouting cases at ${renewalOffer.objectives?.minimumAverageQuality}+ average quality. Decide by week ${renewalOffer.expiresWeek}.`,
           type: "jobOffer" as const,
           read: false,
           actionRequired: true,
@@ -934,7 +943,7 @@ export function processWeeklySeasonRollover(
             week: newState.currentWeek,
             season: newState.currentSeason,
             title: `Job Offer: ${club?.name ?? "Unknown"}`,
-            body: `You've been offered a ${offer.role} position. Salary: £${offer.salary.toLocaleString()}/week. Contract: ${offer.contractLength} season${offer.contractLength !== 1 ? "s" : ""}. Targets: ${offer.objectives?.reportsPerSeason ?? "—"} reports at ${offer.objectives?.minimumAverageQuality ?? "—"}+ quality. Expires week ${offer.expiresWeek}.`,
+            body: `You've been offered a ${offer.role} position paying £${offer.salary.toLocaleString()}/week for ${offer.contractLength} season${offer.contractLength !== 1 ? "s" : ""}. File reports on ${offer.objectives?.reportsPerSeason ?? "—"} new scouting cases at ${offer.objectives?.minimumAverageQuality ?? "—"}+ average quality. Decide by week ${offer.expiresWeek}.`,
             type: "jobOffer" as const,
             read: false,
             actionRequired: true,

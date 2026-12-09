@@ -77,7 +77,7 @@ export function WorkspaceDisclosure({
       <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-400 [&::-webkit-details-marker]:hidden">
         <div className="min-w-0">
           {eyebrow && (
-            <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-zinc-400">
+            <p className="dossier-eyebrow">
               {eyebrow}
             </p>
           )}
@@ -89,18 +89,18 @@ export function WorkspaceDisclosure({
             )}>{title}</span>
           </div>
           {description && (
-            <p className="mt-1 text-xs leading-5 text-zinc-400">{description}</p>
+            <p className="mt-1 text-meta text-quiet">{description}</p>
           )}
         </div>
-        <div className="flex shrink-0 items-center gap-2">
+        <div className="flex max-w-[40%] shrink-0 items-center gap-2">
           {summary && (
-            <div className="hidden text-right text-xs text-zinc-400 sm:block">
+            <div className="hidden min-w-0 text-right text-meta text-quiet [overflow-wrap:anywhere] sm:block">
               {summary}
             </div>
           )}
           <ChevronDown
             size={16}
-            className="text-zinc-500 transition-transform group-open:rotate-180"
+            className="shrink-0 text-quiet transition-transform group-open:rotate-180"
             aria-hidden="true"
           />
         </div>

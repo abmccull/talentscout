@@ -24,6 +24,7 @@ import { countryKeyFromNationality, getCountryDisplayName } from "@/lib/country"
 import { resolveCareerPathText } from "@/engine/utils/textResolution";
 import { getSeasonLength } from "@/engine/core/gameLoop";
 import { getScoutHomeCountry } from "@/engine/world/travel";
+import { narrativeDecisionId } from "@/engine/consequences/narrativeAdapter";
 
 // =============================================================================
 // RE-EXPORT StorylineState as Storyline for external consumers
@@ -284,18 +285,51 @@ const wonderkidChaseTemplate: StorylineTemplate = {
 // 2. The Corrupt Agent (3 stages, 8 weeks)
 // ---------------------------------------------------------------------------
 
+type CorruptAgentOutcome = "publicExposure" | "leverageDiscovered" | "leverageSecured" | "unverified";
+
+function corruptAgentOutcome(context: Storyline["context"]): CorruptAgentOutcome | undefined {
+  const outcome = context.corruptAgentOutcome;
+  return outcome === "publicExposure" || outcome === "leverageDiscovered"
+    || outcome === "leverageSecured" || outcome === "unverified" ? outcome : undefined;
+}
+
+function availableCorruptAgentContacts(state: GameState) {
+  const retired = new Set(state.activeStorylines.flatMap((storyline) => {
+    const { agentId, playerChoice } = storyline.context;
+    return storyline.templateId === "corruptAgent" && typeof agentId === "string"
+      && (corruptAgentOutcome(storyline.context) || playerChoice === "agentExpose" || playerChoice === "agentLeverage")
+      ? [agentId] : [];
+  }));
+  const contacts = Object.values(state.contacts);
+  const agents = contacts.filter((contact) => contact.type === "agent");
+  return (agents.length ? agents : contacts).filter((contact) => !retired.has(contact.id));
+}
+
+/** Recover a legacy delayed result from the effect that already changed reputation. */
+function recoverCorruptAgentOutcome(storyline: Storyline, state: GameState, event?: NarrativeEvent): CorruptAgentOutcome {
+  if (storyline.context.playerChoice === "agentExpose") return "publicExposure";
+  if (storyline.context.playerChoice === "agentLeverage") {
+    const ledger = state.consequenceState;
+    const decision = event && ledger?.decisions[narrativeDecisionId(event.id)];
+    for (const id of decision?.consequenceIds ?? []) {
+      const consequence = ledger.consequences[id];
+      if (consequence?.status !== "applied" || !["narrative-core-outcome", "narrative-default-core-outcome"].includes(consequence.templateId)) continue;
+      const reputation = consequence.effects.find((effect) => effect.type === "adjustMetric" && effect.metricKey === "scout:reputation");
+      if (reputation?.type === "adjustMetric" && reputation.delta === -3) return "leverageDiscovered";
+      if (reputation?.type === "adjustMetric" && reputation.delta === 0) return "leverageSecured";
+    }
+  }
+  return "unverified";
+}
+
 const corruptAgentTemplate: StorylineTemplate = {
   id: "corruptAgent",
   name: "The Corrupt Agent",
 
-  canTrigger: (state) =>
-    Object.keys(state.contacts).length >= 1 &&
-    state.scout.reputation > 20,
+  canTrigger: (state) => state.scout.reputation > 20 && availableCorruptAgentContacts(state).length > 0,
 
   initContext: (state, rng) => {
-    const agents = Object.values(state.contacts).filter((c) => c.type === "agent");
-    const allContacts = Object.values(state.contacts);
-    const pool = agents.length > 0 ? agents : allContacts;
+    const pool = availableCorruptAgentContacts(state);
     const agent = pool[Math.floor(rng.next() * pool.length)];
 
     return {
@@ -344,44 +378,31 @@ const corruptAgentTemplate: StorylineTemplate = {
         acknowledged: false,
         choices: [
           { label: "Expose publicly", effect: "agentExpose" },
-          { label: "Leverage for intel", effect: "agentLeverage" },
+          { label: "Use the evidence privately", effect: "agentLeverage" },
         ],
       }),
     },
     {
       weekDelay: 4,
       generateEvent: (ctx, state, rng): NarrativeEvent => {
-        const choice = ctx.playerChoice as string | null;
+        const outcome = corruptAgentOutcome(ctx);
+        const agentName = typeof ctx.agentName === "string" && ctx.agentName ? ctx.agentName : "the agent";
         let description: string;
         let title: string;
 
-        if (choice === "agentExpose" || choice === null) {
-          description =
-            `The exposure of ${ctx.agentName as string} has been swift and ` +
-            `unambiguous. Governing bodies have opened a formal investigation. ` +
-            `Three clubs have already severed ties with the agent. Your ` +
-            `reputation for integrity — rare in a business where everyone ` +
-            `knows everyone — has risen measurably. The contact is gone, but ` +
-            `you gained something more valuable.`;
+        if (outcome === "publicExposure") {
           title = "Agent Exposed: Reputation Gained";
+          description = `You reported ${agentName}'s conduct publicly. Your decision strengthened your reputation for handling evidence openly.`
+            + (ctx.corruptAgentChoiceEventId ? " Your working relationship with the agent ended." : "");
+        } else if (outcome === "leverageDiscovered") {
+          title = "Agent Leverage Exposed";
+          description = `Word of your arrangement with ${agentName} reached colleagues who knew about the inflated numbers. Your reputation took a hit.`;
+        } else if (outcome === "leverageSecured") {
+          title = "Agent Arrangement Stays Private";
+          description = `You kept your findings about ${agentName} private and preserved the working relationship. No public fallout followed.`;
         } else {
-          // agentLeverage — outcome determined at choice resolution time
-          const discovered = rng.next() < 0.3;
-          if (discovered) {
-            description =
-              `The arrangement worked briefly — intel packages obtained at no ` +
-              `cost. But word got out. Colleagues who knew about the inflated ` +
-              `stats and saw you continue working with the agent have drawn their ` +
-              `own conclusions. Your reputation has taken a quiet but real hit.`;
-            title = "Agent Leverage Exposed";
-          } else {
-            description =
-              `The leverage has paid off quietly. Two free intelligence ` +
-              `packages obtained, the agent kept compliant, and no one the ` +
-              `wiser. Whether the means justify the ends is a question only you ` +
-              `can answer — for now, the professional calculus is in the black.`;
-            title = "Agent Intel Secured";
-          }
+          title = "Agent Case Closed";
+          description = `Your saved case notes on ${agentName} contain no verified account of the outcome.`;
         }
 
         return {
@@ -949,9 +970,27 @@ export function processActiveStorylines(
       continue;
     }
 
+    let prepared = storyline;
+    if (storyline.templateId === "corruptAgent" && storyline.currentStage === 2 && !corruptAgentOutcome(storyline.context)) {
+      const choice = state.narrativeEvents?.find((event) => event.storylineId === storyline.id && event.storylineStage === 1);
+      if (choice?.choices?.length && choice.selectedChoice === undefined && !storyline.context.playerChoice) {
+        updatedStorylines.push({
+          ...storyline,
+          awaitingChoice: {
+            eventId: choice.id, stageIndex: 1, nextStageIndex: 2,
+            nextStageWeek: storyline.nextStageWeek, nextStageSeason: storyline.nextStageSeason, terminal: false,
+          },
+        });
+        continue;
+      }
+      prepared = { ...storyline, context: {
+        ...storyline.context, corruptAgentOutcome: recoverCorruptAgentOutcome(storyline, state, choice),
+      } };
+    }
+
     // Link the generated event to its persisted storyline so choice actions
     // can update the correct context without conflating it with EventChain.
-    const generatedEvent = stage.generateEvent(storyline.context, state, rng);
+    const generatedEvent = stage.generateEvent(prepared.context, state, rng);
     if (generatedEvent !== null) {
       events.push({
         ...generatedEvent,
@@ -991,7 +1030,7 @@ export function processActiveStorylines(
       });
     } else if (allStagesDone) {
       updatedStorylines.push({
-        ...storyline,
+        ...prepared,
         currentStage: nextStageIndex,
         resolved: true,
       });
@@ -1044,6 +1083,10 @@ export function resolveStorylineChoice(
   rng: SimpleRNG,
   eventId?: string,
 ): StorylineChoiceResult {
+  if (storyline.templateId === "corruptAgent") {
+    const committed = corruptAgentOutcome(storyline.context);
+    if (committed && committed !== "unverified") return { storyline, reputationChange: 0, fatigueChange: 0 };
+  }
   const effectTag = deriveEffectTag(storyline.templateId, stageIndex, choiceIndex);
 
   const updatedContext: Record<string, unknown> = {
@@ -1066,17 +1109,20 @@ export function resolveStorylineChoice(
       break;
 
     case "agentExpose":
+      updatedContext.corruptAgentOutcome = "publicExposure";
+      updatedContext.corruptAgentChoiceEventId = eventId ?? storyline.awaitingChoice?.eventId;
       reputationChange = 5;
       message = "You report the agent's conduct. The industry will take note.";
       break;
 
     case "agentLeverage": {
       const discovered = rng.next() < 0.3;
+      updatedContext.corruptAgentOutcome = discovered ? "leverageDiscovered" : "leverageSecured";
       if (discovered) {
         reputationChange = -3;
         message = "The leverage arrangement has been discovered. Your reputation suffers.";
       } else {
-        message = "You quietly leverage the information. Two free intel packages secured.";
+        message = "You keep the evidence private and preserve the working relationship.";
       }
       break;
     }

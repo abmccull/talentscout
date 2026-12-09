@@ -1,4 +1,5 @@
 import type { SteamCloudSlotMeta } from "@/lib/steam/steamContract";
+import type { CareerDismissal } from "@/engine/career/careerAttempt";
 
 interface ElectronAPI {
   steam: {
@@ -8,6 +9,8 @@ interface ElectronAPI {
     getCloudSave(slot: string, encoding: "gzip", expectedDigest?: string): Promise<Uint8Array | null>;
     listCloudSaveMetadata(): Promise<SteamCloudSlotMeta[]>;
     getCloudAccount: () => Promise<string | null>;
+    readCareerDismissal: (attemptId: string, account: string) => Promise<CareerDismissal | null>;
+    writeCareerDismissal: (receipt: CareerDismissal, account: string) => Promise<CareerDismissal>;
     deleteCloudSave: (slot: string, guard?: string, deletedAt?: number, account?: string) => Promise<string>;
     getPlayerName: () => Promise<string>;
     setRichPresence: (key: string, value: string) => Promise<void>;

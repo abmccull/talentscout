@@ -196,6 +196,7 @@ interface ActivityCardProps {
   getGroundOptions?: (activity: Activity) => GroundSnapshot[];
   activity: Activity;
   canScheduleAt: (activity: Activity, dayIndex: number) => boolean;
+  travelRestriction?: string;
   onSchedule: (activity: Activity, dayIndex: number) => void;
   highlighted?: boolean;
   isSelected?: boolean;
@@ -206,6 +207,7 @@ interface ActivityCardProps {
 export function ActivityCard({
   activity,
   canScheduleAt,
+  travelRestriction,
   getGroundOptions,
   onSchedule,
   highlighted,
@@ -228,6 +230,14 @@ export function ActivityCard({
   );
   const { fatigueCost, fatigueLabel, fatigueTone } = getActivityFatigueSummary(activity);
   const opportunityCost = getOpportunityCostLabel(activity, openDayCount);
+  const fixtureName = activity.type === "attendMatch" ? activity.description : undefined;
+  const actionSubject = fixtureName ? `${displayName}: ${fixtureName}` : displayName;
+  const venue = ground
+    ? [fixtureName ? "" : activity.targetId ? activity.description : "", ground.groundName, ground.pitchName, ground.locality].filter(Boolean).join(" · ")
+    : fixtureName ? "" : activity.description || guide.context;
+
+  const unavailable = !isSelected && availableDays.length === 0 && (!onSelect || activity.type === "attendMatch");
+  const bookingStatus = travelRestriction || availabilityLabel;
 
   const handlePrimaryAction = useCallback(() => {
     if (onSelect) {
@@ -250,10 +260,10 @@ export function ActivityCard({
 
   return (
     <article
-      draggable
+      draggable={!unavailable}
       onDragStart={handleDragStart}
       aria-grabbed={isSelected}
-      className={`overflow-hidden rounded-xl border transition ${
+      className={`@container min-w-0 overflow-hidden rounded-xl border transition ${
         isSelected
           ? "border-blue-500/60 bg-blue-500/10 shadow-[0_0_0_1px_rgba(59,130,246,0.25)]"
           : highlighted
@@ -264,48 +274,48 @@ export function ActivityCard({
       <button
         type="button"
         onClick={handlePrimaryAction}
-        disabled={!onSelect && availableDays.length === 0}
+        disabled={unavailable}
         aria-expanded={!!isSelected}
         aria-label={isSelected
-          ? `Cancel selection for ${displayName}`
-          : `${activity.targetPool?.length ? "Choose Day and Target" : "Choose Day"} for ${displayName}`}
-        className="flex min-h-20 w-full items-center gap-3 px-3 py-3 text-left transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-emerald-400 disabled:cursor-not-allowed disabled:opacity-55 sm:px-4"
+          ? `Cancel selection for ${actionSubject}`
+          : unavailable
+            ? `${actionSubject} unavailable. ${bookingStatus}`
+            : `${activity.targetPool?.length ? "Choose Day and Target" : "Choose Day"} for ${actionSubject}`}
+        className={`grid min-h-20 w-full grid-cols-[minmax(0,1fr)] items-center px-3 text-left transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-[var(--ring)] disabled:cursor-not-allowed ${fixtureName
+          ? "gap-1.5 py-2 @min-[22rem]:grid-cols-[auto_minmax(0,1fr)_auto] @min-[22rem]:gap-2.5"
+          : "gap-2.5 py-3 @min-[15rem]:grid-cols-[auto_minmax(0,1fr)] @min-[22rem]:grid-cols-[auto_minmax(0,1fr)_auto]"}`}
       >
         <span
-          className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-white/10 bg-black/30 ${display.color}`}
+          className={`hidden size-9 items-center justify-center self-start rounded-lg border border-white/10 bg-black/30 ${fixtureName ? "@min-[22rem]:flex" : "@min-[15rem]:flex"} ${display.color}`}
         >
           <Icon size={18} aria-hidden="true" />
         </span>
 
-        <span className="min-w-0 flex-1">
+        <span className="min-w-0 [overflow-wrap:anywhere]">
           <span className="flex flex-wrap items-center gap-2">
-            <h3 className={`text-sm font-semibold ${display.color}`}>{displayName}</h3>
+            <h3 className={`min-w-0 text-sm font-semibold ${fixtureName ? "text-[var(--foreground)]" : display.color}`}>{fixtureName || displayName}</h3>
             {targetPoolLabel && (
-              <Badge variant="secondary" className="border-white/10 bg-white/5 text-xs text-zinc-300">
+              <Badge variant="secondary" className="max-w-full border-white/10 bg-white/5 text-xs text-zinc-300">
                 {targetPoolLabel}
               </Badge>
             )}
           </span>
-          <span className="mt-1 block break-words text-xs text-zinc-300 sm:truncate">
-            {ground
-              ? [activity.targetId ? activity.description : "", ground.groundName, ground.pitchName, ground.locality].filter(Boolean).join(" · ")
-              : activity.description || guide.context}
-          </span>
-          <span className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-zinc-400">
+          {venue && <span className="mt-1 block text-meta text-zinc-300">{venue}</span>}
+          <span className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-meta text-quiet">
             <span>{opportunityCost}</span>
             <span className={fatigueTone}>{fatigueLabel}</span>
-            <span>{availabilityLabel}</span>
+            <span>{bookingStatus}</span>
           </span>
         </span>
 
         <span
-          className={`shrink-0 rounded-lg border px-2.5 py-2 text-xs font-semibold ${
+          className={`max-w-full justify-self-start rounded-lg border px-2.5 text-meta font-semibold [overflow-wrap:anywhere] ${fixtureName ? "py-1" : "py-1.5 @min-[15rem]:col-start-2 @min-[22rem]:col-start-auto"} ${
             isSelected
               ? "border-blue-400/35 bg-blue-500/15 text-blue-100"
-              : "border-white/10 bg-white/5 text-zinc-200"
+              : unavailable ? "border-white/10 text-quiet" : "border-white/10 bg-white/5 text-zinc-200"
           }`}
         >
-          {isSelected ? "Cancel" : "Choose day"}
+          {isSelected ? "Cancel" : unavailable ? travelRestriction ? "Travel required" : "Unavailable" : "Choose day"}
         </span>
       </button>
 
@@ -319,7 +329,7 @@ export function ActivityCard({
             <label className="mx-3 mb-3 block text-sm text-zinc-200 sm:mx-4">
               Observation venue
               <select aria-label="Observation venue" value={ground.setting + ":" + ground.pitchId}
-                className="mt-1 block min-h-11 w-full rounded border border-white/20 bg-zinc-950 px-2 text-sm text-zinc-100"
+                className="mt-1 block min-h-11 w-full min-w-0 rounded border border-white/20 bg-zinc-950 px-2 text-sm text-zinc-100"
                 onChange={event => {
                   const choice = groundOptions.find(place => place.setting + ":" + place.pitchId === event.target.value);
                   if (choice) onSelect({ ...activity, observationGround: choice });
@@ -340,20 +350,20 @@ export function ActivityCard({
         <div className="border-t border-blue-400/20 px-3 pb-4 pt-3 sm:px-4">
           <div className="grid gap-2 md:grid-cols-2">
             <div className="rounded-lg border border-white/8 bg-black/20 p-3">
-              <p className="text-xs font-semibold uppercase tracking-[0.16em] text-zinc-500">
+              <p className="dossier-eyebrow">
                 What this context reveals
               </p>
               <p className="mt-1.5 text-sm leading-5 text-zinc-200">{guide.context}</p>
             </div>
             <div className="rounded-lg border border-white/8 bg-black/20 p-3">
-              <p className="text-xs font-semibold uppercase tracking-[0.16em] text-zinc-500">
+              <p className="dossier-eyebrow">
                 Decision to test
               </p>
               <p className="mt-1.5 text-sm leading-5 text-zinc-200">{guide.question}</p>
             </div>
           </div>
 
-          <div className="mt-3 flex flex-col gap-3 rounded-lg border border-amber-400/15 bg-amber-400/[0.04] p-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="mt-3 flex flex-wrap items-center gap-3 rounded-lg border border-amber-400/15 bg-amber-400/[0.04] p-3">
             <span className="text-xs leading-5 text-amber-100/85">
               <strong className="font-semibold text-amber-200">Tradeoff:</strong>{" "}
               {opportunityCost}; {fatigueCost < 0
@@ -362,7 +372,7 @@ export function ActivityCard({
             </span>
 
             {returns.length > 0 && (
-              <div className="flex shrink-0 flex-wrap gap-1.5">
+              <div className="flex min-w-0 flex-wrap gap-1.5 [overflow-wrap:anywhere]">
                 {returns.map((item) => (
                   <span
                     key={item}

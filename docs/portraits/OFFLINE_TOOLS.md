@@ -27,7 +27,7 @@ The repository already has TypeScript and Sharp available. The source loader use
 
 ## Publishing behavior
 
-1. Validate reviewed atlas metadata, exact source hashes, structured anchors, and pixel boundaries. Extract each tile with a two-pixel inset, preserve native physical dimensions, and encode WebP at quality 86.
+1. Validate reviewed atlas metadata, exact source hashes, structured anchors, and pixel boundaries. Atlases can contain four or eight rows. Each row needs an admitted lineage or a zero-based `qa.heldRows` entry with an editorial reason. Extract only admitted rows with a two-pixel inset, preserve native physical dimensions, and encode WebP at quality 86.
 2. Read and verify any existing pack. Existing lineage metadata, canonical source references, and delivery bytes must match exactly. Previously published people remain in the pack even when a smaller source subset is requested.
 3. Build a complete sibling set in a temporary staging directory inside the explicit output root. Fully decode every staged delivery image and canonical reference, check hashes and dimensions, and validate the complete pack shape.
 4. Publish immutable asset files with atomic, non-overwriting hard links on the same filesystem. Only after all referenced assets exist, atomically replace the append-only pack index. Read back and verify the published result.

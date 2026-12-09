@@ -3,6 +3,7 @@
 import type { Activity } from "./activities";
 import type { ScoutSkill, Specialization } from "./careerProfile";
 import type { DiscoveryRecord } from "./discovery";
+import type { GameDate } from "./player";
 import type { Observation } from "./scouting";
 import type { UnsignedYouth } from "./youth";
 
@@ -224,6 +225,12 @@ export interface SeasonEvent {
   effects?: SeasonEventEffect[];
   /** Player-facing choices that can be resolved once per event. */
   choices?: SeasonEventChoice[];
+  /** Scouting decision context for authored events with an opening notice. */
+  decisionPrompt?: string;
+  /** Player-visible facts fixed when this decision opens. */
+  decisionContext?: SeasonalDecisionContext;
+  /** The actual trust change at commitment, after applying the current contact's limits. */
+  appliedContactTrust?: number;
   /** Which scout specializations should actively make a decision here. */
   relevantSpecializations?: Specialization[];
   /** Whether the player has resolved this event's choices (if any). */
@@ -264,6 +271,41 @@ export interface SeasonEventChoice {
   label: string;
   description: string;
   effects: SeasonEventEffect[];
+  /** Optional cash expense charged once when the scout commits. */
+  commitCost?: number;
+  /** Named relationship consequence applied once when committing. */
+  contactTrust?: { contactId: string; name: string; delta: number };
+  posture?: "present" | "reserve" | "share";
+  /** This limited briefing communicates the filed evidence to its audience. */
+  sharedEvidence?: boolean;
+}
+
+export type SeasonalDecisionType = "earlySeasonAssessment" | "injuryCrisisPeriod" | "midSeasonReview" | "springRevival";
+
+export interface SeasonalDecisionContext {
+  evidence?: { playerId: string; reportId: string; name: string; independentWatches: number };
+  contact?: { id: string; name: string };
+  prior?: Pick<SeasonalDecisionMemory, "season" | "week" | "label" | "posture">;
+  /** An exact scout-owned report that has already reached an audience or settled. */
+  caseDisposition?: "shared" | "settled";
+  deadline?: SeasonalDecisionDeadline;
+  monthlyCashCosts?: number;
+  notes: string[];
+}
+
+export type SeasonalDecisionDeadline =
+  | { kind: "vacancy"; clubName: string; due: GameDate; reportAddressesVacancy: boolean }
+  | { kind: "retainer"; clubName: string; due: GameDate; reportsOwed: number; fee: number };
+
+export interface SeasonalDecisionMemory {
+  season: number;
+  week: number;
+  label: string;
+  posture: NonNullable<SeasonEventChoice["posture"]>;
+  playerId?: string;
+  reportId?: string;
+  contactId?: string;
+  sharedEvidence?: boolean;
 }
 
 export type SeasonEventType =
@@ -342,6 +384,8 @@ export interface DayResult {
 }
 
 export interface WeekSimulationState {
+  /** Resolve unattended fixtures in the normal weekly simulation. */
+  settleFixturesWithStandingInstructions?: true;
   /** Results for each day processed so far. */
   dayResults: DayResult[];
   /** Current day: -1 = not started, 0-6 = in progress, 7 = all days done. */

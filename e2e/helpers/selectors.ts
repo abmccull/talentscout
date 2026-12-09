@@ -135,12 +135,10 @@ export const ALL_GAME_SCREENS = [
 export const KEY_TO_SCREEN: Record<string, string> = {
   "1": "dashboard",
   "2": "calendar",
-  "3": "playerDatabase",
+  "3": "youthScouting",
   "4": "reportHistory",
-  "5": "career",
-  "6": "inbox",
-  "7": "network",
-  "8": "settings",
+  "5": "internationalView",
+  "6": "career",
 };
 
 // ─── Specializations ─────────────────────────────────────────────────────────

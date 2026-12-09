@@ -71,8 +71,10 @@ describe("financial ledger invariants", () => {
         0,
       );
       expect(salaryTransactions).toHaveLength(12);
+      expect(salaryTransactions.every((transaction) => transaction.category === "salary")).toBe(true);
       expect(paidSalary).toBe(monthlyEquivalentOfWeeklyAmount(1_000) * 12);
       expect(Math.abs(paidSalary - annualizeWeeklyAmount(1_000))).toBeLessThanOrEqual(6);
+      expect(finances.transactions.reduce((total, transaction) => total + transaction.amount, 0)).toBe(finances.balance);
     },
   );
 

@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { readSeasonRating, readSeasonRatings } from "@/engine/players/seasonRatings";
 import type {
   Club,
   Fixture,
@@ -10,6 +11,7 @@ import type {
 } from "@/engine/core/types";
 import type { RelegationResult } from "@/engine/world/relegation";
 import { buildClubArchiveTimelines, buildManagerArchiveTimelines } from "@/engine/world/historyComparison";
+import { archivedPlayerSeasonId, readArchivedClubSeason, readArchivedPlayerSeason } from "@/engine/world/archivedSeasonSnapshots";
 import { compactArchivedClubProfiles, readArchivedClubDoctrine, readArchivedClubProfile } from "@/engine/world/worldHistoryClubProfiles";
 import {
   WORLD_HISTORY_MAX_SEASONS,
@@ -249,18 +251,19 @@ describe("authoritative world history", () => {
     for (let season = 2; season <= WORLD_HISTORY_MAX_SEASONS; season++) {
       original = recordCompletedSeasonWorldHistory(original, snapshot, season);
     }
-    const custom = original.seasons[2].clubs[0].recruitmentDoctrine!;
+    const custom = readArchivedClubSeason(original.seasons[2].clubs[0]).recruitmentDoctrine!;
     Object.assign(custom, { customScoutingObjective: "Record verbatim" });
     const compacted = compactArchivedClubProfiles(original);
     const loaded = JSON.parse(JSON.stringify(compacted)) as typeof compacted;
     expect(loaded.clubProfiles).toHaveLength(2);
-    expect(loaded.seasons[2].clubs[0].recruitmentDoctrine).toEqual(custom);
+    expect(readArchivedClubSeason(loaded.seasons[2].clubs[0]).recruitmentDoctrine).toEqual(custom);
     expect(compactArchivedClubProfiles(loaded)).toEqual(loaded);
     expect(buildClubArchiveTimelines(loaded)).toEqual(buildClubArchiveTimelines(original));
     expect(buildManagerArchiveTimelines(loaded)).toEqual(buildManagerArchiveTimelines(original));
     for (const [i, year] of loaded.seasons.entries()) {
-      for (const [j, row] of year.clubs.entries()) {
-        const source = original.seasons[i].clubs[j];
+      for (const [j, stored] of year.clubs.entries()) {
+        const row = readArchivedClubSeason(stored);
+        const source = readArchivedClubSeason(original.seasons[i].clubs[j]);
         const restored = readArchivedClubProfile(loaded, row);
         expect(restored.manager).toEqual(source.manager);
         expect(restored.tacticalStyle).toEqual(source.tacticalStyle);
@@ -269,14 +272,14 @@ describe("authoritative world history", () => {
     }
     const next = recordCompletedSeasonWorldHistory(loaded, snapshot, WORLD_HISTORY_MAX_SEASONS + 1);
     expect(next.seasons[0].season).toBe(2);
-    expect(next.seasons.at(-1)!.clubs[0].manager).toBeDefined();
+    expect(readArchivedClubSeason(next.seasons.at(-1)!.clubs[0]).manager).toBeDefined();
     // A mixed row can override one historical component during a v5 upgrade.
-    const override = { ...next.seasons[0].clubs[0], manager: { ...next.clubProfiles![1].manager!, managerName: "Recorded override" } };
+    const override = { ...readArchivedClubSeason(next.seasons[0].clubs[0]), manager: { ...next.clubProfiles![1].manager!, managerName: "Recorded override" } };
     next.seasons[0].clubs = [override, ...next.seasons[0].clubs.slice(1)];
     const rebuilt = compactArchivedClubProfiles(next);
     expect(rebuilt.clubProfiles!.some(profile => profile.manager?.managerName === "Ada Manager")).toBe(false);
     expect(rebuilt.clubProfiles).toHaveLength(2);
-    const first = readArchivedClubProfile(rebuilt, rebuilt.seasons[0].clubs[0]);
+    const first = readArchivedClubProfile(rebuilt, readArchivedClubSeason(rebuilt.seasons[0].clubs[0]));
     expect(first.manager?.managerName).toBe("Recorded override");
     expect(first.tacticalStyle?.tempo).toBe(16);
     expect(buildClubArchiveTimelines(rebuilt)).toEqual(buildClubArchiveTimelines(next));
@@ -293,23 +296,23 @@ describe("authoritative world history", () => {
     snapshot.matchRatings.first.veteran = rating(fixtureId, "veteran", { minutesPlayed: 20, stats: { goals: 1 } });
     snapshot.matchRatings.second.unsupported = rating("wrong-fixture", "unsupported", { started: true });
     const closed = recordCompletedSeason(undefined, snapshot, 1);
-    const publicIds = new Set(closed.worldHistory.seasons[0].players.map((p) => p.playerId));
+    const publicIds = new Set(closed.worldHistory.seasons[0].players.map(archivedPlayerSeasonId));
     const omitted = Object.keys(snapshot.players).find((id) => id.startsWith("background-") && !publicIds.has(id));
     expect(omitted).toBeDefined();
     const active = recordPlayerSeasonRatings(snapshot.players, closed.performances, 1);
-    expect(active[omitted!].seasonRatings).toEqual([
+    expect(readSeasonRatings(active[omitted!])).toEqual([
       { season: 1, appearances: 1, goals: 0, assists: 1, cleanSheets: 0, avgRating: 7 },
     ]);
     expect(active.unsupported.seasonRatings).toEqual([]);
     const retired = recordPlayerSeasonRatings(snapshot.retiredPlayers, closed.performances, 1);
-    expect(retired.veteran.seasonRatings).toEqual([
+    expect(readSeasonRatings(retired.veteran)).toEqual([
       { season: 1, appearances: 1, goals: 1, assists: 0, cleanSheets: 0, avgRating: 7 },
     ]);
     const tracked = new Set(["veteran", omitted!]);
     const trackedRetiree = recordPlayerSeasonRatings(snapshot.retiredPlayers, closed.performances, 1, tracked);
-    expect(trackedRetiree.veteran.seasonRatings[0].minutesPlayed).toBe(20);
+    expect(readSeasonRating(trackedRetiree.veteran.seasonRatings[0])?.minutesPlayed).toBe(20);
     const trackedActive = recordPlayerSeasonRatings(snapshot.players, closed.performances, 1, tracked);
-    expect(trackedActive[omitted!].seasonRatings[0].minutesPlayed).toBeUndefined();
+    expect(readSeasonRating(trackedActive[omitted!].seasonRatings[0])?.minutesPlayed).toBeUndefined();
     const replay = recordCompletedSeason(closed.worldHistory, { ...snapshot, matchRatings: {} }, 1);
     expect(recordPlayerSeasonRatings(active, replay.performances, 1)).toBe(active);
     expect(recordPlayerSeasonRatings(retired, replay.performances, 1)).toBe(retired);
@@ -325,14 +328,16 @@ describe("authoritative world history", () => {
       relegationResult(),
     );
     const season = history.seasons[0];
+    const clubs = season.clubs.map(readArchivedClubSeason);
+    const players = season.players.map(readArchivedPlayerSeason);
 
     expect(season.recordedAfterTotalWeeks).toBe(2);
-    expect(season.clubs.map((entry) => entry.clubId)).toEqual([
+    expect(clubs.map((entry) => entry.clubId)).toEqual([
       "alpha",
       "beta",
       "gamma",
     ]);
-    expect(season.clubs.find((entry) => entry.clubId === "alpha")).toEqual(
+    expect(clubs.find((entry) => entry.clubId === "alpha")).toEqual(
       expect.objectContaining({
         standing: expect.objectContaining({ position: 1, played: 2, points: 6 }),
         leagueMovement: "stayed",
@@ -340,17 +345,17 @@ describe("authoritative world history", () => {
         manager: expect.objectContaining({ managerName: "Ada Manager" }),
       }),
     );
-    expect(season.clubs.find((entry) => entry.clubId === "beta")).toEqual(
+    expect(clubs.find((entry) => entry.clubId === "beta")).toEqual(
       expect.objectContaining({
         standing: expect.objectContaining({ position: 2, points: 0 }),
         leagueMovement: "relegated",
         nextLeagueId: "lower",
       }),
     );
-    expect(season.clubs.find((entry) => entry.clubId === "beta")?.manager).toBeUndefined();
-    expect(season.clubs.find((entry) => entry.clubId === "gamma")?.standing).toBeUndefined();
+    expect(clubs.find((entry) => entry.clubId === "beta")?.manager).toBeUndefined();
+    expect(clubs.find((entry) => entry.clubId === "gamma")?.standing).toBeUndefined();
 
-    expect(season.players.find((entry) => entry.playerId === "active")).toEqual(
+    expect(players.find((entry) => entry.playerId === "active")).toEqual(
       expect.objectContaining({
         firstName: "Test",
         lastName: "active",
@@ -371,9 +376,9 @@ describe("authoritative world history", () => {
       }),
     );
     expect(
-      season.players.find((entry) => entry.playerId === "unsupported")?.performance,
+      players.find((entry) => entry.playerId === "unsupported")?.performance,
     ).toBeUndefined();
-    expect(season.players.find((entry) => entry.playerId === "veteran")).toEqual(
+    expect(players.find((entry) => entry.playerId === "veteran")).toEqual(
       expect.objectContaining({
         status: "retired",
         movementEventIds: ["retire-veteran"],
@@ -427,8 +432,9 @@ describe("authoritative world history", () => {
     expect(
       recordCompletedSeasonWorldHistory(undefined, reordered, 1, relegationResult()),
     ).toEqual(first);
-    expect(first.seasons[0].clubs.every((club) => club.recruitmentDoctrine)).toBe(true);
-    expect(first.seasons[0].clubs[0].recruitmentDoctrine?.preferredSeniorAgeRange)
+    const clubRows = first.seasons[0].clubs.map(readArchivedClubSeason);
+    expect(clubRows.every((club) => club.recruitmentDoctrine)).toBe(true);
+    expect(clubRows[0].recruitmentDoctrine?.preferredSeniorAgeRange)
       .toHaveLength(2);
   });
 
@@ -454,7 +460,7 @@ describe("authoritative world history", () => {
     snapshot.clubs.alpha.tacticalStyle!.eventDistribution!.shot = 9;
     snapshot.clubs.alpha.tacticalStyle!.strengthAgainst!.push("balanced");
 
-    expect(history.seasons[0].clubs.find((club) => club.clubId === "alpha")?.tacticalStyle)
+    expect(history.seasons[0].clubs.map(readArchivedClubSeason).find((club) => club.clubId === "alpha")?.tacticalStyle)
       .toMatchObject({
         eventDistribution: { shot: 1.2 },
         strengthAgainst: ["possessionBased"],
@@ -473,7 +479,7 @@ describe("authoritative world history", () => {
       { ...relegationResult(), season: 2 },
     );
 
-    expect(absent.seasons[0].clubs.every((entry) => entry.leagueMovement === undefined)).toBe(true);
+    expect(absent.seasons[0].clubs.map(readArchivedClubSeason).every((entry) => entry.leagueMovement === undefined)).toBe(true);
     expect(mismatched).toEqual(absent);
   });
 

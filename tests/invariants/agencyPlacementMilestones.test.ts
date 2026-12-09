@@ -6,6 +6,8 @@ import { buildAbstractCompetitionHarness, minimalGameState } from "./abstractCom
 import { settleAgencyPlacementWeek } from "@/engine/finance/agencyPlacementMilestones";
 import { settleTriggeredClubObligations, settleWeeklyClubObligations } from "@/engine/finance/clubEconomics";
 import { createEmptyWorldHistory, recordCompletedSeasonWorldHistory, type ClubSeasonHistory } from "@/engine/world/worldHistory";
+import { compactArchivedSeasonSnapshots, readArchivedPlayerSeason } from "@/engine/world/archivedSeasonSnapshots";
+import { compactArchivedClubProfiles } from "@/engine/world/worldHistoryClubProfiles";
 import { getLifecycleWorld, resolvePlayerMovements, withLifecycleWorld } from "@/engine/world/playerLifecycle";
 import { simulateAbstractCompetitionWeek } from "@/engine/world/abstractCompetition";
 import { compactLongCareerHistory } from "@/engine/world/saveRetention";
@@ -254,9 +256,13 @@ describe("weekly agency placement milestones", () => {
     const division = processRelegationPromotionIncludingFixtures(s, final, createRNG("relegation"));
     const promoted = division.events.find(e => e.type === "promoted")!.clubId;
     const all = final.reduce(withSheet, s);
-    const history = recordCompletedSeasonWorldHistory(undefined, all, 3, division);
+    const history = compactArchivedSeasonSnapshots(compactArchivedClubProfiles(
+      recordCompletedSeasonWorldHistory(undefined, all, 3, division),
+    ));
     const finished = history.seasons[0];
-    const named = finished.players.find(p => p.registeredClubId === promoted && (p.performance?.minutesPlayed ?? 0) >= 250)!;
+    expect(finished.clubs.some(Array.isArray)).toBe(true);
+    const named = finished.players.map(readArchivedPlayerSeason)
+      .find(p => p.registeredClubId === promoted && (p.performance?.minutesPlayed ?? 0) >= 250)!;
     expect(named).toBeDefined();
     s.finances!.agencyPlacementAgreements![0] = { ...s.finances!.agencyPlacementAgreements![0], clubId: promoted, playerId: named.playerId };
     const actual = applyRelegationResult(all, division);

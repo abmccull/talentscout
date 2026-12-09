@@ -135,7 +135,7 @@ import { canScheduleFieldworkPlan, fieldworkNamedPlayers, isVisitChoice } from "
 import { getInteractiveActivityCompletionKey } from "@/lib/activityCompletion";
 import { witnessedReturnQuestion } from "@/engine/fieldwork/returnQuestion";
 import { recordFieldVisit } from "./fieldVisitRoster";
-import { plannedEyeTest, reviewEyeTestFollowUp } from "@/engine/observation/eyeTestRetest";
+import { describeFieldVisitResult, plannedEyeTest, reviewEyeTestFollowUp } from "@/engine/observation/eyeTestRetest";
 import { eyeTestCard, eyeTestPractice, hasRecordedFilmSource, recordEyeTestMark, skillForEyeTestMark } from "@/engine/observation/eyeTestNotebook";
 import { recordJudgmentPractice } from "@/engine/scout/development";
 import type { EyeTestMarkInput } from "@/engine/core/types";
@@ -543,7 +543,7 @@ function buildReflectionJournalEntry(
     .filter((note) => note.length > 0);
   const hypotheses = serializeReflectionHypotheses(session);
   const flaggedMoments = serializeFlaggedMoments(session);
-  const summary = reflectionResult?.sessionSummary?.trim();
+  const summary = describeFieldVisitResult(session) ?? reflectionResult?.sessionSummary?.trim();
   const attendedPassages = session.fieldwork?.completedPassages ?? [];
   const fieldworkRoster = session.fieldwork ? fieldworkNamedPlayers(session) : undefined;
   const accounts = session.fieldAccount ? [session.fieldAccount,...(session.fieldPitches ?? []).map(p=>p.account)] : [];
@@ -581,6 +581,7 @@ function buildReflectionJournalEntry(
     season: session.startedAtSeason,
     playerIds,
     ...(fieldworkRoster && { fieldworkRoster, attendedPassages }),
+    ...(session.fieldAccount && session.activityInstanceId && { activityInstanceId: session.activityInstanceId }),
     notes,
     hypotheses,
     flaggedMoments,

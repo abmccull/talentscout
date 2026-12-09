@@ -1,6 +1,7 @@
 import { playRolePassage } from "./rolePassages";
 import { recordFixtureFieldwork, type FixtureFieldworkContext } from "../fieldwork/fixtureIncidents";
 import { chooseAssister, recordedShots, starter, type MatchAppearance, type ScoringEvent } from "./simulatedEvents";
+import type { FixtureShotTotals } from "./causalFixture";
 /**
  * Player Match Rating Engine
  *
@@ -328,6 +329,8 @@ export function calculateAttendedMatchRatings(
 // SIMULATED MATCH RATINGS
 // =============================================================================
 
+const NO_SHOT_TOTALS: FixtureShotTotals = { shots: 0, saves: 0, goalsConceded: 0 };
+
 /** Stat generation templates by position. */
 function generateSyntheticStats(
   rng: RNG,
@@ -335,18 +338,20 @@ function generateSyntheticStats(
   goals: number,
   assists: number,
   goalsAgainst: number,
+  fixturePosition: Player["position"] = appearance.player.position,
+  shotTotals?: FixtureShotTotals,
 ): MatchPlayerStats {
-  const { player } = appearance;
   const stats: MatchPlayerStats = {};
 
   if (goals) stats.goals = goals;
   if (assists) stats.assists = assists;
 
-  switch (player.position) {
+  switch (fixturePosition) {
     case "GK":
-      stats.saves = rng.nextInt(1, 6);
-      stats.goalsConceded = goalsAgainst;
-      stats.cleanSheet = goalsAgainst === 0;
+      stats.saves = shotTotals?.saves ?? rng.nextInt(1, 6);
+      stats.goalsConceded = shotTotals?.goalsConceded ?? goalsAgainst;
+      stats.cleanSheet = stats.goalsConceded === 0
+        && (shotTotals === undefined || appearance.left - appearance.entered >= 60);
       break;
     case "CB":
       stats.tackles = rng.nextInt(1, 5);
@@ -372,22 +377,21 @@ function generateSyntheticStats(
     case "CAM":
       stats.keyPasses = rng.nextInt(0, 4);
       stats.dribbles = rng.nextInt(0, 3);
-      stats.shots = rng.nextInt(0, 3);
+      if (!shotTotals) stats.shots = rng.nextInt(0, 3);
       break;
     case "LW":
     case "RW":
       stats.dribbles = rng.nextInt(0, 4);
       stats.crosses = rng.nextInt(0, 3);
-      stats.shots = rng.nextInt(0, 3);
+      if (!shotTotals) stats.shots = rng.nextInt(0, 3);
       break;
     case "ST":
-      stats.shots = rng.nextInt(1, 5);
+      if (!shotTotals) stats.shots = rng.nextInt(1, 5);
       stats.aerialDuelsWon = rng.nextInt(0, 4);
       break;
   }
 
-  // The position samples describe additional attempts; every goal is also a shot.
-  stats.shots = recordedShots(rng, appearance, goals, stats.shots ?? 0);
+  stats.shots = shotTotals?.shots ?? recordedShots(rng, appearance, goals, stats.shots ?? 0);
   return stats;
 }
 
@@ -417,6 +421,7 @@ export function rateSimulatedAppearances(
   awayGoals: number, scorers: ScoringEvent[], fixtureId: string,
   matchPositions?: Readonly<Record<string, Player["position"]>>,
   fieldwork?: FixtureFieldworkContext,
+  shotTotals?: ReadonlyMap<string, FixtureShotTotals>,
 ): Record<string, PlayerMatchRating> {
   const ratings: Record<string, PlayerMatchRating> = {};
   const passageRng = rng.fork(fixtureId + "/positional-contests");
@@ -450,15 +455,16 @@ export function rateSimulatedAppearances(
       }
 
       const assists = assistsPerPlayer.get(player.id) ?? 0;
-      const stats = generateSyntheticStats(rng, appearance, playerGoals, assists, goalsAgainst);
+      const fixturePosition = matchPositions?.[player.id] ?? player.position;
+      const shooting = shotTotals && (shotTotals.get(player.id) ?? NO_SHOT_TOTALS);
+      const stats = generateSyntheticStats(rng, appearance, playerGoals, assists, goalsAgainst,
+        shooting ? fixturePosition : player.position, shooting);
       rating += assists * 0.4;
 
-      // Position-specific bonuses from generated stats
-      rating += positionBonuses(player.position, stats);
+      rating += positionBonuses(shooting ? fixturePosition : player.position, stats);
 
       rating = round1(clamp(rating, 1.0, 10.0));
 
-      const fixturePosition = matchPositions?.[player.id] ?? player.position;
       const rolePassage = playRolePassage(passageRng, appearance, fixturePosition, fixtureSide === "home" ? away : home, matchPositions);
       ratings[player.id] = {
         ...(rolePassage && { rolePassage }),

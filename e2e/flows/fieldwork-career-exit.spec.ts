@@ -21,6 +21,11 @@ test("a named firsthand account can book one working day and survives reload", a
   });
   await reader.getByText("Plan the next working day",{exact:true}).click();
   const choice=reader.getByRole("region",{name:"Next working day"});
+  const fixture = choice.getByRole("combobox", { name: "Return fixture", exact: true });
+  await fixture.selectOption("fullPitch");
+  await expect(fixture).toHaveAccessibleDescription(/Eleven-a-side practice/);
+  await fixture.selectOption("smallSided");
+  await expect(fixture).toHaveAccessibleDescription(/less space/);
   const day=Number(await choice.getByLabel("Available day").inputValue());
   await choice.getByRole("button",{name:/^Watch .+ again · 1 day$/}).click();
   async function saved(){
@@ -29,10 +34,11 @@ test("a named firsthand account can book one working day and survives reload", a
     const activity=state?.schedule?.activities[day];
     const journal=state?.reflectionJournal?.[receipt.id];
     return {target:activity?.targetId,slots:activity?.slots,source:activity?.fieldVisitReturn?.sourceSessionId,
+      format:activity?.fieldVisitReturn?.match,
       appointments:state?.schedule?.activities.filter(a=>a?.fieldworkPlanId===receipt.id).length,
       text:journal?.eyeTestMarks?.[0]?.description,accounts:journal?.fieldAccounts?.length ?? 0,active:Boolean(state?.activeObservationSession)};
   }
-  const expected={target:receipt.subject,slots:1,source:receipt.id,appointments:1,text:receipt.description,active:false};
+  const expected={target:receipt.subject,slots:1,source:receipt.id,format:"smallSided",appointments:1,text:receipt.description,active:false};
   await expect.poll(saved,{timeout:20_000}).toMatchObject(expected);
   expect((await saved()).accounts).toBeGreaterThan(0);
   await page.reload();

@@ -22,6 +22,7 @@ interface CareerCommandBridgeProps {
   opportunityActionLabel?: string;
   onOpportunityAction?: () => void;
   currentThread?: ReactNode;
+  employmentContext?: ReactNode;
 }
 
 function signalColor(tone: string): string {
@@ -32,7 +33,7 @@ function signalColor(tone: string): string {
 
 export function CareerCommandBridge({
   avatarId, scoutName, specializationLevel, reputation, careerTier, viewModel,
-  fingerprint, onPlanWeek, onOpenPortfolio, opportunityActionLabel, onOpportunityAction, currentThread,
+  fingerprint, onPlanWeek, onOpenPortfolio, opportunityActionLabel, onOpportunityAction, currentThread, employmentContext,
 }: CareerCommandBridgeProps) {
   const [pressureHighlight, opportunityHighlight, callbackHighlight] = viewModel.highlights;
 
@@ -48,6 +49,7 @@ export function CareerCommandBridge({
           <p className="mt-2 text-xs leading-5 text-zinc-400">Tier {careerTier} · {formatStanding(reputation)} reputation · Youth mastery {specializationLevel}/20</p>
         </div>
       </header>
+      {employmentContext}
 
       <dl className="mt-5 divide-y divide-[var(--border)] border-y border-[var(--border)] sm:grid sm:grid-cols-3 sm:gap-5 sm:divide-y-0">
         {viewModel.signals.map((signal) => (
