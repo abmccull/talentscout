@@ -9,7 +9,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { ScreenBackground } from "@/components/ui/screen-background";
-import { motion, AnimatePresence, MotionConfig, useReducedMotion } from "framer-motion";
+import { motion, MotionConfig, useReducedMotion } from "framer-motion";
 import type { DayResult, GameState, ScoutSkill } from "@/engine/core/types";
 import { ACTIVITY_MODE_MAP, INTERACTIVE_ACTIVITIES } from "@/engine/observation/types";
 import { groundActivityLabel } from "@/engine/world/observationBooking";
@@ -910,8 +910,9 @@ function WeekSimulation({ reducedMotionSetting }: { reducedMotionSetting: boolea
             >
               <h2 id="current-day-journey-heading" className="sr-only">Current day details</h2>
               <WeekDecisionPrompt watch={canLaunchInteractiveSession ? launchInteractiveSession : undefined} />
+              {/* The current day's choices must mount as soon as the simulation advances. */}
               {!pausedDecision &&
-              <AnimatePresence mode="wait" initial={false}>
+              <>
                 {weeklyTransactionError ? (
                   <Card className="flex min-h-64 flex-col items-center justify-center border-red-400/30 bg-zinc-900/90 p-8 text-center shadow-2xl">
                     <p className="text-xl font-bold text-white">The week could not be completed</p>
@@ -935,7 +936,6 @@ function WeekSimulation({ reducedMotionSetting }: { reducedMotionSetting: boolea
                     key="complete"
                     initial={shouldReduceMotion ? false : { opacity: 0, x: 16 }}
                     animate={{ opacity: 1, x: 0 }}
-                    exit={shouldReduceMotion ? undefined : { opacity: 0, x: -16 }}
                     transition={{ duration: shouldReduceMotion ? 0 : 0.2 }}
                   >
                     <Card className="flex flex-col items-center justify-center border-emerald-400/20 bg-zinc-900/90 p-8 text-center shadow-2xl sm:p-10">
@@ -950,7 +950,6 @@ function WeekSimulation({ reducedMotionSetting }: { reducedMotionSetting: boolea
                     key={currentDay}
                     initial={shouldReduceMotion ? false : { opacity: 0, x: 16 }}
                     animate={{ opacity: 1, x: 0 }}
-                    exit={shouldReduceMotion ? undefined : { opacity: 0, x: -16 }}
                     transition={{ duration: shouldReduceMotion ? 0 : 0.2 }}
                     className="min-w-0"
                   >
@@ -970,7 +969,7 @@ function WeekSimulation({ reducedMotionSetting }: { reducedMotionSetting: boolea
                     )}
                   </motion.div>
                 )}
-              </AnimatePresence>}
+              </>}
             </section>
           </div>
 
