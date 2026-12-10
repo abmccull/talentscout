@@ -75,7 +75,7 @@ export function TournamentBracketPanel({
               {active.name}
             </CardTitle>
             <p className="mt-0.5 text-xs text-zinc-400">
-              Weeks {active.startWeek}–{active.endWeek} · {active.country} ·{" "}
+              Weeks {active.startWeek}–{active.endWeek} · <span className="capitalize">{active.country}</span> ·{" "}
               <span className="capitalize">{active.prestige}</span> prestige
             </p>
           </div>
@@ -137,7 +137,7 @@ export function TournamentBracketPanel({
                     ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-300"
                     : current
                       ? "border-amber-400/50 bg-amber-400/15 text-amber-200"
-                      : "border-zinc-800 bg-zinc-950/50 text-zinc-500"
+                      : "border-zinc-700 bg-zinc-950/50 text-zinc-300"
                 }`}
               >
                 {ROUND_LABELS[stage]}
