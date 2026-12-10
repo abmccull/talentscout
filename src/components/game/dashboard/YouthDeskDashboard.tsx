@@ -94,10 +94,12 @@ export function YouthDeskDashboard({
       >
         <div className="relative z-10 mx-auto max-w-[1480px]">
           <header className="mb-5 flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
-            <div className="flex items-center gap-3" data-tutorial-id="dashboard-club-header">
-              <ScoutAvatar avatarId={scout.avatarId ?? 1} size={48} />
-              {club && <ClubCrest clubId={club.id} clubName={club.name} size={48} />}
-              <div className="min-w-0">
+            <div className="flex flex-col items-start gap-3 sm:flex-row sm:items-center" data-tutorial-id="dashboard-club-header">
+              <div className="flex items-center gap-3 shrink-0">
+                <ScoutAvatar avatarId={scout.avatarId ?? 1} size={48} />
+                {club && <ClubCrest clubId={club.id} clubName={club.name} size={48} />}
+              </div>
+              <div className="min-w-0 w-full [overflow-wrap:anywhere]">
                 <p className="dossier-eyebrow mb-1">
                   Youth recruitment room
                 </p>

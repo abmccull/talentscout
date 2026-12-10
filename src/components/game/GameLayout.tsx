@@ -563,7 +563,7 @@ export function GameLayout({
   const firstHourMobileActive = "text-[color:var(--primary)]";
 
   return (
-    <div ref={layoutRef} className="flex min-h-screen bg-[#090b0e]">
+    <div ref={layoutRef} className="flex min-h-screen flex-col bg-[#090b0e] md:flex-row">
       <a
         href="#game-main"
         className="fixed left-3 top-3 z-[70] -translate-y-20 rounded-lg bg-amber-400 px-4 py-2 text-sm font-semibold text-zinc-950 transition focus:translate-y-0"
@@ -583,7 +583,7 @@ export function GameLayout({
 
       {!watchChrome && (
       <>
-      <header className="fixed inset-x-0 top-0 z-30 grid min-h-[56px] grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-1 border-b border-white/10 bg-[#0b0e12]/95 px-2 backdrop-blur md:hidden">
+      <header className="sticky top-0 z-30 grid min-h-[56px] w-full shrink-0 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-1 border-b border-white/10 bg-[#0b0e12]/95 px-2 py-1 backdrop-blur md:hidden">
         <div className="flex items-center">
           <button
             ref={menuButtonRef}
@@ -601,8 +601,8 @@ export function GameLayout({
         <div className="min-w-0 text-center">
           <p className="text-sm font-semibold leading-tight text-white [overflow-wrap:anywhere]">{activeWorkspaceLabel}</p>
           <p className="flex flex-wrap items-center justify-center gap-x-1.5 text-eyebrow font-medium text-quiet">
-            <span>Week {currentWeek}</span>
-            <span>Season {currentSeason}</span>
+            <span className="whitespace-nowrap">Week {currentWeek}</span>
+            <span className="whitespace-nowrap">Season {currentSeason}</span>
           </p>
         </div>
         <div className="flex items-center justify-end">
@@ -857,7 +857,7 @@ export function GameLayout({
         className={`relative min-w-0 flex-1 overflow-x-clip lg:overflow-auto bg-[var(--background)] focus:outline-none ${
           watchChrome
             ? "pt-12"
-            : `game-mobile-safe-scroll pt-[56px] md:pt-0 ${useYouthEarlyAccessNav ? "pb-[var(--game-mobile-nav-clearance,calc(76px+env(safe-area-inset-bottom)))] md:pb-0" : ""}`
+            : `game-mobile-safe-scroll ${useYouthEarlyAccessNav ? "pb-[var(--game-mobile-nav-clearance,calc(76px+env(safe-area-inset-bottom)))] md:pb-0" : ""}`
         }`}
       >
         {!watchChrome && hasActiveWeekSimulation && currentScreen !== "weekSimulation" && (

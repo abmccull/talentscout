@@ -269,7 +269,7 @@ function CountryBrowser({
         aria-expanded={open}
         aria-controls="country-browser"
         onClick={() => setOpen((value) => !value)}
-        className="col-span-2 flex min-h-[44px]! min-w-0 items-center justify-center gap-2 rounded border border-[var(--accent)] bg-[var(--accent)] px-[8px] py-[8px] text-center text-xs font-semibold text-[var(--accent-foreground)] transition hover:brightness-110 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]"
+        className="flex min-h-[44px]! w-full min-w-0 items-center justify-center gap-2 rounded border border-[var(--accent)] bg-[var(--accent)] px-[8px] py-[8px] text-center text-xs font-semibold text-[var(--accent-foreground)] transition hover:brightness-110 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] md:w-auto"
       >
         <Globe2 size={16} className="hidden shrink-0 md:block" aria-hidden="true" />
         <span className="[overflow-wrap:anywhere]">Choose a scouting destination</span>
@@ -1040,14 +1040,14 @@ export function InternationalScreen() {
             </div>
             <BudgetHUD balance={scoutBalance} />
           </div>
-          <div role="group" aria-label="World actions" className="mt-[8px] grid grid-cols-1 gap-[8px] min-[360px]:grid-cols-2 md:flex md:flex-wrap md:justify-end">
+          <div role="group" aria-label="World actions" className="mt-[8px] flex flex-wrap gap-[8px] md:justify-end">
             <button
               ref={worldOutlookTriggerRef}
               type="button"
               aria-expanded={worldOutlookOpen}
               aria-controls="world-outlook-drawer"
               onClick={() => setWorldOutlookOpen(true)}
-              className="flex min-h-[44px]! min-w-0 items-center justify-center gap-2 rounded border border-[var(--border)] bg-[var(--surface)] px-[8px] py-[8px] text-center text-xs font-semibold text-zinc-200 transition hover:bg-[var(--surface-interactive)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--accent)]"
+              className="flex min-h-[44px]! min-w-[7.5rem] flex-1 items-center justify-center gap-2 rounded border border-[var(--border)] bg-[var(--surface)] px-[8px] py-[8px] text-center text-xs font-semibold text-zinc-200 transition hover:bg-[var(--surface-interactive)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--accent)] md:flex-none"
               data-testid="open-world-outlook"
             >
               <Globe2 size={16} className="hidden shrink-0 md:block" aria-hidden="true" />

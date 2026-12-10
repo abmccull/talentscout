@@ -200,7 +200,7 @@ export function WorldHistoryDrawer({
         aria-expanded={open}
         aria-controls="world-history-drawer"
         onClick={() => setOpen((value) => !value)}
-        className="flex min-h-[44px]! min-w-0 items-center justify-center gap-2 text-center rounded-lg border border-amber-500/30 bg-zinc-950/90 px-[8px] py-[8px] text-xs font-semibold text-amber-200 shadow-lg backdrop-blur-md transition hover:border-amber-400/60 hover:bg-zinc-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-300"
+        className="flex min-h-[44px]! min-w-[7.5rem] flex-1 items-center justify-center gap-2 text-center rounded-lg border border-amber-500/30 bg-zinc-950/90 px-[8px] py-[8px] text-xs font-semibold text-amber-200 shadow-lg backdrop-blur-md transition hover:border-amber-400/60 hover:bg-zinc-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-300 md:flex-none"
       >
         <History size={16} className="hidden shrink-0 md:block" aria-hidden="true" />
         <span className="[overflow-wrap:anywhere]">World Archive</span>
