@@ -412,7 +412,7 @@ export function resolveSeasonEventChoice(
   updatedEvents[eventIndex] = updatedEvent;
   const cost = selected.commitCost ?? 0;
   const finances = cost && state.finances ? applyBalanceTransaction(
-    state.finances, -cost, state.currentWeek, state.currentSeason, `${event.name} · ${selected.label}`, `season-decision:${event.id}`,
+    state.finances, -cost, state.currentWeek, state.currentSeason, `${event.name} · ${selected.label}`, `season-decision:${event.id}`, undefined, "operatingCost",
   ) : state.finances;
   const committed = {
     ...state, seasonEvents: updatedEvents,
@@ -420,6 +420,71 @@ export function resolveSeasonEventChoice(
     ...(contact && trustChange !== 0 && { contacts: { ...state.contacts, [contact.id]: { ...contact, trustLevel: trustAfter } } }),
   };
   if (!event.decisionPrompt) return committed;
+
+  const decisionId = `season-event:${event.id}`;
+  const nowDate = { season: state.currentSeason, week: state.currentWeek };
+  const factId = `fact:${decisionId}:resolved`;
+  const updatedConsequenceState = state.consequenceState
+    ? {
+        ...state.consequenceState,
+        decisions: {
+          ...state.consequenceState.decisions,
+          [decisionId]: {
+            id: decisionId,
+            source: { kind: "seasonEvent", id: event.type },
+            offeredAt: { season: state.currentSeason, week: event.startWeek },
+            deadlineAt: { season: state.currentSeason, week: event.endWeek },
+            status: "resolved" as const,
+            selectedOptionId: `choice-${choiceIndex}`,
+            selectedAt: nowDate,
+            resolvedAt: nowDate,
+            selectionKind: "player" as const,
+            visibility: "stakeholders" as const,
+            stakeholders: contact ? [{ kind: "contact", id: contact.id }] : [],
+            options: (event.choices ?? []).map((opt, idx) => ({
+              id: `choice-${idx}`,
+              label: opt.label,
+              knownTradeoffs: opt.description ? [opt.description] : [],
+              immediateEffects: [],
+              scheduledConsequences: [],
+            })),
+            defaultOptionId: "choice-0",
+            outcomeRoll: 0,
+            consequenceIds: [],
+            metadata: {
+              title: event.name,
+              premise: event.decisionPrompt,
+              eventType: event.type,
+              ...(event.decisionContext?.evidence?.playerId
+                ? { playerId: event.decisionContext.evidence.playerId }
+                : {}),
+              ...(event.decisionContext?.evidence?.reportId
+                ? { reportId: event.decisionContext.evidence.reportId }
+                : {}),
+            },
+          },
+        },
+        facts: {
+          ...state.consequenceState.facts,
+          [factId]: {
+            id: factId,
+            kind: "SeasonalEventResolution",
+            subject: { kind: "seasonEvent", id: event.type },
+            value: {
+              eventName: event.name,
+              eventType: event.type,
+              choiceLabel: selected.label,
+              posture: selected.posture ?? null,
+              cost,
+              trustChange,
+            },
+            observedAt: nowDate,
+            visibility: "stakeholders" as const,
+            sourceDecisionId: decisionId,
+          },
+        },
+      }
+    : state.consequenceState;
 
   const paid = cost ? ` You paid £${cost.toLocaleString("en-GB")} on commitment.` : "";
   const relationship = trust
@@ -439,6 +504,7 @@ export function resolveSeasonEventChoice(
   };
   return {
     ...committed,
+    ...(updatedConsequenceState && { consequenceState: updatedConsequenceState }),
     ...(selected.posture && isSeasonalDecisionType(event.type) && { seasonalDecisionMemory: {
       ...state.seasonalDecisionMemory,
       [event.type]: {

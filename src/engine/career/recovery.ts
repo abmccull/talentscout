@@ -466,7 +466,7 @@ function generateComebackOffer(
     state.currentSeason,
     targetTier,
     getSeasonLength(state.fixtures, state.currentSeason),
-    { leagues: state.leagues, regionalPresence: state.regionalPresence },
+    { leagues: state.leagues, regionalKnowledge: state.regionalKnowledge },
   )[0];
   if (!offer) return undefined;
   const seasonLength = getSeasonLength(state.fixtures, state.currentSeason);

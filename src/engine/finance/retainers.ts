@@ -58,7 +58,7 @@ export const RETAINER_TIERS: Record<1 | 2 | 3 | 4 | 5, RetainerTierConfig> = {
  */
 export interface RetainerMarketOptions {
   leagues?: Record<string, League>;
-  regionalPresence?: GameState["regionalPresence"];
+  regionalKnowledge?: GameState["regionalKnowledge"];
 }
 
 export function generateRetainerOffers(
@@ -100,7 +100,7 @@ export function generateRetainerOffers(
   const reachableClubs = filterReachableClubs(Object.values(clubs), {
     scout,
     leagues: options?.leagues,
-    regionalPresence: options?.regionalPresence,
+    regionalKnowledge: options?.regionalKnowledge,
     context: "retainer",
   });
   const clubList = reachableClubs.filter((club) => !unavailableClubIds.has(club.id));

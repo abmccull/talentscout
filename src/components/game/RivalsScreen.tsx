@@ -171,7 +171,17 @@ function RivalCard({
             <h3 className="font-editorial text-xl text-[var(--foreground)]">{rival.name}</h3>
             <p className="text-xs text-zinc-400">
               {getClubName(rival.clubId)} &middot;{" "}
-              <span className="capitalize">{rival.specialization}</span>
+              <span>
+                {rival.specialization === "firstTeam"
+                  ? "First Team"
+                  : rival.specialization === "youth"
+                    ? "Youth"
+                    : rival.specialization === "regional"
+                      ? "Regional"
+                      : rival.specialization === "data"
+                        ? "Data"
+                        : rival.specialization}
+              </span>
             </p>
           </div>
           <span
@@ -778,7 +788,7 @@ export function RivalsScreen() {
 
   const getClubName = (clubId: string) => clubs[clubId]?.name ?? "Unknown Club";
   const getPlayerName = (playerId: string) => {
-    const p = players[playerId];
+    const p = players[playerId] ?? unsignedYouth[playerId]?.player;
     return p ? `${p.firstName} ${p.lastName}` : "Unknown Player";
   };
   const navigateToPlayer = (playerId: string) => {

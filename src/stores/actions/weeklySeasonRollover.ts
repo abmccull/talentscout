@@ -933,7 +933,7 @@ export function processWeeklySeasonRollover(
             newState.clubs,
             newState.currentSeason,
             getSeasonLength(newState.fixtures, newState.currentSeason),
-            { leagues: newState.leagues, regionalPresence: newState.regionalPresence },
+            { leagues: newState.leagues, regionalKnowledge: newState.regionalKnowledge },
           );
       if (offers.length > 0) {
         newState = { ...newState, jobOffers: [...newState.jobOffers, ...offers] };

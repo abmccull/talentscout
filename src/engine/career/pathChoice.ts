@@ -145,7 +145,7 @@ export function canChooseCareerPath(
 // ---------------------------------------------------------------------------
 
 type ClubPathMarket = Pick<GameState, "clubs" | "currentSeason" | "currentWeek" | "fixtures" | "jobOffers" | "scout" | "seed">
-  & Partial<Pick<GameState, "leagues" | "regionalPresence">>;
+  & Partial<Pick<GameState, "leagues" | "regionalKnowledge">>;
 
 export function getClubPathOpening(state: ClubPathMarket): {
   offer: JobOffer | undefined;
@@ -162,7 +162,7 @@ export function getClubPathOpening(state: ClubPathMarket): {
     currentSeason,
     scout.careerTier,
     getSeasonLength(state.fixtures, currentSeason),
-    { leagues: state.leagues, regionalPresence: state.regionalPresence },
+    { leagues: state.leagues, regionalKnowledge: state.regionalKnowledge },
   );
   const opening = existing ?? generatedOffers[0];
   // Initial path choice has no signing payout, including in imported higher-tier careers.

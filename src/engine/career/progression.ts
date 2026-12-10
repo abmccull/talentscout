@@ -703,7 +703,7 @@ function calculateYouthSpecialistBonus(ctx: TierReviewContext): number {
  */
 export interface JobOfferMarketOptions {
   leagues?: Record<string, League>;
-  regionalPresence?: GameState["regionalPresence"];
+  regionalKnowledge?: GameState["regionalKnowledge"];
 }
 
 export function generateJobOffers(
@@ -811,7 +811,7 @@ function filterCandidateClubs(
   const reachable = filterReachableClubs(Object.values(clubs), {
     scout: { ...scout, careerTier: targetTier },
     leagues: options?.leagues,
-    regionalPresence: options?.regionalPresence,
+    regionalKnowledge: options?.regionalKnowledge,
     context: "job",
   });
   return reachable.filter((club) => {

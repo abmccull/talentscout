@@ -8,9 +8,9 @@ export type ClubEligibilityContext =
   | "consulting";
 
 export interface ClubReachabilityOptions {
-  scout: Pick<Scout, "careerTier" | "homeCountry" | "nationality" | "currentCountry">;
+  scout: Pick<Scout, "careerTier" | "homeCountry" | "nationality">;
   leagues?: Record<string, League>;
-  regionalPresence?: GameState["regionalPresence"];
+  regionalKnowledge?: GameState["regionalKnowledge"];
   context: ClubEligibilityContext;
 }
 
@@ -36,19 +36,12 @@ export function isFullCoverageClub(
   return isFullCoverageLeague(leagues[club.leagueId]);
 }
 
-function getCountryPresenceScores(
+function getCountryKnowledgeScore(
   countryKey: string | undefined,
-  regionalPresence?: GameState["regionalPresence"],
-): { operationalPresence: number; regionalKnowledge: number } {
-  if (!countryKey || !regionalPresence) {
-    return { operationalPresence: 0, regionalKnowledge: 0 };
-  }
-  const entry = regionalPresence[countryKey];
-  if (!entry) return { operationalPresence: 0, regionalKnowledge: 0 };
-  return {
-    operationalPresence: entry.operationalPresence ?? 0,
-    regionalKnowledge: entry.regionalKnowledge ?? 0,
-  };
+  regionalKnowledge?: GameState["regionalKnowledge"],
+): number {
+  if (!countryKey) return 0;
+  return regionalKnowledge?.[countryKey]?.knowledgeLevel ?? 0;
 }
 
 /**
@@ -60,14 +53,13 @@ function getCountryPresenceScores(
  *   jobs, retainers, and marketplace demand so scouts are never stranded at
  *   non-simulated overseas clubs or inflated by 190 unreachable foreign buyers.
  * - At Tier 3+, overseas abstract leagues unlock once the scout builds real
- *   operational presence (jobs/retainers/consulting) or regional knowledge
- *   (marketplace) in that country. Contact-only pools never offer club jobs.
+ *   regional knowledge in that country. Contact-only pools never offer club jobs.
  */
 export function isReachableClubForScout(
   club: Pick<Club, "leagueId">,
   options: ClubReachabilityOptions,
 ): boolean {
-  const { scout, leagues, regionalPresence, context } = options;
+  const { scout, leagues, regionalKnowledge, context } = options;
   if (!leagues || Object.keys(leagues).length === 0) return true;
 
   const league = leagues[club.leagueId];
@@ -80,19 +72,16 @@ export function isReachableClubForScout(
   if (scout.careerTier < OVERSEAS_JOB_MIN_TIER) return false;
 
   const countryKey = normalizeCountryKey(league.country);
-  const { operationalPresence, regionalKnowledge } = getCountryPresenceScores(
+  const countryScore = getCountryKnowledgeScore(
     countryKey,
-    regionalPresence,
+    regionalKnowledge,
   );
 
   if (context === "marketplace") {
-    return (
-      operationalPresence >= OVERSEAS_MARKETPLACE_KNOWLEDGE_THRESHOLD
-      || regionalKnowledge >= OVERSEAS_MARKETPLACE_KNOWLEDGE_THRESHOLD
-    );
+    return countryScore >= OVERSEAS_MARKETPLACE_KNOWLEDGE_THRESHOLD;
   }
 
-  return operationalPresence >= OVERSEAS_PRESENCE_THRESHOLD;
+  return countryScore >= OVERSEAS_PRESENCE_THRESHOLD;
 }
 
 /**

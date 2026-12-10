@@ -270,7 +270,8 @@ function deriveEmergentTitle(authority: CareerFingerprintAuthority): string | un
     behavior.reportsSubmitted >= 6
     || behavior.marketplaceSales >= 6
     || behavior.youthPlacements >= 2
-    || authority.careerTier >= 2
+    || behavior.activeRetainers >= 1
+    || behavior.warningsOrFirings >= 2
     || authority.activeRecovery;
   if (!hasCareerTrackRecord) return undefined;
 
@@ -438,7 +439,7 @@ export function deriveCareerFingerprintAuthority(
     | 'contacts'
     | 'finances'
     | 'npcScouts'
-  > & Partial<Pick<GameState, 'reports' | 'alumniRecords' | 'placementReports' | 'performanceReviews' | 'rivals'>>,
+  > & Partial<Pick<GameState, 'reports' | 'alumniRecords' | 'placementReports' | 'performanceReviews' | 'rivalScouts'>>,
 ): CareerFingerprintAuthority {
   const territory = safeTerritorySnapshot(state);
   const activeOrganizationId = state.rivalOrganizationState.currentPressure.sourceOrganizationId;
@@ -465,7 +466,7 @@ export function deriveCareerFingerprintAuthority(
   const warningsOrFirings = (state.performanceReviews ?? []).filter(
     (review) => review.outcome === 'warning' || review.outcome === 'fired',
   ).length;
-  const rivalList = Object.values(state.rivals ?? {});
+  const rivalList = Object.values(state.rivalScouts ?? {});
   const rivalWins = rivalList.reduce((sum, rival) => sum + (rival.lossesToPlayer ?? 0), 0);
   const rivalLosses = rivalList.reduce((sum, rival) => sum + (rival.winsAgainstPlayer ?? 0), 0);
 

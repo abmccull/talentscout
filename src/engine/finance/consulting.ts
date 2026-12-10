@@ -81,7 +81,7 @@ export function generateConsultingOffers(
   seasonLength = LEGACY_SEASON_LENGTH_WEEKS,
   options?: {
     leagues?: Record<string, League>;
-    regionalPresence?: GameState["regionalPresence"];
+    regionalKnowledge?: GameState["regionalKnowledge"];
   },
 ): ConsultingContract[] {
   if (scout.careerPath !== "independent") return [];
@@ -93,7 +93,7 @@ export function generateConsultingOffers(
   const clubList = filterReachableClubs(Object.values(clubs), {
     scout,
     leagues: options?.leagues,
-    regionalPresence: options?.regionalPresence,
+    regionalKnowledge: options?.regionalKnowledge,
     context: "consulting",
   });
   if (clubList.length === 0) return [];

@@ -556,9 +556,9 @@ function generateBidsForListing(
       : 1.0;
 
     const existingRel = clientRelationships.find((cr) => cr.clubId === club.id);
-    const saturationFactor = existingRel && existingRel.reportsPurchased >= 6
+    const saturationFactor = existingRel && existingRel.totalReportsDelivered >= 6
       ? 0.5
-      : existingRel && existingRel.reportsPurchased >= 3
+      : existingRel && existingRel.totalReportsDelivered >= 3
         ? 0.72
         : 1.0;
 
@@ -757,7 +757,7 @@ export function processMarketplaceBids(
   audienceFor?: (report: ScoutReport, targetId: string | undefined, exclusive: boolean) => { targetClubId?: string; restriction?: string },
   reachability?: {
     leagues?: Record<string, League>;
-    regionalPresence?: GameState["regionalPresence"];
+    regionalKnowledge?: GameState["regionalKnowledge"];
   },
 ): { finances: FinancialRecord; inboxMessages: InboxMessage[] } {
   let updatedFinances = finances;
@@ -789,7 +789,7 @@ export function processMarketplaceBids(
           isReachableClubForScout(club, {
             scout,
             leagues: reachability.leagues,
-            regionalPresence: reachability.regionalPresence,
+            regionalKnowledge: reachability.regionalKnowledge,
             context: "marketplace",
           })),
       )

@@ -445,14 +445,14 @@ function outcomeFromFact({ kind, value: payload }: OutcomeFact): OutcomePresenta
     case "CareerCrossroadsOutcome": {
       const succeeded = safeBoolean(value, "succeeded");
       const reputationDelta = safeNumber(value, "reputationDelta");
-      if (succeeded === undefined && reputationDelta === undefined) return undefined;
+      const outcomeSummary = safeString(value, "summary") ?? safeString(value, "outcome") ?? safeString(value, "choice");
       return {
         headline: "Career crossroads outcome",
-        body: succeeded === undefined
-          ? "The outcome file records a reputation impact."
-          : succeeded
-            ? "The recorded career gamble succeeded."
-            : "The recorded career gamble failed.",
+        body: succeeded === true
+          ? outcomeSummary || "The recorded career gamble succeeded."
+          : succeeded === false
+            ? outcomeSummary || "The recorded career gamble failed."
+            : outcomeSummary || "The career crossroads decision reshaped your trajectory.",
         details: recordedDelta("Reputation impact", reputationDelta),
         tone: succeeded === true ? "positive" : succeeded === false ? "negative" : "neutral",
       };
@@ -499,14 +499,90 @@ function outcomeFromFact({ kind, value: payload }: OutcomeFact): OutcomePresenta
         : undefined;
       return activity ? { headline: "Case opportunity used", body: `${activity} took up the opportunity before it closed.`, tone: "neutral" } : undefined;
     }
-    case "AgencyDilemmaReckoning":
-      return safeString(value, "stage") === "reckoning"
-        ? { headline: "Agency choice reviewed", body: "The first follow-up on this agency choice was recorded.", tone: "neutral" }
-        : undefined;
-    case "AgencyDilemmaCallback":
-      return safeString(value, "stage") === "callback"
-        ? { headline: "Agency choice revisited", body: "The later follow-up on this agency choice was recorded.", tone: "neutral" }
-        : undefined;
+    case "AgencyDilemmaReckoning": {
+      const dilemmaId = safeString(value, "dilemmaId");
+      const optionId = safeString(value, "optionId");
+      const stage = safeString(value, "stage");
+      if (stage && stage !== "reckoning") return undefined;
+      return {
+        headline: dilemmaId ? `${humanize(dilemmaId)} reviewed` : "Agency choice reviewed",
+        body: optionId
+          ? `Your ${humanize(optionId).toLowerCase()} stance produced its first recorded agency reckoning.`
+          : "The first follow-up on this agency choice was recorded.",
+        details: recordedDelta("Reputation impact", safeNumber(value, "reputationDelta")),
+        tone: "neutral",
+      };
+    }
+    case "AgencyDilemmaCallback": {
+      const dilemmaId = safeString(value, "dilemmaId");
+      const optionId = safeString(value, "optionId");
+      const stage = safeString(value, "stage");
+      if (stage && stage !== "callback") return undefined;
+      return {
+        headline: dilemmaId ? `${humanize(dilemmaId)} callback` : "Agency choice revisited",
+        body: optionId
+          ? `Stakeholders revisited the downstream fallout of your ${humanize(optionId).toLowerCase()} call.`
+          : "The later follow-up on this agency choice was recorded.",
+        details: recordedDelta("Reputation impact", safeNumber(value, "reputationDelta")),
+        tone: "neutral",
+      };
+    }
+    case "activeCareerFrontResponse": {
+      const posture = safeString(value, "posture") ?? safeString(value, "response") ?? (typeof payload === "string" ? payload : undefined);
+      const front = safeString(value, "front") ?? safeString(value, "frontId");
+      return {
+        headline: front ? `${humanize(front)} response recorded` : "Career front response recorded",
+        body: posture
+          ? `You answered this career front with a ${humanize(posture).toLowerCase()} posture, shifting how key stakeholders read your priorities.`
+          : "Your response to this active career front was recorded in your permanent ledger.",
+        details: recordedDelta("Reputation impact", safeNumber(value, "reputationDelta")),
+        tone: "neutral",
+      };
+    }
+    case "LateCareerDilemmaOutcome": {
+      const choice = safeString(value, "choice") ?? safeString(value, "optionId") ?? (typeof payload === "string" ? payload : undefined);
+      const repDelta = safeNumber(value, "reputationDelta");
+      return {
+        headline: "Late-career turning point resolved",
+        body: choice
+          ? `Your ${humanize(choice).toLowerCase()} call reshaped the closing chapter of your scouting record.`
+          : "Your late-career decision settled and left a lasting mark on your legacy.",
+        details: recordedDelta("Reputation impact", repDelta),
+        tone: repDelta !== undefined ? (repDelta > 0 ? "positive" : repDelta < 0 ? "negative" : "neutral") : "neutral",
+      };
+    }
+    case "SeasonalEventResolution": {
+      const eventName = safeString(value, "eventName") ?? "Seasonal turning point";
+      const choiceLabel = safeString(value, "choiceLabel");
+      const cost = safeNumber(value, "cost");
+      const trustChange = safeNumber(value, "trustChange");
+      return {
+        headline: `${eventName} settled`,
+        body: choiceLabel
+          ? `You backed “${choiceLabel}”, locking in its seasonal reputation, workload, and relationship consequences.`
+          : "Your seasonal decision was recorded and carried into the weekly cycle.",
+        details: [
+          ...(cost && cost > 0 ? [`Commitment cost: £${Math.round(cost).toLocaleString("en-GB")}`] : []),
+          ...recordedDelta("Contact trust impact", trustChange),
+        ],
+        tone: trustChange !== undefined && trustChange < 0 ? "mixed" : "neutral",
+      };
+    }
+    case "RelationshipConflictOutcome":
+    case "relationshipConflict":
+    case "relationshipConflictResolved": {
+      const summary = safeString(value, "summary") ?? safeString(value, "outcome") ?? (typeof payload === "string" ? payload : undefined);
+      const posture = safeString(value, "posture") ?? safeString(value, "resolution");
+      return {
+        headline: "Relationship conflict outcome",
+        body: summary
+          || (posture
+            ? `The conflict settled on a ${humanize(posture).toLowerCase()} line, reshaping trust across the people involved.`
+            : "The relationship conflict settled and altered stakeholder trust."),
+        details: recordedDelta("Trust impact", safeNumber(value, "trustDelta")),
+        tone: "mixed",
+      };
+    }
     default:
       return undefined;
   }
@@ -734,7 +810,9 @@ function decisionSecondaryEvents(
         (consequence.resolvedAt ?? consequence.dueAt).week,
       ),
       summary: consequence.status === "applied"
-        ? "A promised consequence finally caught up with your career."
+        ? consequence.templateId
+          ? `Follow-up applied: ${humanize(consequence.templateId)}.`
+          : "Linked consequence took effect on your career record."
         : consequence.status === "pending"
           ? "The decision still has a scheduled consequence ahead."
           : `That thread closed as ${humanize(consequence.status).toLowerCase()}.`,
@@ -889,9 +967,9 @@ function decisionStories(source: ConsequenceCinemaSource): CareerStory[] {
         outcome: {
           label: "Resolved outcome",
           dateLabel: dateLabel(outcomeDate.season, outcomeDate.week),
-          headline: presentation?.headline ?? "Decision resolved",
+          headline: presentation?.headline ?? `${humanize(decision.source.kind)} outcome recorded`,
           body: presentation?.body
-            ?? (fallbackBody || "The decision resolved, but no clear public follow-up reached your file."),
+            ?? (fallbackBody || `Your choice (“${selected.label}”) settled with no further public dispute recorded.`),
           details: presentation?.details ?? [],
         },
         callbackLine: selectCareerStoryCallback(
@@ -1078,8 +1156,12 @@ export function buildArchivedDecisionStory(
     outcome: {
       label: "Archived consequence",
       dateLabel: dateLabel(outcomeDate.season, outcomeDate.week),
-      headline: presentation?.headline ?? (record.status === "expired" ? "Decision expired" : "Decision resolved"),
-      body: presentation?.body ?? "The archive confirms the decision. The later case result remains unverified.",
+      headline: presentation?.headline ?? (record.status === "expired"
+        ? `${humanize(record.source.kind)} expired`
+        : `${humanize(record.source.kind)} outcome archived`),
+      body: presentation?.body ?? (record.selectedOptionLabel
+        ? `The archive confirms “${record.selectedOptionLabel}” for ${record.title}. The later case result remains unverified.`
+        : "The archive confirms the decision. The later case result remains unverified."),
       details: [
         ...(presentation?.details ?? []),
         ...archivedReactionDetails(record, castName),
