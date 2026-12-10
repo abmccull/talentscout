@@ -476,7 +476,7 @@ export function tickFreeAgentPool(
           if (agent.status !== "available" || claimedAgentIds.has(agent.playerId)) continue;
           if (agent.releasedFrom === target.club.id) continue;
           const player = state.players[agent.playerId];
-          if (!player) continue;
+          if (!player || player.clubId || player.contractClubId || player.onLoan || player.age < 18) continue;
           if (requireKeeper) {
             if (player.position !== "GK") continue;
             if (availableKeepers < 1 && isKeeperUnavailableNextWeek(player)) continue;
@@ -487,13 +487,13 @@ export function tickFreeAgentPool(
             || registered < COMPETITIVE_REGISTERED_FLOOR
             || seniors < COMPETITIVE_SENIOR_FLOOR;
           // Depth/GK emergencies may temporarily exceed wage budget so a funded
-          // club is not stranded one body short; signing bonus cash still gates.
+          // club is not stranded one body short; align upfront check with playerLifecycle.
           const affordability = assessClubAffordabilityFromContext(entry, {
             upfrontCost: agent.signingBonusExpectation,
-            weeklyWageCommitment: emergencyDepth ? 0 : agent.wageExpectation,
+            weeklyWageCommitment: Math.max(100, agent.wageExpectation),
           });
           const canPay = emergencyDepth
-            ? affordability.remainingBudgetAfterReserve >= 0
+            ? (agent.signingBonusExpectation === 0 || affordability.remainingBudgetAfterReserve >= 0)
             : affordability.affordable;
           if (!canPay) continue;
           // Missing keepers may recruit outside ordinary reputation bands; depth

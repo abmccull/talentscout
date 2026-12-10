@@ -108,9 +108,9 @@ export function repairCompetitiveRosterGaps(state: GameState, rng: RNG, openingW
         if (agent.releasedFrom === target.club.id) continue;
         const player = state.players[agent.playerId];
         if (!player) continue;
-        if (player.clubId || player.contractClubId || player.onLoan) continue;
+        if (player.clubId || player.contractClubId || player.onLoan || player.age < 18) continue;
         if (!emergency && (player.injured ||
-          (state.disciplinaryRecords?.[player.id]?.suspensionWeeksRemaining ?? 0) > 0 || player.age < 18)) continue;
+          (state.disciplinaryRecords?.[player.id]?.suspensionWeeksRemaining ?? 0) > 0)) continue;
         if ((player.position === "GK") !== requireKeeper) continue;
         if (requireKeeper && availableKeepers < 1 && !isPlayerAvailable(player)) continue;
         const entry = affordabilityContext[target.club.id];
