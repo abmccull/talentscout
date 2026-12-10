@@ -187,6 +187,7 @@ export function SettingsPreferences() {
               <p className="text-sm font-medium text-zinc-300">Interface scale</p>
               <RadioGroup<AppSettings["fontSize"]>
                 name="fontSize"
+                ariaLabel="Interface scale"
                 value={settings.fontSize}
                 onChange={(value) => setSetting("fontSize", value)}
                 options={[
@@ -201,6 +202,7 @@ export function SettingsPreferences() {
               <p className="text-sm font-medium text-zinc-300">Background detail</p>
               <RadioGroup<AppSettings["backgroundIntensity"]>
                 name="backgroundIntensity"
+                ariaLabel="Background detail"
                 value={settings.backgroundIntensity}
                 onChange={(value) => setSetting("backgroundIntensity", value)}
                 options={[
@@ -218,6 +220,7 @@ export function SettingsPreferences() {
               <p className="text-sm font-medium text-zinc-300">UI contrast</p>
               <RadioGroup<AppSettings["uiContrast"]>
                 name="uiContrast"
+                ariaLabel="UI contrast"
                 value={settings.uiContrast}
                 onChange={(value) => setSetting("uiContrast", value)}
                 options={[

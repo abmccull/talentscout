@@ -29,13 +29,14 @@ export const worldTravelArticles: WikiArticle[] = [
     category: "world-travel",
     order: 0,
     summary:
-      "Scout clubs and prospects in 22 countries across six continents.",
+      "Scout clubs and prospects across the 22-country world catalogue and active career territories.",
     searchText:
-      `The scouting world covers 22 countries across six continents. ${COUNTRY_ROWS.map(([continent, countries]) => `${continent}: ${countries}`).join(". ")}. The leagues selected at career creation have full fixture schedules. Other countries are talent pools with clubs and prospects. Visits, reports and local contacts build familiarity.`,
+      `The full world catalogue spans 22 countries across six continents; each career exposes the countries with generated leagues or active talent pools on your World map. ${COUNTRY_ROWS.map(([continent, countries]) => `${continent}: ${countries}`).join(". ")}. The leagues selected at career creation have full fixture schedules. Other countries are talent pools with clubs and prospects. Visits, reports and local contacts build familiarity.`,
     content: (
       <SectionBlock>
         <Para>
-          The scouting world covers <Tag color="emerald">22 countries</Tag> across six continents.
+          The full world catalogue covers <Tag color="emerald">22 countries</Tag> across six continents;
+          each career exposes the countries with generated leagues or active talent pools on your World map.
           The leagues you select at career creation have full fixture schedules. Other countries
           have clubs and prospects you can scout.
         </Para>

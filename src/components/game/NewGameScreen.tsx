@@ -292,9 +292,9 @@ const YOUTH_SKILL_PRESETS: Array<{
     name: "Field Investigator",
     description: "A flexible evidence-gatherer with no dominant blind spot.",
     scoutingEdge: "Build broader evidence profiles with fewer blind spots, though certainty develops more slowly.",
-    originId: "video-analyst",
+    originId: "academy-apprentice",
     flawId: "travel-worn",
-    doctrineId: "contrarian-eye",
+    doctrineId: "evidence-first",
     allocations: {
       technicalEye: 2,
       physicalAssessment: 1,

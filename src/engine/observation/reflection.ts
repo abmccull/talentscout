@@ -361,6 +361,35 @@ function describePlayerFocus(session: ObservationSession): string {
   const focusedPlayers = session.players.filter((player) => player.focusedPhases.length > 0)
     .sort((left, right) => right.focusedPhases.length - left.focusedPhases.length);
   if (focusedPlayers.length === 0) {
+    const fieldworkCounts = new Map<string, { name: string; count: number }>();
+    const addName = (playerId: string | undefined, fallbackName?: string) => {
+      if (!playerId) return;
+      const resolvedName = session.players.find((p) => p.playerId === playerId)?.name
+        ?? session.fieldAccount?.participants.find((p) => p.playerId === playerId)?.label
+        ?? fallbackName;
+      if (!resolvedName) return;
+      const existing = fieldworkCounts.get(playerId);
+      fieldworkCounts.set(playerId, { name: resolvedName, count: (existing?.count ?? 0) + 1 });
+    };
+    for (const window of session.fieldAccount?.witnessed ?? []) {
+      if (window.focus !== null) {
+        const shirt = session.fieldAccount?.participants.find((p) => p.alias === window.focus);
+        addName(shirt?.playerId, shirt?.label);
+      }
+    }
+    for (const mark of session.eyeTestMarks ?? []) {
+      if (!mark.contextual) addName(mark.playerId);
+    }
+    if (fieldworkCounts.size === 0 && session.eyeTestFollowUp?.playerId) {
+      addName(session.eyeTestFollowUp.playerId);
+    }
+    const ranked = [...fieldworkCounts.values()].sort((a, b) => b.count - a.count);
+    if (ranked.length === 1) {
+      return `Your direct watch centered on ${ranked[0].name} across this visit.`;
+    }
+    if (ranked.length > 1) {
+      return `You split direct attention across ${ranked.length} players, led by ${ranked[0].name}.`;
+    }
     return "No player received recorded direct focus during this session.";
   }
   const primary = focusedPlayers[0];

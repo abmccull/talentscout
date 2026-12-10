@@ -563,12 +563,18 @@ export const useTutorialStore = create<TutorialState>((set, get) => ({
   },
 
   skipTutorial() {
+    const { currentSequence, completedSequences } = get();
+    const nextCompleted = currentSequence
+      ? new Set(completedSequences).add(currentSequence)
+      : completedSequences;
     set({
+      completedSequences: nextCompleted,
       currentSequence: null,
       currentStep: 0,
       tutorialActive: false,
       pendingSequence: null,
     });
+    persistAll(get());
   },
 
   dismissForever() {

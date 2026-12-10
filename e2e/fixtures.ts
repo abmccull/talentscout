@@ -410,8 +410,8 @@ export class GamePage {
       if (calendarResult === "clicked") break;
 
       const completeResult = await this.activateVisibleButton([
-        "Complete the week and process results",
         "Complete Week",
+        "Complete the week and process results",
       ]);
       if (completeResult === "disabled") {
         await this.page.waitForTimeout(250);
@@ -422,7 +422,7 @@ export class GamePage {
         continue;
       }
 
-      const nextDayResult = await this.activateVisibleButton(["Advance to next day", "Next Day"]);
+      const nextDayResult = await this.activateVisibleButton(["Next Day", "Advance to next day"]);
       if (nextDayResult === "disabled") {
         await this.page.waitForTimeout(250);
         continue;

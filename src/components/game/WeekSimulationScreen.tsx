@@ -540,7 +540,7 @@ export function DayCard({
                         ))}
                       </div>
                       <p className="text-xs text-amber-200" role="status">
-                        Choose an approach to continue. Skip to Results follows your standing instructions and locks in the tradeoff.
+                        Choose today’s approach to continue one day at a time or skip to results.
                       </p>
                     </div>
                   )}
@@ -990,7 +990,7 @@ function WeekSimulation({ reducedMotionSetting }: { reducedMotionSetting: boolea
                   size="lg"
                   className="min-h-11 w-full bg-[color:var(--primary)] text-[color:var(--primary-foreground)] hover:bg-[color:var(--primary)]/90 sm:w-auto"
                   onClick={advanceDayWithFeedback}
-                  aria-label="Complete the week and process results"
+                  title="Complete the week and process results"
                   disabled={interactionPending || isAdvancingWeek}
                 >
                   {isAdvancingWeek ? "Simulating…" : "Complete Week"}
@@ -1001,7 +1001,7 @@ function WeekSimulation({ reducedMotionSetting }: { reducedMotionSetting: boolea
                     size="lg"
                     className="min-h-11 w-full bg-[color:var(--primary)] text-[color:var(--primary-foreground)] hover:bg-[color:var(--primary)]/90 sm:w-auto"
                     onClick={advanceDayWithFeedback}
-                    aria-label="Advance to next day"
+                    title="Advance to next day"
                     disabled={interactionPending || isAdvancingWeek}
                   >
                     Next Day
@@ -1011,8 +1011,8 @@ function WeekSimulation({ reducedMotionSetting }: { reducedMotionSetting: boolea
                     variant="outline"
                     className="min-h-11 w-full border-zinc-600 bg-black/25 sm:w-auto"
                     onClick={fastForwardWithFeedback}
-                    aria-label="Skip remaining days and complete the week"
-                    disabled={isAdvancingWeek}
+                    title="Skip remaining days and complete the week"
+                    disabled={interactionPending || isAdvancingWeek}
                   >
                     Skip to Results
                   </Button>

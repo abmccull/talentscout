@@ -293,6 +293,7 @@ export function GameLayout({
     autosaveError,
     solvency,
     saveRecoveryNotice,
+    hasActiveWeekSimulation,
     hasGame,
     currentWeek,
     currentSeason,
@@ -321,6 +322,7 @@ export function GameLayout({
       autosaveError: state.autosaveError,
       solvency: gameState?.finances?.agencySolvency,
       saveRecoveryNotice: state.saveRecoveryNotice,
+      hasActiveWeekSimulation: state.weekSimulation !== null,
       hasGame: gameState !== null,
       currentWeek: gameState?.currentWeek ?? 0,
       currentSeason: gameState?.currentSeason ?? 0,
@@ -581,7 +583,7 @@ export function GameLayout({
 
       {!watchChrome && (
       <>
-      <header className="fixed inset-x-0 top-0 z-30 grid min-h-14 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-1 border-b border-white/10 bg-[#0b0e12]/95 px-2 backdrop-blur md:hidden">
+      <header className="fixed inset-x-0 top-0 z-30 grid min-h-[56px] grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-1 border-b border-white/10 bg-[#0b0e12]/95 px-2 backdrop-blur md:hidden">
         <div className="flex items-center">
           <button
             ref={menuButtonRef}
@@ -615,7 +617,7 @@ export function GameLayout({
           >
             <Bell size={20} aria-hidden="true" />
             {unreadCount > 0 && (
-              <span className="absolute right-1.5 top-1.5 min-w-4 rounded-full bg-amber-400 px-1 text-center text-eyebrow font-bold leading-4 text-zinc-950">
+              <span className="pointer-events-none absolute right-0.5 top-0.5 flex min-w-[18px] items-center justify-center rounded-full bg-amber-400 px-1 py-0.5 text-[10px] font-bold leading-none text-zinc-950 ring-2 ring-[#0b0e12]">
                 {unreadCount > 9 ? "9+" : unreadCount}
               </span>
             )}
@@ -817,7 +819,7 @@ export function GameLayout({
         <nav
           ref={mobileNavRef}
           aria-label="Youth Scout workspace"
-          className="fixed inset-x-0 bottom-0 z-30 flex min-h-[calc(4rem+env(safe-area-inset-bottom))] flex-wrap border-t border-white/10 bg-[#0b0e12]/98 px-[4px] pb-[env(safe-area-inset-bottom)] text-xs backdrop-blur md:hidden"
+          className="fixed inset-x-0 bottom-0 z-30 flex min-h-[calc(64px+env(safe-area-inset-bottom))] flex-nowrap items-stretch gap-0.5 overflow-x-auto border-t border-white/10 bg-[#0b0e12]/98 px-1 pb-[env(safe-area-inset-bottom)] text-xs backdrop-blur md:hidden"
         >
           {youthWorkspaceItems.map(({ screen, label, icon: Icon }) => {
             const isActive = activeNavScreen === screen;
@@ -830,7 +832,7 @@ export function GameLayout({
                 disabled={isTutorialLocked}
                 title={isTutorialLocked ? "Finish the highlighted tutorial step first" : undefined}
                 aria-current={isActive ? "page" : undefined}
-                className={`flex min-h-[44px] min-w-[min(44px,100%)] max-w-full flex-[1_0_auto] flex-col items-center justify-center gap-1 rounded-md px-0.5 py-[4px] text-xs font-semibold transition focus-visible:outline focus-visible:outline-2 ${firstHourFocus} ${
+                className={`flex min-h-[44px] min-w-[50px] shrink-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-md px-1.5 py-1 text-xs font-semibold transition focus-visible:outline focus-visible:outline-2 ${firstHourFocus} ${
                   isTutorialLocked
                     ? "cursor-not-allowed text-zinc-600 opacity-40"
                     : isActive
@@ -838,8 +840,8 @@ export function GameLayout({
                       : "text-zinc-400 hover:bg-white/5 hover:text-white"
                 }`}
               >
-                <Icon size={18} aria-hidden="true" />
-                <span className="max-w-full text-center leading-tight [overflow-wrap:break-word]">{label}</span>
+                <Icon size={18} className="shrink-0" aria-hidden="true" />
+                <span className="whitespace-nowrap text-center leading-tight">{label}</span>
               </button>
             );
           })}
@@ -855,9 +857,26 @@ export function GameLayout({
         className={`relative min-w-0 flex-1 overflow-x-clip lg:overflow-auto bg-[var(--background)] focus:outline-none ${
           watchChrome
             ? "pt-12"
-            : `game-mobile-safe-scroll pt-14 md:pt-0 ${useYouthEarlyAccessNav ? "pb-[var(--game-mobile-nav-clearance,calc(5rem+env(safe-area-inset-bottom)))] md:pb-0" : ""}`
+            : `game-mobile-safe-scroll pt-[56px] md:pt-0 ${useYouthEarlyAccessNav ? "pb-[var(--game-mobile-nav-clearance,calc(76px+env(safe-area-inset-bottom)))] md:pb-0" : ""}`
         }`}
       >
+        {!watchChrome && hasActiveWeekSimulation && currentScreen !== "weekSimulation" && (
+          <aside
+            aria-label="Week in progress"
+            className="flex flex-wrap items-center justify-between gap-2 border-b border-[color:var(--primary)]/35 bg-[color:var(--primary)]/12 px-4 py-2 text-sm text-white"
+          >
+            <p className="min-w-0">
+              <strong>Week {currentWeek} in progress.</strong> Your week simulation is paused while you inspect other screens.
+            </p>
+            <button
+              type="button"
+              onClick={() => setScreen("weekSimulation")}
+              className="min-h-11 shrink-0 rounded-md bg-[color:var(--primary)] px-3 py-1.5 text-xs font-semibold text-[color:var(--primary-foreground)] transition hover:opacity-90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-white"
+            >
+              Resume Week
+            </button>
+          </aside>
+        )}
         {saveRecoveryNotice && (
           <div className="flex items-center justify-between gap-3 bg-amber-950 px-4 py-2.5 text-sm text-amber-100">
             <p role="status">
@@ -867,7 +886,7 @@ export function GameLayout({
               type="button"
               onClick={() => useGameStore.setState({ saveRecoveryNotice: null })}
               aria-label="Dismiss recovery notice"
-              className="min-h-11 shrink-0 rounded px-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-white"
+              className="flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded px-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-white"
             >
               <X size={16} aria-hidden="true" />
             </button>
@@ -883,11 +902,12 @@ export function GameLayout({
               <span className="font-semibold">Autosave failed:</span> {autosaveError}
             </span>
             <button
+              type="button"
               onClick={() => useGameStore.setState({ autosaveError: null })}
               aria-label="Dismiss autosave error"
-              className="shrink-0 rounded p-0.5 text-red-200 transition hover:bg-red-800 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-white"
+              className="flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded text-red-200 transition hover:bg-red-800 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-white"
             >
-              <X size={14} aria-hidden="true" />
+              <X size={16} aria-hidden="true" />
             </button>
           </div>
         )}

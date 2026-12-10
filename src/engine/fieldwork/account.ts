@@ -232,13 +232,15 @@ export function revealFieldVisit(session: ObservationSession, recent: readonly s
     (i) => (!laterCatalogue || getFieldworkProblem(i.problemId)) && (visit.nextArea ? openingFieldArea(i.problemId) === visit.nextArea
       : focus === null || [i.actorId, i.partnerId, i.opponentId].includes(String(focus))),
   );
+  const witnessedProblemIds = visit.witnessed.flatMap((window) =>
+    window.facts.flatMap((f) => (f.problemId ? [f.problemId] : [])),
+  );
   const i =
     eligible[
       chooseFieldworkCandidate(
         eligible.map((row) => row.problemId),
         recent,
-        focus === null && !session.fieldVisitReturn && !session.eyeTestFollowUp
-          ? visit.witnessed.flatMap(window => window.facts.flatMap(fact => fact.problemId ? [fact.problemId] : [])) : [],
+        witnessedProblemIds,
       )
     ];
   const sourceId = visit.sourceId;

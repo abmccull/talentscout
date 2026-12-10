@@ -30,19 +30,24 @@ const MAX_NESTING_DEPTH = 3;
  * Example: "Your [[reputation]] determines your [[career-tier]]."
  */
 function renderDefinition(text: string): React.ReactNode {
-  const parts = text.split(/(\[\[[^\]]+\]\])/g);
+  const parts = text.split(/(\[\[[^\]]+\]\][a-z]*)/g);
   if (parts.length === 1) return text;
 
   return parts.map((part, i) => {
-    const match = part.match(/^\[\[([^\]]+)\]\]$/);
+    const match = part.match(/^\[\[([^\]]+)\]\]([a-z]*)$/);
     if (match) {
       const key = match[1];
+      const suffix = match[2] ?? "";
       const concept = getGameConcept(key);
       if (concept) {
-        return <GameTerm key={i} conceptKey={key} />;
+        return (
+          <GameTerm key={i} conceptKey={key}>
+            {concept.label}{suffix}
+          </GameTerm>
+        );
       }
       // Unknown concept key — render as plain text
-      return key;
+      return `${key}${suffix}`;
     }
     return part;
   });

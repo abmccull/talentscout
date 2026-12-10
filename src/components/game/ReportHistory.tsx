@@ -2042,7 +2042,7 @@ export function ReportHistory() {
                         </p>
                         <div className="mt-2 flex flex-wrap gap-3 text-xs text-zinc-500">
                           <span>{entry.notes.length} note{entry.notes.length === 1 ? "" : "s"}</span>
-                          <span>{entry.hypotheses.length} hypothesis{entry.hypotheses.length === 1 ? "" : "es"}</span>
+                          <span>{entry.hypotheses.length} {entry.hypotheses.length === 1 ? "hypothesis" : "hypotheses"}</span>
                           {gutFeeling ? (
                             <span className="text-amber-400/80">
                               Gut feel: {Math.round(gutFeeling.reliability * 100)}% confidence
