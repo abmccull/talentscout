@@ -5,6 +5,7 @@ import { getSeasonalYouthIntakeMultiplier } from "../core/seasonEventModifiers";
 import { createRNG } from "../rng";
 import { getRunSimulationModifiers } from "../run/worldTraits";
 import { getWorldConditionModifiers } from "../world/worldConditions";
+import { getActiveWorldShockModifiers } from "../world/worldShocks";
 import { countryKeyFromNationality, getCountryDisplayName, normalizeCountryKey } from "@/lib/country";
 import { generateRegionalCohort } from "./generation";
 
@@ -61,14 +62,16 @@ export function regionalIntakeForNextWeek(state: GameState, seasonLength: number
     // The year's football climate affects registration volume. Reactions that improve only
     // this scout's access can influence who they meet later, never who joins the cohort.
     const seasonalYouthMult = getSeasonalYouthIntakeMultiplier(state);
+    const shockYouthMult = getActiveWorldShockModifiers(state).youthIntakeMultiplier;
+    const combinedYouthMult = seasonalYouthMult * shockYouthMult;
     const volume = getWorldConditionModifiers({ worldConditionState: state.worldConditionState }, country.key).discoveryMultiplier
-      * seasonalYouthMult;
+      * combinedYouthMult;
     const count = Math.max(1, Math.min(full ? 14 : 6, Math.round(base * volume)));
     const regions = Object.values(state.subRegions).filter(region =>
       (region.countryKey ?? normalizeCountryKey(region.country)) === country.key).sort((a, b) => a.id.localeCompare(b.id));
     const talent = getDifficultyModifiers(state.difficulty).wonderkidRateMultiplier
       * getRunSimulationModifiers(state.runManifest).youthTalentMultiplier
-      * Math.max(0.9, Math.min(1.15, 1 + (seasonalYouthMult - 1) * 0.25));
+      * Math.max(0.88, Math.min(1.2, 1 + (combinedYouthMult - 1) * 0.25));
     newcomers.push(...generateRegionalCohort(rng, country, state.currentSeason, week, regions, count, talent, "registration"));
   }
   return newcomers;

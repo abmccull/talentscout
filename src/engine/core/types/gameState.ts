@@ -329,6 +329,8 @@ export interface GameState {
   worldConditionState?: import("../../world/worldConditions").WorldConditionState;
   /** Persistent signal, choice, and aftermath arcs spawned by world conditions. */
   worldConditionArcState?: import("../../world/worldConditionArcs").WorldConditionArcState;
+  /** Seed-defining structural world history shocks rolled at opening & mid-career. */
+  worldShocks?: import("../../world/worldShocks").WorldShockRecord[];
 
   // --- First-Team Scouting System ---
 

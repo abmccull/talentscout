@@ -1,5 +1,6 @@
 import type { GameState, TournamentEvent } from "../core/types";
 import { getSeasonalScoutingCostMultiplier } from "../core/seasonEventModifiers";
+import { getActiveWorldShockModifiers } from "../world/worldShocks";
 import { getScoutHomeCountry } from "../world/travel";
 import { deriveRegionalPresence } from "../world/regionalPresence";
 import { getContextualEquipmentBonuses } from "./equipmentBonuses";
@@ -8,7 +9,8 @@ import { getContextualEquipmentBonuses } from "./equipmentBonuses";
 export function getTournamentVisitCosts(state: GameState, competition: TournamentEvent) {
   const costs: { amount: number; description: string; referenceId: string }[] = [];
   if (competition.attended || !state.finances) return costs;
-  const seasonalCostMultiplier = getSeasonalScoutingCostMultiplier(state);
+  const seasonalCostMultiplier = getSeasonalScoutingCostMultiplier(state)
+    * getActiveWorldShockModifiers(state).scoutingCostMultiplier;
   if (competition.travelCost) {
     const presence = deriveRegionalPresence(state, competition.country);
     const equipment = state.finances.equipment;

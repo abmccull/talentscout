@@ -11,6 +11,7 @@ import CareerEraThread from "@/components/game/workspace/CareerEraThread";
 import { YouthActiveCaseBoard } from "@/components/game/workspace/desk/YouthActiveCaseBoard";
 import { PlacementAftercare } from "@/components/game/youth/PlacementAftercare";
 import { TournamentBracketPanel } from "@/components/game/youth/TournamentBracketPanel";
+import { WorldShockBanner } from "@/components/game/world/WorldShockBanner";
 import type { GameState } from "@/engine/core/types";
 import { isYouthFirstHour } from "@/lib/youthFirstHour";
 import { useGameStore } from "@/stores/gameStore";
@@ -136,6 +137,15 @@ export function YouthDeskDashboard({
 
           <MandateDeskNotice state={gameState} open={() => setScreen("calendar")} />
           <ReserveDeadlineEntry state={gameState} />
+          {!firstHour && (
+            <div className="mt-4">
+              <WorldShockBanner
+                worldShocks={gameState.worldShocks}
+                currentSeason={currentSeason}
+                compact
+              />
+            </div>
+          )}
 
           <section aria-labelledby="dashboard-active-case-title" className="mt-5">
             <div className="mb-3 flex flex-wrap items-center justify-between gap-x-3">

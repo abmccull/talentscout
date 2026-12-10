@@ -14,6 +14,7 @@ import { getSeasonLength } from "@/engine/core/gameLoop";
 import { getDifficultyModifiers } from "@/engine/core/difficulty";
 import { generateSeasonAwardsData } from "@/engine/core/seasonAwards";
 import { generateSeasonEvents } from "@/engine/core/seasonEvents";
+import { rollWorldShock } from "@/engine/world/worldShocks";
 import {
   getCurrentTransferWindow,
   initializeTransferWindows,
@@ -1130,6 +1131,20 @@ export function processWeeklySeasonRollover(
         playedFixtures: [],
         completedInteractiveSessions: [],
       };
+
+      // Roll a mid-career structural World History Shock at Season 3 to pivot optimal strategy
+      if (
+        newState.currentSeason === 3
+        && !(newState.worldShocks ?? []).some((s) => s.phase === "midCareer")
+      ) {
+        const midShock = rollWorldShock(newState, "midCareer");
+        newState = {
+          ...newState,
+          clubs: midShock.updatedClubs,
+          worldShocks: [...(newState.worldShocks ?? []), midShock.shock],
+          inbox: [...newState.inbox, midShock.inboxMessage],
+        };
+      }
 
       // Regional registrations occur throughout the year. Clubs take their academy intake at rollover.
       const profiles = getRegionalYouthCountries(newState);

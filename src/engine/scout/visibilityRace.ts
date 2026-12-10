@@ -13,6 +13,7 @@
 import type { GameState } from "../core/types";
 import { addGameWeeks, gameDateOrdinal } from "../core/gameDate";
 import { applyBalanceTransaction } from "../finance/expenses";
+import { getActiveWorldShockModifiers } from "../world/worldShocks";
 
 export type MarketExposureTier =
   | "hidden"
@@ -161,6 +162,7 @@ export function advanceProspectMarketExposureWeekly(
 ): Record<string, number> {
   const next: Record<string, number> = { ...(state.prospectMarketExposure ?? {}) };
   const activeRivals = Object.values(state.rivalScouts ?? {});
+  const shockDrift = getActiveWorldShockModifiers(state).exposureDriftBonus;
 
   for (const youth of Object.values(state.unsignedYouth ?? {})) {
     if (youth.placed || youth.retired) continue;
@@ -177,7 +179,7 @@ export function advanceProspectMarketExposureWeekly(
     if (exclusivity) {
       delta = -3;
     } else {
-      delta += rivalTrackers * 5;
+      delta += rivalTrackers * 5 + shockDrift;
       if (youth.buzzLevel >= 55) delta += 3;
       else if (youth.visibility >= 45) delta += 2;
       else if (trackedByScout) delta += 1;

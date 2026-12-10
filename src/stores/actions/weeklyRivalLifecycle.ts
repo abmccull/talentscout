@@ -22,6 +22,7 @@ import {
   type RivalScoutWeekResult,
 } from "@/engine/rivals";
 import { isProspectExclusivityActive } from "@/engine/scout/visibilityRace";
+import { getActiveWorldShockModifiers } from "@/engine/world/worldShocks";
 import { createRNG } from "@/engine/rng";
 import { reconcileYouthSigningPlacements } from "@/engine/youth/generation";
 import { getRunSimulationModifiers } from "@/engine/run";
@@ -107,6 +108,7 @@ function applyYouthRivalClaims(
     if (!youth) continue;
     const scoutHasInterest = youth.discoveredBy.includes(state.scout.id)
       || scoutInterestPlayerIds.has(youth.player.id);
+    const shockAggressionBonus = getActiveWorldShockModifiers(state).rivalAggressionMultiplier >= 1.15 ? 1 : 0;
     const pressureResult = advanceYouthRivalPressure({
       rival,
       youth,
@@ -114,12 +116,12 @@ function applyYouthRivalClaims(
       season: state.currentSeason,
       scoutHasInterest,
       organizationProgressBonus:
-        organizationResult.pressure.sourceOrganizationId
+        (organizationResult.pressure.sourceOrganizationId
         && organizationResult.state.organizations[
           organizationResult.pressure.sourceOrganizationId
         ]?.memberRivalIds.includes(rival.id)
           ? organizationResult.pressure.youthProgressBonus
-          : 0,
+          : 0) + shockAggressionBonus,
       existingActivities: rivalActivities,
       existingMessages: inbox,
     });

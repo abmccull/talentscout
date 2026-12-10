@@ -17,6 +17,9 @@ import type {
   WorldSeasonHistory,
 } from "@/engine/world/worldHistory";
 import { WorldHistoryComparison } from "@/components/game/WorldHistoryComparison";
+import { WorldShockBanner } from "@/components/game/world/WorldShockBanner";
+import type { WorldShockRecord } from "@/engine/world/worldShocks";
+import { useGameStore } from "@/stores/gameStore";
 import { readArchivedClubSeason, readArchivedPlayerSeason } from "@/engine/world/archivedSeasonSnapshots";
 import { readArchivedClubProfile } from "@/engine/world/worldHistoryClubProfiles";
 import { dossierMarketValue } from "@/components/game/player-profile/playerProfileFormatting";
@@ -29,6 +32,7 @@ interface WorldHistoryDrawerProps {
   leagues: Record<string, League>;
   players: Record<string, Player>;
   retiredPlayers: Record<string, Player>;
+  worldShocks?: WorldShockRecord[];
   onOpenPlayer?: (playerId: string) => void;
 }
 
@@ -137,8 +141,11 @@ export function WorldHistoryDrawer({
   leagues,
   players,
   retiredPlayers,
+  worldShocks,
   onOpenPlayer,
 }: WorldHistoryDrawerProps) {
+  const storeWorldShocks = useGameStore((s) => s.gameState?.worldShocks);
+  const resolvedWorldShocks = worldShocks ?? storeWorldShocks;
   const [open, setOpen] = useState(false);
   const [selectedSeason, setSelectedSeason] = useState<number | null>(null);
   const [archiveView, setArchiveView] = useState<"season" | "comparison">("season");
@@ -247,6 +254,12 @@ export function WorldHistoryDrawer({
             <p id="world-history-description" className="text-meta text-quiet">
               Played results, recorded appearances and resolved moves.
             </p>
+            <div className="mt-3">
+              <WorldShockBanner
+                worldShocks={resolvedWorldShocks}
+                currentSeason={currentSeason}
+              />
+            </div>
 
             {seasons.length > 0 && (
               <div className="world-archive-subjects mt-3 grid gap-2" role="group" aria-label="Archive view">
