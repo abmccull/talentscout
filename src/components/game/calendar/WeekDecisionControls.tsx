@@ -33,7 +33,7 @@ export function WeekDecisionPrompt({ watch, chooseAudience }: { watch?: () => vo
   const heading = useRef<HTMLHeadingElement>(null);
   const decisionId = choice?.id;
   useEffect(() => { if (decisionId) heading.current?.focus(); }, [decisionId]);
-  if (!choice) return null;
+  if (!choice || choice.kind === "touchline") return null;
   const review = () => {
     const store = useGameStore.getState();
     switch (choice.kind) {

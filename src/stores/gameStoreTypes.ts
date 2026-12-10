@@ -336,6 +336,7 @@ export interface GameStoreState {
     optionId: string,
     focusedPlayerIds?: string[],
   ) => void;
+  resolveTouchlineEncounter: (optionId: string) => void;
   advanceDay: () => Promise<void>;
   fastForwardWeek: () => Promise<void>;
 

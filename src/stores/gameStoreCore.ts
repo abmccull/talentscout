@@ -651,6 +651,7 @@ export const useMenuGameStore = create<GameStore>((set, get) => ({
   deferWeekDecision: (...args) => weekActions().deferWeekDecision(...args),
   setPersonalVisit: (...args) => weekActions().setPersonalVisit(...args),
   chooseSimulationInteraction: (...args) => weekActions().chooseSimulationInteraction(...args),
+  resolveTouchlineEncounter: (...args) => weekActions().resolveTouchlineEncounter(...args),
   advanceDay: () => weekActions().advanceDay(),
   fastForwardWeek: () => weekActions().fastForwardWeek(),
   advanceWeekAsync: () => weekActions().advanceWeekAsync(),

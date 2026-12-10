@@ -283,7 +283,9 @@ interface DayCardProps {
   /** All day results for the week — used to gather observations from earlier days of the same event. */
   allDayResults: DayResult[];
   currentDay: number;
+  cashBalance?: number;
   onChooseInteraction?: (choiceId: string, focusedPlayerIds?: string[]) => void;
+  onResolveTouchlineEncounter?: (optionId: string) => void;
   canLaunchInteractiveSession?: boolean;
   interactiveSessionCompleted?: boolean;
   onLaunchInteractiveSession?: () => void;
@@ -320,7 +322,9 @@ export function DayCard({
   fieldSheet,
   allDayResults,
   currentDay,
+  cashBalance,
   onChooseInteraction,
+  onResolveTouchlineEncounter,
   canLaunchInteractiveSession,
   interactiveSessionCompleted,
   onLaunchInteractiveSession,
@@ -376,14 +380,18 @@ export function DayCard({
     || xpEntries.length > 0
     || dayResult.inboxMessages.length > 0
     || dayResult.fatigueChange !== 0;
-  const isConsequenceResolved = !dayResult.interaction
+  const touchlineResolved = !dayResult.touchlineEncounter
+    || Boolean(dayResult.touchlineEncounter.selectedOptionId);
+  const isConsequenceResolved = touchlineResolved && (!dayResult.interaction
     || Boolean(dayResult.interaction.selectedOptionId)
-    || Boolean(interactiveSessionCompleted);
+    || Boolean(interactiveSessionCompleted));
   // The week preview already contains seeded outcome rolls. Narrative must
   // follow the same reveal boundary as the outcome counters below.
   const narrativeParts = isConsequenceResolved
     ? dayResult.narrative.split(/\n\s*\n/).map((part) => part.trim()).filter(Boolean)
-    : ["Choose an approach or complete a live session to reveal this day’s result."];
+    : [!touchlineResolved
+        ? "A touchline moment has interrupted the day. Make your call below."
+        : "Choose an approach or complete a live session to reveal this day’s result."];
 
   const toggleFocusCandidate = (playerId: string) => {
     setPendingFocusIds((prev) => {
@@ -433,6 +441,81 @@ export function DayCard({
                   <p className="text-sm italic text-zinc-400">No activity was scheduled for this day.</p>
                 )}
               </div>
+
+              {dayResult.touchlineEncounter && (
+                <section
+                  aria-labelledby={`touchline-${dayResult.dayIndex}`}
+                  data-testid="touchline-encounter-card"
+                  className="rounded-lg border border-amber-400/40 bg-amber-950/20 p-4"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <Badge variant="outline" className="border-amber-400/40 bg-amber-400/10 text-[11px] font-semibold uppercase tracking-wider text-amber-200">
+                      Touchline Encounter
+                    </Badge>
+                    {dayResult.touchlineEncounter.relatedPlayerName && (
+                      <span className="text-xs text-zinc-300">
+                        Subject: <strong className="font-medium text-white">{dayResult.touchlineEncounter.relatedPlayerName}</strong>
+                      </span>
+                    )}
+                  </div>
+                  <h4 id={`touchline-${dayResult.dayIndex}`} className="mt-2 font-editorial text-xl text-white">
+                    {dayResult.touchlineEncounter.headline}
+                  </h4>
+                  <p className="mt-1.5 text-sm leading-relaxed text-zinc-200">
+                    {dayResult.touchlineEncounter.scene}
+                  </p>
+                  <p className="mt-1.5 text-xs text-amber-200/90">
+                    {dayResult.touchlineEncounter.stakes}
+                  </p>
+
+                  {dayResult.touchlineEncounter.selectedOptionId ? (
+                    <div className="mt-3 rounded-lg border border-emerald-400/30 bg-emerald-500/10 px-3 py-2.5" role="status">
+                      <p className="text-xs font-semibold text-emerald-200">Touchline call recorded</p>
+                      <p className="mt-1 text-xs leading-relaxed text-zinc-200">
+                        {dayResult.touchlineEncounter.outcomeSummary}
+                      </p>
+                    </div>
+                  ) : (
+                    <div className="mt-3 space-y-2">
+                      {dayResult.touchlineEncounter.options.map((opt) => {
+                        const cannotAfford = Boolean(opt.cost && cashBalance !== undefined && cashBalance < opt.cost);
+                        return (
+                          <Button
+                            key={opt.id}
+                            type="button"
+                            variant="outline"
+                            disabled={cannotAfford}
+                            onClick={() => onResolveTouchlineEncounter?.(opt.id)}
+                            className="h-auto min-h-12 w-full justify-start whitespace-normal border-amber-400/30 bg-zinc-950/75 px-3 py-2.5 text-left hover:border-amber-300 hover:bg-amber-400/10 disabled:opacity-50"
+                          >
+                            <span className="block w-full min-w-0">
+                              <span className="flex flex-wrap items-center justify-between gap-2">
+                                <span className="text-xs font-semibold text-white">{opt.label}</span>
+                                {cannotAfford && (
+                                  <span className="text-[11px] font-medium text-red-300">Insufficient funds</span>
+                                )}
+                              </span>
+                              <span className="mt-0.5 block text-[11px] leading-snug text-zinc-300">{opt.description}</span>
+                              {opt.knownTradeoffs.length > 0 && (
+                                <span className="mt-1.5 flex flex-wrap gap-1.5">
+                                  {opt.knownTradeoffs.map((t) => (
+                                    <span
+                                      key={t}
+                                      className="rounded border border-white/10 bg-white/5 px-1.5 py-0.5 text-[10px] text-zinc-200"
+                                    >
+                                      {t}
+                                    </span>
+                                  ))}
+                                </span>
+                              )}
+                            </span>
+                          </Button>
+                        );
+                      })}
+                    </div>
+                  )}
+                </section>
+              )}
 
               {dayResult.interaction && (
                 <section aria-labelledby={`decision-${dayResult.dayIndex}`}>
@@ -721,6 +804,7 @@ function WeekSimulation({ reducedMotionSetting }: { reducedMotionSetting: boolea
   const gameState = useGameStore((s) => s.gameState);
   const advanceDay = useGameStore((s) => s.advanceDay);
   const chooseSimulationInteraction = useGameStore((s) => s.chooseSimulationInteraction);
+  const resolveTouchlineEncounter = useGameStore((s) => s.resolveTouchlineEncounter);
   const fastForwardWeek = useGameStore((s) => s.fastForwardWeek);
   const isAdvancingWeek = useGameStore((s) => s.isAdvancingWeek);
   const weeklyTransactionError = useGameStore((s) => s.weeklyTransactionError);
@@ -729,6 +813,8 @@ function WeekSimulation({ reducedMotionSetting }: { reducedMotionSetting: boolea
   const { playSFX } = useAudio();
   const systemReducedMotion = useReducedMotion();
   const autoPlayWeekSimulation = useSettingsStore((s) => s.autoPlayWeekSimulation);
+  const autoRunRoutineDays = useSettingsStore((s) => s.autoRunRoutineDays);
+  const setSetting = useSettingsStore((s) => s.setSetting);
   const shouldReduceMotion = Boolean(systemReducedMotion) || reducedMotionSetting;
 
   // All hooks must be called before any early return
@@ -741,7 +827,12 @@ function WeekSimulation({ reducedMotionSetting }: { reducedMotionSetting: boolea
   }, [dayResults, currentDay, gameState]);
   const isLastDay = currentDay >= dayResults.length - 1;
   const isComplete = currentDay >= 7;
-  const pausedDecision = gameState?.schedule.decisionProgress?.pauseId && gameState.schedule.decisionProgress.pauseId === nextWeekDecision(gameState, currentDay, currentDayResult)?.id;
+  const activeDecision = gameState ? nextWeekDecision(gameState, currentDay, currentDayResult) : undefined;
+  const pausedDecision = Boolean(
+    activeDecision
+    && activeDecision.kind !== "touchline"
+    && gameState?.schedule.decisionProgress?.pauseId === activeDecision.id,
+  );
   const interactivePlayerPool = useMemo(
     () => buildInteractivePlayerPool(currentDayResult, gameState),
     [currentDayResult, gameState],
@@ -764,16 +855,22 @@ function WeekSimulation({ reducedMotionSetting }: { reducedMotionSetting: boolea
   const canLaunchInteractiveSession = interactiveActivitySupported
     && (interactivePlayerPool.length > 0 || Boolean(activityMode && activityMode !== "fullObservation"))
     && !interactiveSessionCompleted;
+  const touchlinePending = Boolean(
+    currentDayResult?.touchlineEncounter
+    && !currentDayResult.touchlineEncounter.selectedOptionId,
+  );
   // If the interactive session is already completed, the decision is optional
-  const interactionPending = !!currentDayResult?.interaction
+  const interactionPending = touchlinePending || (!!currentDayResult?.interaction
     && !currentDayResult.interaction.selectedOptionId
-    && !interactiveSessionCompleted;
+    && !interactiveSessionCompleted);
   const journeyStatus = weeklyTransactionError
     ? `The week could not be completed. ${weeklyTransactionError}`
     : isAdvancingWeek
     ? "The football world is being simulated. Your completed week is committing now."
     : isComplete
     ? "Week complete. All seven days have resolved."
+    : touchlinePending
+      ? `Viewing ${currentDayResult?.dayName ?? DAY_NAMES[currentDay]}, day ${currentDay + 1} of 7. Touchline encounter requires your decision.`
     : interactionPending
       ? `Viewing ${currentDayResult?.dayName ?? DAY_NAMES[currentDay]}, day ${currentDay + 1} of 7. Decision required before consequences are revealed.`
       : `Viewing ${currentDayResult?.dayName ?? DAY_NAMES[currentDay]}, day ${currentDay + 1} of 7. Consequences revealed.`;
@@ -803,6 +900,11 @@ function WeekSimulation({ reducedMotionSetting }: { reducedMotionSetting: boolea
   const chooseInteractionWithFeedback = (choiceId: string, focusedPlayerIds?: string[]) => {
     playSFX("click");
     chooseSimulationInteraction(choiceId, focusedPlayerIds);
+  };
+
+  const resolveTouchlineWithFeedback = (optionId: string) => {
+    playSFX("click");
+    resolveTouchlineEncounter(optionId);
   };
 
   const advanceDayWithFeedback = useCallback(() => {
@@ -850,8 +952,23 @@ function WeekSimulation({ reducedMotionSetting }: { reducedMotionSetting: boolea
         <ScreenBackground src={currentBg} opacity={0.4} />
         <div className="relative z-10 mx-auto flex min-h-0 w-full max-w-7xl flex-col lg:h-full">
           <header className="mb-4 flex shrink-0 flex-col gap-3 border-b border-[var(--border)] pb-4 sm:flex-row sm:items-end sm:justify-between sm:gap-6">
-            <div>
+            <div className="flex flex-wrap items-center gap-3">
               <h1 className="font-editorial text-2xl text-white sm:text-3xl">Week in Progress</h1>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                aria-pressed={autoRunRoutineDays}
+                onClick={() => setSetting("autoRunRoutineDays", !autoRunRoutineDays)}
+                className={`min-h-9 border text-xs ${
+                  autoRunRoutineDays
+                    ? "border-emerald-400/50 bg-emerald-500/15 text-emerald-200 hover:bg-emerald-500/25"
+                    : "border-zinc-700 bg-zinc-950/60 text-zinc-300 hover:border-zinc-500"
+                }`}
+                title="Automatically resolve routine daily approach prompts via your standing order and stop only for live visits or touchline encounters"
+              >
+                Auto-run routine days: {autoRunRoutineDays ? "On" : "Off"}
+              </Button>
             </div>
             <div className="w-full sm:max-w-xs">
               <p className="mb-2 text-xs text-zinc-400">{isComplete ? "All seven days complete" : "Day " + Math.max(1, Math.min(7, currentDay + 1)) + " of 7"}</p>
@@ -959,7 +1076,9 @@ function WeekSimulation({ reducedMotionSetting }: { reducedMotionSetting: boolea
                         fieldSheet={currentDayResult.activity?.identifiableYouthIds ? interactivePlayerPool : undefined}
                         allDayResults={dayResults}
                         currentDay={currentDay}
+                        cashBalance={gameState?.finances?.balance}
                         onChooseInteraction={chooseInteractionWithFeedback}
+                        onResolveTouchlineEncounter={resolveTouchlineWithFeedback}
                         canLaunchInteractiveSession={canLaunchInteractiveSession}
                         interactiveSessionCompleted={interactiveSessionCompleted}
                         onLaunchInteractiveSession={launchInteractiveSession}
@@ -1020,7 +1139,11 @@ function WeekSimulation({ reducedMotionSetting }: { reducedMotionSetting: boolea
               )}
             </div>
             {!isComplete && interactionPending && (
-              <p className="text-xs leading-relaxed text-zinc-300 sm:max-w-xs sm:text-right">Choose today’s approach to continue one day at a time.</p>
+              <p className="text-xs leading-relaxed text-zinc-300 sm:max-w-xs sm:text-right">
+                {touchlinePending
+                  ? "Resolve the touchline encounter before moving on."
+                  : "Choose today’s approach to continue one day at a time."}
+              </p>
             )}
           </footer>
         </div>

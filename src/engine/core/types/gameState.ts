@@ -280,6 +280,10 @@ export interface GameState {
 
   /** Hidden intel gathered from contacts, keyed by playerId. */
   contactIntel: Record<string, HiddenIntel[]>;
+  /** Prospect market exposure score (0-100) driving First-Mover vs. Certainty visibility race. */
+  prospectMarketExposure?: Record<string, number>;
+  /** Active family/club exclusivity windows earned via Rival Counterplay. */
+  prospectRivalExclusivity?: Record<string, { untilSeason: number; untilWeek: number; rivalBlockedIds?: string[]; clubPitchBoost?: number }>;
 
   // --- Youth Scouting System ---
 

@@ -23,7 +23,7 @@ export interface WeekDecisionProgress {
   pauseId?: string;
 }
 export interface WeekDecision {
-  kind: "family" | "commission" | "coverage" | "job" | "inbox" | "seasonal" | "watch" | "pitch";
+  kind: "family" | "commission" | "coverage" | "job" | "inbox" | "seasonal" | "watch" | "pitch" | "touchline";
   id: string;
   title: string;
   detail: string;
@@ -108,6 +108,17 @@ export function weekOwnerDecision(state: GameState, day: number): WeekDecision |
 
 export function bookedDayDecision(state: GameState, day: number, dayResult?: DayResult): WeekDecision | undefined {
   const deferred = state.schedule.decisionProgress?.deferred ?? [];
+  const encounter = dayResult?.touchlineEncounter;
+  if (encounter && !encounter.selectedOptionId && !deferred.includes("touchline:" + encounter.id)) {
+    return {
+      kind: "touchline",
+      id: "touchline:" + encounter.id,
+      day,
+      target: encounter.id,
+      title: encounter.headline,
+      detail: `${WEEKDAY_NAMES[day]} · ${encounter.stakes}`,
+    };
+  }
   const activity = state.schedule.activities[day];
   if (!activity) return;
   const key = getInteractiveActivityCompletionKey(activity, day);

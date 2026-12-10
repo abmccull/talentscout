@@ -381,6 +381,8 @@ export interface DayResult {
   inboxMessages: InboxMessage[];
   /** Optional interactive choice state for this day. */
   interaction?: DayInteractionState;
+  /** Optional rare, high-stakes pitch-side encounter with permanent state consequences. */
+  touchlineEncounter?: import("../touchlineEncounters").TouchlineEncounterState;
 }
 
 export interface WeekSimulationState {

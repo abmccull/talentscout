@@ -424,6 +424,18 @@ const RIVAL_CAMPAIGN_OUTCOMES: Readonly<Record<string, OutcomePresentation>> = {
 function outcomeFromFact({ kind, value: payload }: OutcomeFact): OutcomePresentation | undefined {
   const value = safeRecord(payload);
   switch (kind) {
+    case "TouchlineEncounterOutcome": {
+      const title = safeString(value, "title")?.trim();
+      const summary = safeString(value, "summary")?.trim();
+      const optionLabel = safeString(value, "optionLabel")?.trim();
+      if (!summary) return undefined;
+      return {
+        headline: title || "Touchline encounter",
+        body: summary,
+        details: optionLabel ? [`Choice made: ${optionLabel}`] : undefined,
+        tone: "neutral",
+      };
+    }
     case "ScoutingSpecialEventOutcome": {
       const outcomeLabel = safeString(value, "outcomeLabel")?.trim();
       const branch = safeString(value, "branch");

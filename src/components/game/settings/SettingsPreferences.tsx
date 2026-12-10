@@ -45,6 +45,7 @@ export function SettingsPreferences() {
       emotionalAudioCues: state.emotionalAudioCues,
       autoOpenCareerDefiningMoments: state.autoOpenCareerDefiningMoments,
       autoPlayWeekSimulation: state.autoPlayWeekSimulation,
+      autoRunRoutineDays: state.autoRunRoutineDays,
       confirmBeforeAdvance: state.confirmBeforeAdvance,
     })),
   );
@@ -253,6 +254,17 @@ export function SettingsPreferences() {
             </h2>
           </CardHeader>
           <CardContent className="space-y-5">
+            <SettingRow
+              title="Auto-run routine days"
+              description="Apply your standing order on routine days and pause only for live visits and high-stakes touchline encounters"
+            >
+              <PillToggle
+                checked={settings.autoRunRoutineDays}
+                onChange={(value) => setSetting("autoRunRoutineDays", value)}
+                label="Toggle auto-run routine days"
+              />
+            </SettingRow>
+
             <SettingRow
               title="Auto-play week simulation"
               description="Advance resolved days automatically after their consequences appear"
