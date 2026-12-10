@@ -551,13 +551,15 @@ export function tickFreeAgentPool(
       const entry = getAffordability()[target.club.id];
       if (!entry) return false;
       const acuteKeeperEmergency = requireKeeper && (keepers < 1 || availableKeepers < 1);
+      const acuteSeniorEmergency = !requireKeeper && (seniors < COMPETITIVE_REGISTERED_FLOOR || registered < COMPETITIVE_REGISTERED_FLOOR);
+      const acuteEmergency = acuteKeeperEmergency || acuteSeniorEmergency;
       // Journeymen carry no signing bonus; cash reserve still gates routine depth,
-      // while an acute zero-available-GK emergency permits minimum-wage cover.
+      // while acute <11-senior or zero-available-GK emergencies permit minimum-wage cover.
       const affordability = assessClubAffordabilityFromContext(entry, {
         upfrontCost: 0,
         weeklyWageCommitment: 0,
       });
-      if (!acuteKeeperEmergency && affordability.remainingBudgetAfterReserve < 0) return false;
+      if (!acuteEmergency && affordability.remainingBudgetAfterReserve < 0) return false;
 
       const midpoint = getClubAbilityMidpoint(target.club.reputation);
       const ability = Math.max(20, Math.round(midpoint * 0.75));
@@ -578,7 +580,7 @@ export function tickFreeAgentPool(
       spawned.clubId = "";
       spawned.contractClubId = undefined;
       spawned.contractExpiry = 0;
-      const wage = acuteKeeperEmergency && affordability.remainingBudgetAfterReserve < 0
+      const wage = acuteEmergency && affordability.remainingBudgetAfterReserve < 0
         ? MIN_WAGE
         : Math.max(
             MIN_WAGE,
