@@ -2262,6 +2262,9 @@ export function processWeeklyTick(state: GameState, rng: RNG, openingFatigue = s
 
     // Existing pool members resolve before new mid-season releases are introduced,
     // so a mid-season release cannot be NPC-signed before emergency restock sees it.
+    const pendingUnavailablePlayerIds = new Set(
+      injuries.map((injury) => injury.playerId),
+    );
     const poolResult = tickFreeAgentPool(
       { ...state, freeAgentPool: freeAgentNegotiationResult.updatedPool },
       rng,
@@ -2270,6 +2273,7 @@ export function processWeeklyTick(state: GameState, rng: RNG, openingFatigue = s
         activePlayers: playerInputs.players,
         pendingOutflowPlayerIds,
         additionalClaimAgents: contractExpiryResult?.releasedPlayers,
+        pendingUnavailablePlayerIds,
       },
     );
     updatedFreeAgentPool = poolResult.updatedPool;

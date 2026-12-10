@@ -195,9 +195,15 @@ export function tickFreeAgentPool(
      * remains authoritative for pool membership.
      */
     additionalClaimAgents?: FreeAgent[];
+    /**
+     * Players newly injured or suspended on this tick so emergency goalkeeper
+     * cover sees when a club would finish the tick with zero fit keepers.
+     */
+    pendingUnavailablePlayerIds?: ReadonlySet<string>;
   } = {},
 ): PoolTickResult {
   const pool = state.freeAgentPool;
+  const pendingUnavailablePlayerIds = options.pendingUnavailablePlayerIds ?? new Set<string>();
   const npcSignedPlayerIds: PoolTickResult["npcSignedPlayerIds"] = [];
   const removedPlayerIds: string[] = [];
   const midSeasonReleases: FreeAgent[] = [];
@@ -405,29 +411,46 @@ export function tickFreeAgentPool(
       );
     }
   }
+  const isKeeperUnavailableNextWeek = (player: Player): boolean =>
+    pendingUnavailablePlayerIds.has(player.id)
+    || (Boolean(player.injured) && (player.injuryWeeksRemaining ?? 2) > 1)
+    || (state.disciplinaryRecords?.[player.id]?.suspensionWeeksRemaining ?? 0) > 1;
   const countAfterOutflow = (club: Club) => {
     const remaining = rosterFor(club)
       .filter((player) => !pendingOutflowPlayerIds.has(player.id));
     const remainingSeniors = listSeniorsAtClub(club, state.players)
       .filter((player) => !pendingOutflowPlayerIds.has(player.id));
     const pendingSignings = pendingSigningsByClub.get(club.id) ?? 0;
+    const pendingKeepers = pendingKeepersByClub.get(club.id) ?? 0;
+    const remainingKeepers = remaining.filter((player) => player.position === "GK");
+    const availableKeepers = remainingKeepers.filter(
+      (player) => !isKeeperUnavailableNextWeek(player),
+    ).length + pendingKeepers;
     return {
       registered: remaining.length + pendingSignings,
       seniors: remainingSeniors.length + pendingSignings,
-      keepers: remaining.filter((player) => player.position === "GK").length
-        + (pendingKeepersByClub.get(club.id) ?? 0),
+      keepers: remainingKeepers.length + pendingKeepers,
+      availableKeepers,
     };
   };
   const thinTargets = Object.values(state.clubs)
     .map((club) => {
       const counts = countAfterOutflow(club);
-      return { club, registered: counts.registered, seniors: counts.seniors, keepers: counts.keepers };
+      return {
+        club,
+        registered: counts.registered,
+        seniors: counts.seniors,
+        keepers: counts.keepers,
+        availableKeepers: counts.availableKeepers,
+      };
     })
     .filter((entry) =>
       entry.registered < COMPETITIVE_REGISTERED_FLOOR
       || entry.seniors < COMPETITIVE_SENIOR_FLOOR
-      || entry.keepers < COMPETITIVE_KEEPER_FLOOR)
-    .sort((left, right) => left.seniors - right.seniors
+      || entry.keepers < COMPETITIVE_KEEPER_FLOOR
+      || entry.availableKeepers < 1)
+    .sort((left, right) => left.availableKeepers - right.availableKeepers
+      || left.seniors - right.seniors
       || left.registered - right.registered
       || left.keepers - right.keepers
       || left.club.id.localeCompare(right.club.id));
@@ -442,6 +465,7 @@ export function tickFreeAgentPool(
     let registered = target.registered;
     let seniors = target.seniors;
     let keepers = target.keepers;
+    let availableKeepers = target.availableKeepers;
     const claimNext = (requireKeeper: boolean): boolean => {
       let chosenSource: (typeof claimSources)[number] | null = null;
       let chosenIndex = -1;
@@ -453,7 +477,10 @@ export function tickFreeAgentPool(
           if (agent.releasedFrom === target.club.id) continue;
           const player = state.players[agent.playerId];
           if (!player) continue;
-          if (requireKeeper && player.position !== "GK") continue;
+          if (requireKeeper) {
+            if (player.position !== "GK") continue;
+            if (availableKeepers < 1 && isKeeperUnavailableNextWeek(player)) continue;
+          }
           const entry = getAffordability()[target.club.id];
           if (!entry) continue;
           const emergencyDepth = requireKeeper
@@ -513,19 +540,24 @@ export function tickFreeAgentPool(
       }
       registered += 1;
       seniors += 1;
-      if (player.position === "GK") keepers += 1;
+      if (player.position === "GK") {
+        keepers += 1;
+        if (!isKeeperUnavailableNextWeek(player)) availableKeepers += 1;
+      }
       return true;
     };
 
     const spawnEmergency = (requireKeeper: boolean): boolean => {
       const entry = getAffordability()[target.club.id];
       if (!entry) return false;
-      // Journeymen carry no signing bonus; cash reserve must still clear.
+      const acuteKeeperEmergency = requireKeeper && (keepers < 1 || availableKeepers < 1);
+      // Journeymen carry no signing bonus; cash reserve still gates routine depth,
+      // while an acute zero-available-GK emergency permits minimum-wage cover.
       const affordability = assessClubAffordabilityFromContext(entry, {
         upfrontCost: 0,
         weeklyWageCommitment: 0,
       });
-      if (affordability.remainingBudgetAfterReserve < 0) return false;
+      if (!acuteKeeperEmergency && affordability.remainingBudgetAfterReserve < 0) return false;
 
       const midpoint = getClubAbilityMidpoint(target.club.reputation);
       const ability = Math.max(20, Math.round(midpoint * 0.75));
@@ -546,10 +578,12 @@ export function tickFreeAgentPool(
       spawned.clubId = "";
       spawned.contractClubId = undefined;
       spawned.contractExpiry = 0;
-      const wage = Math.max(
-        MIN_WAGE,
-        calculatePlayerWeeklyWage(spawned.currentAbility, target.club.reputation),
-      );
+      const wage = acuteKeeperEmergency && affordability.remainingBudgetAfterReserve < 0
+        ? MIN_WAGE
+        : Math.max(
+            MIN_WAGE,
+            calculatePlayerWeeklyWage(spawned.currentAbility, target.club.reputation),
+          );
       spawned.wage = wage;
       spawnedPlayers.push(spawned);
       claimedAgentIds.add(spawned.id);
@@ -558,17 +592,20 @@ export function tickFreeAgentPool(
         clubId: target.club.id,
         wage,
         signingBonus: 0,
-        contractLength: spawned.age >= 29 ? 2 : 3,
+        contractLength: acuteKeeperEmergency && keepers >= COMPETITIVE_KEEPER_FLOOR ? 1 : (spawned.age >= 29 ? 2 : 3),
         relaxWeeklyWageCap: true,
       });
       entry.currentWeeklyCommitment += wage;
       registered += 1;
       seniors += 1;
-      if (position === "GK") keepers += 1;
+      if (position === "GK") {
+        keepers += 1;
+        availableKeepers += 1;
+      }
       return true;
     };
 
-    while (keepers < COMPETITIVE_KEEPER_FLOOR) {
+    while (keepers < COMPETITIVE_KEEPER_FLOOR || availableKeepers < 1) {
       if (claimNext(true)) continue;
       if (!spawnEmergency(true)) break;
     }
