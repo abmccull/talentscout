@@ -65,9 +65,51 @@ export function settleSeasonContracts(
     agents: [...result.state.freeAgentPool.agents, ...added],
     totalReleasedThisSeason: result.state.freeAgentPool.totalReleasedThisSeason + added.length,
   } } };
+
+  // Market-clearing settlement: when a large wave of unrenewed contracts pushes
+  // the free-agent pool past sustainable capacity, exit the weakest unclaimed
+  // outfield journeymen through canonical lifecycle movements (never touching
+  // keepers, scout-discovered leads, watchlisted players, or active offers).
+  const activeCount = Object.keys(result.state.players).length;
+  const maxPoolAfterSettlement = Math.max(480, Math.round(activeCount * 0.115));
+  if (result.state.freeAgentPool.agents.length > maxPoolAfterSettlement) {
+    const watchlistSet = new Set(context.watchlist ?? []);
+    const excess = result.state.freeAgentPool.agents.length - maxPoolAfterSettlement;
+    const exitCandidates = result.state.freeAgentPool.agents
+      .filter((agent) => {
+        if (agent.status !== "available" || agent.discoveredByScout || agent.npcInterest.length > 0) return false;
+        if (watchlistSet.has(agent.playerId)) return false;
+        const player = result.state.players[agent.playerId];
+        return Boolean(player && player.position !== "GK" && !ownerOf(player));
+      })
+      .sort((a, b) => {
+        const pa = result.state.players[a.playerId]!;
+        const pb = result.state.players[b.playerId]!;
+        const scoreA = pa.currentAbility - a.weeksInPool * 4 - (pa.age >= 30 ? 20 : 0);
+        const scoreB = pb.currentAbility - b.weeksInPool * 4 - (pb.age >= 30 ? 20 : 0);
+        return scoreA - scoreB || a.playerId.localeCompare(b.playerId);
+      })
+      .slice(0, excess);
+
+    if (exitCandidates.length > 0) {
+      apply(exitCandidates.map((agent) => {
+        const player = result.state.players[agent.playerId];
+        return {
+          type: player && player.age > 32 ? "retirement" : "footballExit",
+          playerId: agent.playerId,
+          reason: player && player.age > 32
+            ? "Retired after season-end contract expiry"
+            : "Left full-time football after season-end release",
+        };
+      }));
+    }
+  }
+
+  const remainingPoolIds = new Set(result.state.freeAgentPool.agents.map((agent) => agent.playerId));
   const messages: InboxMessage[] = added.flatMap((agent) => {
+    if (!remainingPoolIds.has(agent.playerId)) return [];
     const player = result.state.players[agent.playerId];
-    if (player.currentAbility <= 65 && !context.watchlist?.includes(player.id)) return [];
+    if (!player || (player.currentAbility <= 65 && !context.watchlist?.includes(player.id))) return [];
     return [{
       id: `contract-release:${context.currentSeason}:${context.currentWeek}:${player.id}`,
       week: context.currentWeek, season: context.currentSeason, type: "event",
