@@ -630,6 +630,40 @@ export function tickFreeAgentPool(
     }
   }
 
+  // Market-clearing guard: if remaining available agents plus incoming season-end
+  // releases would breach the 12% world pool ceiling, clear unsigned non-GK,
+  // non-scout-discovered outfielders deterministically (weakest/longest-unsigned first).
+  const poolHardCap = Math.max(480, Math.round(activePlayerCount * 0.11));
+  const incomingReleaseCount = (options?.additionalClaimAgents ?? []).filter(
+    (a) => !claimedAgentIds.has(a.playerId),
+  ).length;
+  const remainingAvailable = updatedAgents.filter(
+    (a) => a.status === "available" && !claimedAgentIds.has(a.playerId),
+  );
+  const projectedFinalAvailable =
+    remainingAvailable.length + midSeasonReleases.length + incomingReleaseCount;
+  if (projectedFinalAvailable > poolHardCap) {
+    const excess = projectedFinalAvailable - poolHardCap;
+    const clearable = remainingAvailable
+      .filter((a) => {
+        const p = state.players[a.playerId];
+        return Boolean(p && p.position !== "GK" && !a.discoveredByScout && a.npcInterest.length === 0);
+      })
+      .sort((a, b) => {
+        const pa = state.players[a.playerId]!;
+        const pb = state.players[b.playerId]!;
+        const scoreA = pa.currentAbility - a.weeksInPool * 2 - (pa.age >= 30 ? 15 : 0);
+        const scoreB = pb.currentAbility - b.weeksInPool * 2 - (pb.age >= 30 ? 15 : 0);
+        return scoreA - scoreB || a.playerId.localeCompare(b.playerId);
+      });
+    const toClear = clearable.slice(0, excess);
+    for (const agent of toClear) {
+      const p = state.players[agent.playerId];
+      agent.status = p && p.age > 32 ? "retired" : "droppedOut";
+      removedPlayerIds.push(agent.playerId);
+    }
+  }
+
   // Build updated pool
   const updatedPool: FreeAgentPool = {
     agents: [...updatedAgents, ...midSeasonReleases],
