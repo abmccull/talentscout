@@ -233,10 +233,19 @@ export function tickFreeAgentPool(
     return facts;
   };
 
-  // Determine if pool is overflowing (including pending season-end releases)
+  // Determine if pool is overflowing (including pending season-end releases).
+  // Avoid scanning state.players when there is no free-agent pool pressure.
   const projectedPoolSize = pool.agents.length + (options?.additionalClaimAgents?.length ?? 0);
-  const activePlayerCount = options?.activePlayers?.length ?? Object.keys(state.players).length;
-  const poolSoftCap = Math.max(460, Math.round(activePlayerCount * 0.10));
+  let cachedActivePlayerCount: number | undefined;
+  const getActivePlayerCount = (): number => {
+    if (cachedActivePlayerCount === undefined) {
+      cachedActivePlayerCount = options?.activePlayers?.length ?? Object.keys(state.players).length;
+    }
+    return cachedActivePlayerCount;
+  };
+  const poolSoftCap = projectedPoolSize > 350
+    ? Math.max(460, Math.round(getActivePlayerCount() * 0.10))
+    : Number.POSITIVE_INFINITY;
   const overflowMultiplier = projectedPoolSize > POOL_OVERFLOW_THRESHOLD ? 2.0 : 1.0;
 
   const updatedAgents: FreeAgent[] = [];
@@ -489,7 +498,8 @@ export function tickFreeAgentPool(
           if (agent.status !== "available" || claimedAgentIds.has(agent.playerId)) continue;
           if (agent.releasedFrom === target.club.id) continue;
           const player = state.players[agent.playerId];
-          if (!player || player.clubId || player.contractClubId || player.onLoan || player.age < 18) continue;
+          if (!player || player.age < 18) continue;
+          if (source.label === "pool" && (player.clubId || player.contractClubId || player.onLoan)) continue;
           if (requireKeeper) {
             if (player.position !== "GK") continue;
             if (availableKeepers < 1 && isKeeperUnavailableNextWeek(player)) continue;
@@ -633,7 +643,6 @@ export function tickFreeAgentPool(
   // Market-clearing guard: if remaining available agents plus incoming season-end
   // releases would breach the 12% world pool ceiling, clear unsigned non-GK,
   // non-scout-discovered outfielders deterministically (weakest/longest-unsigned first).
-  const poolHardCap = Math.max(480, Math.round(activePlayerCount * 0.11));
   const incomingReleaseCount = (options?.additionalClaimAgents ?? []).filter(
     (a) => !claimedAgentIds.has(a.playerId),
   ).length;
@@ -642,6 +651,9 @@ export function tickFreeAgentPool(
   );
   const projectedFinalAvailable =
     remainingAvailable.length + midSeasonReleases.length + incomingReleaseCount;
+  const poolHardCap = projectedFinalAvailable > 480
+    ? Math.max(480, Math.round(getActivePlayerCount() * 0.11))
+    : Number.POSITIVE_INFINITY;
   if (projectedFinalAvailable > poolHardCap) {
     const excess = projectedFinalAvailable - poolHardCap;
     const clearable = remainingAvailable

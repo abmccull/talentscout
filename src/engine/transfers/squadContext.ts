@@ -14,7 +14,6 @@ function indexPositions(ids: readonly string[], players: Record<string, Player>)
       contributors = { total: 0, weights: [], ids: new Set() };
       positions.set(position, contributors);
     }
-    if (contributors.ids.has(id)) return;
     contributors.weights.push({ id, weight });
     contributors.ids.add(id);
     contributors.total += weight;
@@ -28,7 +27,7 @@ function indexPositions(ids: readonly string[], players: Record<string, Player>)
     if (secondary && secondary.length > 0) {
       for (let j = 0; j < secondary.length; j += 1) {
         const position = secondary[j];
-        if (position !== member.position) {
+        if (position !== member.position && secondary.indexOf(position) === j) {
           addContribution(position, id, 0.35);
         }
       }
