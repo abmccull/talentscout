@@ -11,6 +11,34 @@ export interface PlayerPortraitFrameProps {
   name: string;
   className?: string;
   eager?: boolean;
+  /** Optional club identifier used to render a deterministic kit-collar accent bar. */
+  clubId?: string;
+  /** Optional explicit primary kit hex/CSS color override. */
+  clubColor?: string;
+}
+
+const CLUB_KIT_PALETTES: readonly [string, string][] = [
+  ["#dc2626", "#f8fafc"], // Crimson / White
+  ["#2563eb", "#f8fafc"], // Royal Blue / White
+  ["#059669", "#fef08a"], // Emerald / Gold
+  ["#d97706", "#18181b"], // Amber / Black
+  ["#7c3aed", "#e0e7ff"], // Violet / Ice
+  ["#0284c7", "#bae6fd"], // Sky / Pale Blue
+  ["#b91c1c", "#fbbf24"], // Claret / Gold
+  ["#0f766e", "#f8fafc"], // Teal / White
+  ["#4f46e5", "#f8fafc"], // Indigo / White
+  ["#be123c", "#18181b"], // Rose / Charcoal
+];
+
+function deriveKitColors(clubId: string | undefined, explicitColor?: string): [string, string] | null {
+  if (explicitColor) return [explicitColor, "#f8fafc"];
+  if (!clubId) return null;
+  let hash = 2166136261;
+  for (let i = 0; i < clubId.length; i++) {
+    hash ^= clubId.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  return CLUB_KIT_PALETTES[(hash >>> 0) % CLUB_KIT_PALETTES.length]!;
 }
 
 function PortraitPhoto({ path, name, size, eager, fallback }: { path: string; name: string; size: number; eager: boolean; fallback: React.ReactNode }) {
@@ -22,9 +50,18 @@ function PortraitPhoto({ path, name, size, eager, fallback }: { path: string; na
 }
 
 /** Pure photographic presentation. Image failure never allocates or changes a face. */
-export function PlayerPortraitFrame({ portrait, size = 48, name, className = "", eager = false }: PlayerPortraitFrameProps) {
+export function PlayerPortraitFrame({
+  portrait,
+  size = 48,
+  name,
+  className = "",
+  eager = false,
+  clubId,
+  clubColor,
+}: PlayerPortraitFrameProps) {
   const initials = name.trim().split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part[0]).join("").toUpperCase() || "—";
   const mark = portraitNotebookMark(portrait?.identityId ?? name);
+  const kitColors = deriveKitColors(clubId, clubColor);
   const fallback = <span role="img" aria-label={name + " — photograph unavailable"}
     className="flex h-full w-full flex-col items-center justify-center gap-[5%] bg-[#222827] font-medium tracking-widest"
     style={{ color: mark.ink, fontSize: Math.max(11, Math.round(size * 0.24)) }}>
@@ -34,14 +71,28 @@ export function PlayerPortraitFrame({ portrait, size = 48, name, className = "",
     </span>
   </span>;
   return <span
-    className={cn("inline-block h-[var(--portrait-size)] w-[var(--portrait-size)] shrink-0 overflow-hidden rounded-sm bg-[#171d1b] align-middle", className)}
-    style={{ "--portrait-size": `${size}px` } as CSSProperties}
+    className={cn("relative inline-block h-[var(--portrait-size)] w-[var(--portrait-size)] shrink-0 overflow-hidden rounded-sm bg-[#171d1b] align-middle", className)}
+    style={{
+      "--portrait-size": `${size}px`,
+      ...(kitColors ? { boxShadow: `inset 0 0 0 1px ${kitColors[0]}66` } : {}),
+    } as CSSProperties}
     data-portrait-identity={portrait?.identityId}
     data-portrait-age={portrait?.checkpoint}
     data-portrait-status={portrait?.status ?? "unavailable"}
+    data-portrait-club={clubId}
   >
     {portrait?.status === "available"
       ? <PortraitPhoto key={portrait.asset.path} path={portrait.asset.path} name={name} size={size} eager={eager} fallback={fallback} />
       : fallback}
+    {kitColors && (
+      <span
+        aria-hidden="true"
+        data-testid="kit-collar-accent"
+        className="pointer-events-none absolute inset-x-0 bottom-0 flex h-[3px]"
+      >
+        <span className="h-full w-2/3" style={{ backgroundColor: kitColors[0] }} />
+        <span className="h-full w-1/3" style={{ backgroundColor: kitColors[1] }} />
+      </span>
+    )}
   </span>;
 }

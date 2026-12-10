@@ -294,6 +294,24 @@
         "Approval is based on documented original generation, visual review and provider output-ownership terms; it does not extend the July owner attestation to new assets.",
         "Six photographic lineages remain excluded from new allocation for art quality/likeness reasons; existing bindings preserve their immutable images."
       ]
+    },
+    {
+      "id": "documentary-cast-portraits",
+      "paths": [
+        "public/images/portraits/cast/*.webp"
+      ],
+      "source": [
+        "docs/release/cast-portraits-provenance.md"
+      ],
+      "generator": "Original AI documentary image generation cropped and WebP-encoded locally via Sharp",
+      "rightsStatus": "approved",
+      "evidence": [
+        "docs/release/cast-portraits-provenance.md"
+      ],
+      "notes": [
+        "14 original fictional adult football staff portraits for contacts, rival scouts, and club directors.",
+        "Visual review confirmed zero logos, brands, text, or real-person likenesses."
+      ]
     }
   ]
 }

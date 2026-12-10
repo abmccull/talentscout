@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { useGameStore } from "@/stores/gameStore";
 import { GameLayout } from "./GameLayout";
+import { CastPortrait } from "./CastPortrait";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import {
@@ -166,23 +167,26 @@ function RivalCard({
   return (
     <Card className="rounded-md border-0 border-t border-[var(--border)] bg-[var(--card)]">
       <CardContent className="pt-4">
-        <div className="flex items-start justify-between mb-2">
-          <div>
-            <h3 className="font-editorial text-xl text-[var(--foreground)]">{rival.name}</h3>
-            <p className="text-xs text-zinc-400">
-              {getClubName(rival.clubId)} &middot;{" "}
-              <span>
-                {rival.specialization === "firstTeam"
-                  ? "First Team"
-                  : rival.specialization === "youth"
-                    ? "Youth"
-                    : rival.specialization === "regional"
-                      ? "Regional"
-                      : rival.specialization === "data"
-                        ? "Data"
-                        : rival.specialization}
-              </span>
-            </p>
+        <div className="flex items-start justify-between gap-3 mb-2">
+          <div className="flex items-start gap-3 min-w-0">
+            <CastPortrait entityId={rival.id} name={rival.name} role="rival" size={44} />
+            <div className="min-w-0">
+              <h3 className="font-editorial text-xl text-[var(--foreground)]">{rival.name}</h3>
+              <p className="text-xs text-zinc-400">
+                {getClubName(rival.clubId)} &middot;{" "}
+                <span>
+                  {rival.specialization === "firstTeam"
+                    ? "First Team"
+                    : rival.specialization === "youth"
+                      ? "Youth"
+                      : rival.specialization === "regional"
+                        ? "Regional"
+                        : rival.specialization === "data"
+                          ? "Data"
+                          : rival.specialization}
+                </span>
+              </p>
+            </div>
           </div>
           <span
             className={`inline-flex items-center rounded-full border px-2 py-0.5 text-xs font-medium ${THREAT_STYLES[threat]}`}

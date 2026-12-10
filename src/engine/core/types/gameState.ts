@@ -284,6 +284,8 @@ export interface GameState {
   prospectMarketExposure?: Record<string, number>;
   /** Active family/club exclusivity windows earned via Rival Counterplay. */
   prospectRivalExclusivity?: Record<string, { untilSeason: number; untilWeek: number; rivalBlockedIds?: string[]; clubPitchBoost?: number }>;
+  /** Seasonal usage tracking for active Equipment & Course Scouting Tools. */
+  equipmentToolUsage?: Record<string, { lastSeason: number; lastWeek: number; uses: number }>;
 
   // --- Youth Scouting System ---
 

@@ -5,6 +5,7 @@ import { useGameStore } from "@/stores/gameStore";
 import { useSettingsStore } from "@/stores/settingsStore";
 
 import { GameLayout } from "./GameLayout";
+import { CastPortrait } from "./CastPortrait";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -458,15 +459,27 @@ export function DayCard({
                       </span>
                     )}
                   </div>
-                  <h4 id={`touchline-${dayResult.dayIndex}`} className="mt-2 font-editorial text-xl text-white">
-                    {dayResult.touchlineEncounter.headline}
-                  </h4>
-                  <p className="mt-1.5 text-sm leading-relaxed text-zinc-200">
-                    {dayResult.touchlineEncounter.scene}
-                  </p>
-                  <p className="mt-1.5 text-xs text-amber-200/90">
-                    {dayResult.touchlineEncounter.stakes}
-                  </p>
+                  <div className="mt-2 flex items-start gap-3">
+                    {(dayResult.touchlineEncounter.relatedRivalId || dayResult.touchlineEncounter.relatedContactId) && (
+                      <CastPortrait
+                        entityId={dayResult.touchlineEncounter.relatedRivalId ?? dayResult.touchlineEncounter.relatedContactId!}
+                        name={dayResult.touchlineEncounter.relatedRivalName ?? dayResult.touchlineEncounter.relatedContactName ?? "Football Staff"}
+                        role={dayResult.touchlineEncounter.relatedRivalId ? "rival" : "contact"}
+                        size={44}
+                      />
+                    )}
+                    <div className="min-w-0">
+                      <h4 id={`touchline-${dayResult.dayIndex}`} className="font-editorial text-xl text-white">
+                        {dayResult.touchlineEncounter.headline}
+                      </h4>
+                      <p className="mt-1.5 text-sm leading-relaxed text-zinc-200">
+                        {dayResult.touchlineEncounter.scene}
+                      </p>
+                      <p className="mt-1.5 text-xs text-amber-200/90">
+                        {dayResult.touchlineEncounter.stakes}
+                      </p>
+                    </div>
+                  </div>
 
                   {dayResult.touchlineEncounter.selectedOptionId ? (
                     <div className="mt-3 rounded-lg border border-emerald-400/30 bg-emerald-500/10 px-3 py-2.5" role="status">

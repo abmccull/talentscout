@@ -28,17 +28,99 @@ function choose(reservation: PortraitReservation, ledger: PlayerPortraitState, c
   }
   return best;
 }
-function bind(ledger: PlayerPortraitState, reservation: PortraitReservation, catalog: PortraitCatalog): void {
+export const RECYCLED_PORTRAIT_MIN_RETIRED_SEASONS = 10;
+
+function collectProtectedPortraitPlayerIds(world: PortraitWorld | undefined): Set<string> {
+  const protectedIds = new Set<string>();
+  if (!world) return protectedIds;
+  for (const id of Object.keys(world.players ?? {})) protectedIds.add(id);
+  for (const u of Object.values(world.unsignedYouth ?? {})) protectedIds.add(u.player.id);
+  for (const a of world.alumniRecords ?? []) protectedIds.add(a.playerId);
+  for (const r of world.careerStoryArchive?.records ?? []) {
+    if (r.playerId) protectedIds.add(r.playerId);
+  }
+  return protectedIds;
+}
+
+/**
+ * Only invoked when all unique catalog faces are claimed. Picks the oldest
+ * long-retired (>= 10 seasons), non-alumni, non-archived face without modifying
+ * immutable faceOwners tombstones or existing player bindings.
+ */
+export function chooseRecyclableRetiredEntry(
+  reservation: PortraitReservation,
+  ledger: PlayerPortraitState,
+  catalog: PortraitCatalog,
+  currentSeason: number,
+  world?: PortraitWorld,
+): { entry: CatalogEntry; recycledFromSeason: number } | undefined {
+  const protectedIds = collectProtectedPortraitPlayerIds(world);
+  const alreadyRecycledLineages = new Set<string>();
+  for (const res of Object.values(ledger.reservations)) {
+    if (res.recycledFallback) alreadyRecycledLineages.add(res.recycledFallback.lineageId);
+  }
+
+  const dna = pendingVisualDNA(reservation.identity);
+  let best: { entry: CatalogEntry; recycledFromSeason: number; score: number } | undefined;
+
+  for (const existing of Object.values(ledger.reservations)) {
+    if (!existing.binding) continue;
+    if (existing.identity.identityId === reservation.identity.identityId) continue;
+    if (protectedIds.has(existing.playerId)) continue;
+    const seasonsSinceSeen = currentSeason - existing.firstSeen.season;
+    if (seasonsSinceSeen < RECYCLED_PORTRAIT_MIN_RETIRED_SEASONS) continue;
+    if (alreadyRecycledLineages.has(existing.binding.lineageId)) continue;
+
+    const entry = catalog.get(existing.binding.lineageId);
+    if (!entry || entry.allocationAllowed === false || entry.provenance === "identity-generated") continue;
+
+    const score = seasonsSinceSeen * 2 + affinity(dna, entry);
+    if (
+      !best
+      || score > best.score
+      || (score === best.score && entry.lineageId.localeCompare(best.entry.lineageId) < 0)
+    ) {
+      best = { entry, recycledFromSeason: existing.firstSeen.season, score };
+    }
+  }
+  return best ? { entry: best.entry, recycledFromSeason: best.recycledFromSeason } : undefined;
+}
+
+function bind(
+  ledger: PlayerPortraitState,
+  reservation: PortraitReservation,
+  catalog: PortraitCatalog,
+  recycleContext?: { currentSeason: number; world?: PortraitWorld },
+): void {
   if (reservation.binding) return;
   const entry = choose(reservation, ledger, catalog);
-  if (!entry) return;
-  reservation.binding = {
-    lineageId: entry.lineageId, packId: entry.packId, revision: entry.revision,
-    canonicalFaceSha256: entry.canonicalFaceSha256,
-    provenance: entry.provenance === "identity-generated" ? "identity-generated" : "catalog-adopted",
-    anchors: structuredClone(entry.anchors),
-  };
-  ledger.faceOwners[entry.canonicalFaceSha256] = reservation.identity.identityId;
+  if (entry) {
+    reservation.binding = {
+      lineageId: entry.lineageId, packId: entry.packId, revision: entry.revision,
+      canonicalFaceSha256: entry.canonicalFaceSha256,
+      provenance: entry.provenance === "identity-generated" ? "identity-generated" : "catalog-adopted",
+      anchors: structuredClone(entry.anchors),
+    };
+    ledger.faceOwners[entry.canonicalFaceSha256] = reservation.identity.identityId;
+    return;
+  }
+  if (!reservation.recycledFallback && recycleContext) {
+    const recycled = chooseRecyclableRetiredEntry(
+      reservation,
+      ledger,
+      catalog,
+      recycleContext.currentSeason,
+      recycleContext.world,
+    );
+    if (recycled) {
+      reservation.recycledFallback = {
+        lineageId: recycled.entry.lineageId,
+        packId: recycled.entry.packId,
+        revision: recycled.entry.revision,
+        recycledFromSeason: recycled.recycledFromSeason,
+      };
+    }
+  }
 }
 /** Called by domain visibility actions, never by image render or asset loading. */
 export function revealPortraits<T extends PortraitWorld>(
@@ -64,7 +146,7 @@ export function revealPortraits<T extends PortraitWorld>(
       reservation.displayName = displayName;
     }
     world.playerPortraits.reservations[identity.identityId] = reservation;
-    bind(world.playerPortraits, reservation, catalog);
+    bind(world.playerPortraits, reservation, catalog, { currentSeason: date.season, world });
   }
   return world;
 }
@@ -82,23 +164,50 @@ export function resolvePortrait(
   identity: PlayerVisualIdentity, age: number, ledger: PlayerPortraitState | undefined, catalog: PortraitCatalog,
 ): PortraitResolution {
   const checkpoint = portraitCheckpoint(age);
-  const binding = ledger?.reservations[identity.identityId]?.binding;
-  if (!binding) return { status: "fallback", identityId: identity.identityId, checkpoint, reason: "awaiting-pack" };
-  const entry = catalog.get(binding.lineageId);
-  if (!entry || entry.packId !== binding.packId || entry.revision !== binding.revision
-    || entry.canonicalFaceSha256 !== binding.canonicalFaceSha256 || !sameDNA(entry.anchors, binding.anchors)) {
-    return { status: "fallback", identityId: identity.identityId, checkpoint, reason: "pack-unavailable" };
+  const reservation = ledger?.reservations[identity.identityId];
+  const binding = reservation?.binding;
+  if (binding) {
+    const entry = catalog.get(binding.lineageId);
+    if (!entry || entry.packId !== binding.packId || entry.revision !== binding.revision
+      || entry.canonicalFaceSha256 !== binding.canonicalFaceSha256 || !sameDNA(entry.anchors, binding.anchors)) {
+      return { status: "fallback", identityId: identity.identityId, checkpoint, reason: "pack-unavailable" };
+    }
+    const asset = entry.assets.find((candidate) => candidate.age === checkpoint);
+    if (!asset) return { status: "fallback", identityId: identity.identityId, checkpoint, reason: "age-unavailable" };
+    return { status: "available", identityId: identity.identityId, checkpoint, binding, asset };
   }
-  const asset = entry.assets.find((candidate) => candidate.age === checkpoint);
-  if (!asset) return { status: "fallback", identityId: identity.identityId, checkpoint, reason: "age-unavailable" };
-  return { status: "available", identityId: identity.identityId, checkpoint, binding, asset };
+  const recycled = reservation?.recycledFallback;
+  if (recycled) {
+    const entry = catalog.get(recycled.lineageId);
+    const asset = entry && entry.packId === recycled.packId && entry.revision === recycled.revision
+      ? entry.assets.find((candidate) => candidate.age === checkpoint)
+      : undefined;
+    if (entry && asset) {
+      return {
+        status: "available",
+        identityId: identity.identityId,
+        checkpoint,
+        binding: {
+          lineageId: entry.lineageId,
+          packId: entry.packId,
+          revision: entry.revision,
+          canonicalFaceSha256: entry.canonicalFaceSha256,
+          provenance: "catalog-adopted",
+          anchors: structuredClone(entry.anchors),
+        },
+        asset,
+        recycled: true,
+      };
+    }
+  }
+  return { status: "fallback", identityId: identity.identityId, checkpoint, reason: "awaiting-pack" };
 }
 export function portraitCoverage(world: PortraitWorld): { people: number; seen: number; photographed: number; awaitingPack: number; permanentlyReservedFaces: number } {
   const reservations = Object.values(world.playerPortraits?.reservations ?? {});
   return {
     people: canonicalPlayers(world).size, seen: reservations.length,
-    photographed: reservations.filter((entry) => Boolean(entry.binding)).length,
-    awaitingPack: reservations.filter((entry) => !entry.binding).length,
+    photographed: reservations.filter((entry) => Boolean(entry.binding || entry.recycledFallback)).length,
+    awaitingPack: reservations.filter((entry) => !entry.binding && !entry.recycledFallback).length,
     permanentlyReservedFaces: Object.keys(world.playerPortraits?.faceOwners ?? {}).length,
   };
 }

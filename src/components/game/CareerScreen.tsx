@@ -811,7 +811,7 @@ export function CareerScreen() {
               </CardHeader>
               <CardContent className="space-y-3">
                 <div className="flex items-center gap-4">
-                  <ScoutAvatar avatarId={scout.avatarId ?? 1} size={96} />
+                  <ScoutAvatar avatarId={scout.avatarId ?? 1} age={scout.age} size={96} />
                   <div>
                     <p className="text-lg font-bold">
                       {scout.firstName} {scout.lastName}

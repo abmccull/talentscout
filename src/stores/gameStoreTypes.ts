@@ -339,6 +339,10 @@ export interface GameStoreState {
   resolveTouchlineEncounter: (optionId: string) => void;
   fastTrackFamilyPitch: (playerId: string) => { ok: boolean; reason?: string; summary?: string };
   counterPitchClub: (playerId: string) => { ok: boolean; reason?: string; summary?: string };
+  useScoutingEquipmentTool: (
+    toolId: import("@/engine/finance/equipmentTools").ScoutingEquipmentToolId,
+    playerId: string,
+  ) => { ok: boolean; reason?: string; summary?: string };
   advanceDay: () => Promise<void>;
   fastForwardWeek: () => Promise<void>;
 
