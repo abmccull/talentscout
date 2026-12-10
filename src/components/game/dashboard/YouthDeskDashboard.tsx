@@ -10,6 +10,7 @@ import { ScoutAvatar } from "@/components/game/ScoutAvatar";
 import CareerEraThread from "@/components/game/workspace/CareerEraThread";
 import { YouthActiveCaseBoard } from "@/components/game/workspace/desk/YouthActiveCaseBoard";
 import { PlacementAftercare } from "@/components/game/youth/PlacementAftercare";
+import { TournamentBracketPanel } from "@/components/game/youth/TournamentBracketPanel";
 import type { GameState } from "@/engine/core/types";
 import { isYouthFirstHour } from "@/lib/youthFirstHour";
 import { useGameStore } from "@/stores/gameStore";
@@ -186,6 +187,18 @@ export function YouthDeskDashboard({
           <AgencyWeekBook state={gameState} navigate={setScreen} />
           <PersonalStandingHistory scout={scout} showScore />
           <PlacementAftercare state={gameState} />
+          {!firstHour && (
+            <div className="mt-5">
+              <TournamentBracketPanel
+                gameState={gameState}
+                compact
+                onSelectPlayer={(playerId) => {
+                  selectPlayer(playerId);
+                  setScreen("playerProfile");
+                }}
+              />
+            </div>
+          )}
           {!firstHour && dashboardWorkspace && (
             <DashboardCommandCenter
               model={dashboardWorkspace}

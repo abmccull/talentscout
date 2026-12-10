@@ -337,6 +337,8 @@ export interface GameStoreState {
     focusedPlayerIds?: string[],
   ) => void;
   resolveTouchlineEncounter: (optionId: string) => void;
+  fastTrackFamilyPitch: (playerId: string) => { ok: boolean; reason?: string; summary?: string };
+  counterPitchClub: (playerId: string) => { ok: boolean; reason?: string; summary?: string };
   advanceDay: () => Promise<void>;
   fastForwardWeek: () => Promise<void>;
 

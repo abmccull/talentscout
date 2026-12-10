@@ -43,6 +43,11 @@ import {
 } from "@/engine/youth/recruitmentBriefs";
 import { scheduleAcademyRecommendationReviews } from "@/engine/youth/recommendationReviews";
 import { resolveUnsignedYouth } from "@/lib/playerResolution";
+import {
+  getFirstMoverReputationMultiplier,
+  getProspectClubPitchBoost,
+  getProspectExposureScore,
+} from "@/engine/scout/visibilityRace";
 import { normalizeCountryKey } from "@/lib/country";
 import { getPlacementSourceReport } from "@/engine/youth/placement";
 import { assessDirectorChallenge } from "@/engine/youth/employerVacancy";
@@ -324,7 +329,8 @@ export function processWeeklyPlacementResolution(
           closeProposal(report, "withdrawn", "The destination is no longer available under the current mandate, eligibility or confidentiality terms.");
           return;
         }
-        const relationshipScore = clubRelationshipScoreByOrganization.get(club.name) ?? 0;
+        const clubPitchBoost = getProspectClubPitchBoost(liveState, youth.player.id);
+        const relationshipScore = (clubRelationshipScoreByOrganization.get(club.name) ?? 0) + clubPitchBoost;
         const targetLeague = stateWithScheduleApplied.leagues[club.leagueId];
         const targetCountryKey = normalizeCountryKey(targetLeague?.country);
         const targetRegionalKnowledge = targetCountryKey
@@ -596,15 +602,17 @@ export function processWeeklyPlacementResolution(
           });
           const standingBeforePlacement = updatedScout.reputation;
           const rawReputationGain = placementReputation.reputation - updatedScout.reputation;
-          const scaledReputationGain = scaleReputationChange(
-            rawReputationGain,
-            stateWithScheduleApplied.difficulty,
-          );
+          const exposureScore = getProspectExposureScore(liveState, youth.player.id);
+          const firstMover = getFirstMoverReputationMultiplier(exposureScore);
+          const scaledReputationGain = Math.round(
+            scaleReputationChange(rawReputationGain, stateWithScheduleApplied.difficulty)
+            * firstMover.successMultiplier * 10,
+          ) / 10;
           if (signedMovement && !acceptedPlacement.signingCredit) {
             const credit = makeSigningCredit({ ...liveState, scout:updatedScout, players:placementLifecycle.players, finances:updatedFinances },
               signedMovement,club.id,report.id,report,sourceReport);
             updatedScout = recordReputationChange(updatedScout,{ id:"registration:"+signedMovement.id, season:signedMovement.season,
-              week:signedMovement.week, label:club.name+" signed "+credit.playerName+" on your recommendation",
+              week:signedMovement.week, label:club.name+" signed "+credit.playerName+" on your recommendation" + (firstMover.successMultiplier > 1 ? " (First-Mover call)" : ""),
               playerId:signedMovement.playerId,clubId:club.id },scaledReputationGain);
             updatedPlacementReports[report.id] = { ...acceptedPlacement, signingCredit: { ...credit,delta:updatedScout.reputation-standingBeforePlacement } };
           }

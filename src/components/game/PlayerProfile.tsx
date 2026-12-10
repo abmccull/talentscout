@@ -6,6 +6,7 @@ import { ProspectBackingEntry } from "./agency/ProspectBackingEntry";
 import { NamedPlayerCase } from "./reports/NamedPlayerCase";
 import { availableReportEvidence } from "@/engine/reports/bookedFieldEvidence";
 import { QuestionWatchPanel } from "./player-profile/QuestionWatchPanel";
+import { MarketExposureCounterplayPanel } from "./player-profile/MarketExposureCounterplayPanel";
 import { TrialEnquiries } from "./calendar/TrialEnquiries";
 
 import { EyeTestEvidenceNote } from "./observation/EyeTestEvidenceNote";
@@ -750,6 +751,7 @@ export function PlayerProfile() {
           </p>)}
           {!isRetired && <SeniorIntroductionPanel key={canonicalPlayerId} playerId={canonicalPlayerId} />}
           {!isRetired && <QuestionWatchPanel key={"question:" + canonicalPlayerId} state={gameState} playerId={canonicalPlayerId} />}
+          {!isRetired && <MarketExposureCounterplayPanel key={"exposure:" + canonicalPlayerId} playerId={canonicalPlayerId} />}
           <TrialEnquiries key={"enquiries:" + canonicalPlayerId} playerId={canonicalPlayerId} />
           {!isRetired && <details className="mt-3 text-sm text-quiet">
             <summary className="min-h-11 cursor-pointer py-3">Player actions & contacts</summary>

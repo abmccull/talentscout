@@ -183,6 +183,8 @@ export interface TournamentEvent {
   travelCost?: number;
   /** For agencyShowcase: organization cost deducted from balance. */
   organizationCost?: number;
+  /** Live multi-round knockout bracket, scores, Golden Boot, and standout tracking. */
+  bracket?: import("../../youth/tournamentBrackets").TournamentBracketState;
 }
 
 /** How the scout discovered a free agent. */
