@@ -233,8 +233,11 @@ export function tickFreeAgentPool(
     return facts;
   };
 
-  // Determine if pool is overflowing (accelerate NPC signings)
-  const overflowMultiplier = pool.agents.length > POOL_OVERFLOW_THRESHOLD ? 2.0 : 1.0;
+  // Determine if pool is overflowing (including pending season-end releases)
+  const projectedPoolSize = pool.agents.length + (options?.additionalClaimAgents?.length ?? 0);
+  const activePlayerCount = options?.activePlayers?.length ?? Object.keys(state.players).length;
+  const poolSoftCap = Math.max(460, Math.round(activePlayerCount * 0.10));
+  const overflowMultiplier = projectedPoolSize > POOL_OVERFLOW_THRESHOLD ? 2.0 : 1.0;
 
   const updatedAgents: FreeAgent[] = [];
 
@@ -272,14 +275,24 @@ export function tickFreeAgentPool(
       Math.round(agent.signingBonusExpectation * (1 - WAGE_DECAY_RATE * 1.5)),
     );
 
-    // 3. Check for expiry (max weeks exceeded; accelerate non-GK low-CA exits on overflow)
+    // 3. Check for expiry (max weeks exceeded; accelerate unsigned outfield exits on overflow)
     const poolPlayer = state.players[agent.playerId];
+    const isUnclaimedOutfield = Boolean(
+      poolPlayer
+      && poolPlayer.position !== "GK"
+      && !agent.discoveredByScout
+      && agent.npcInterest.length === 0,
+    );
     const effectiveMaxWeeks =
-      pool.agents.length > 600 && poolPlayer && poolPlayer.position !== "GK" && poolPlayer.currentAbility < 75
-        ? Math.max(2, Math.floor(agent.maxWeeksInPool * 0.25))
-        : pool.agents.length > 350 && poolPlayer && poolPlayer.position !== "GK" && poolPlayer.currentAbility < 75
-          ? Math.max(4, Math.floor(agent.maxWeeksInPool * 0.45))
-          : agent.maxWeeksInPool;
+      projectedPoolSize > poolSoftCap && isUnclaimedOutfield && (poolPlayer!.currentAbility < 90 || poolPlayer!.age >= 29)
+        ? Math.max(2, Math.floor(agent.maxWeeksInPool * 0.2))
+        : projectedPoolSize > 600 && poolPlayer && poolPlayer.position !== "GK" && poolPlayer.currentAbility < 75
+          ? Math.max(2, Math.floor(agent.maxWeeksInPool * 0.25))
+          : projectedPoolSize > poolSoftCap && isUnclaimedOutfield
+            ? Math.max(4, Math.floor(agent.maxWeeksInPool * 0.45))
+            : projectedPoolSize > 350 && poolPlayer && poolPlayer.position !== "GK" && poolPlayer.currentAbility < 75
+              ? Math.max(4, Math.floor(agent.maxWeeksInPool * 0.45))
+              : agent.maxWeeksInPool;
     if (updated.weeksInPool >= effectiveMaxWeeks) {
       if (poolPlayer && poolPlayer.age > 32) {
         updated.status = "retired";
