@@ -7,6 +7,7 @@
  * second mutable coverage meter that could drift out of sync on old saves.
  */
 
+import { getSeasonalScoutingCostMultiplier } from "../core/seasonEventModifiers";
 import type {
   GameState,
   Observation,
@@ -1108,6 +1109,8 @@ export function getRegionalTravelQuote(
   const basePresenceFatigueMultiplier = presence.effects.travelFatigueMultiplier
     / activeBookingPosture.fatigueMultiplier;
 
+  const seasonalCostMultiplier = getSeasonalScoutingCostMultiplier(state);
+
   return {
     fromCountry,
     toCountry,
@@ -1116,7 +1119,8 @@ export function getRegionalTravelQuote(
     cost: Math.round(
       baseCost
         * presence.effects.travelCostMultiplier
-        * postureEffects.costMultiplier,
+        * postureEffects.costMultiplier
+        * seasonalCostMultiplier,
     ),
     baseSlots,
     slots: Math.max(

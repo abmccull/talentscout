@@ -121,13 +121,42 @@ export function getEligibleMatchRoster(
   club: Club,
   players: Record<string, Player>,
   discipline: Readonly<Record<string, DisciplinaryRecord>> = {},
+  internationalCallUpFraction = 0,
 ): Player[] {
   const eligible = (ids: readonly string[]) => [...new Set(ids)]
     .map((id) => players[id])
     .filter((player): player is Player => Boolean(player)
       && player.clubId === club.id && !player.injured
       && (discipline[player.id]?.suspensionWeeksRemaining ?? 0) <= 0);
-  const seniors = eligible([...club.playerIds, ...(club.loanedInPlayerIds ?? [])]);
+  let seniors = eligible([...club.playerIds, ...(club.loanedInPlayerIds ?? [])]);
+
+  // During active international-break weeks, high-ability senior internationals
+  // are called up on national duty (never stripping a club below 11 or 0 GKs),
+  // naturally opening matchday rotation slots for younger squad/academy players.
+  if (internationalCallUpFraction > 0 && seniors.length > COMPETITIVE_REGISTERED_FLOOR) {
+    const callUpBudget = Math.min(
+      Math.floor(seniors.length * Math.min(0.25, internationalCallUpFraction)),
+      seniors.length - COMPETITIVE_REGISTERED_FLOOR,
+    );
+    if (callUpBudget > 0) {
+      const keeperCount = seniors.filter((player) => player.position === "GK").length;
+      let calledKeepers = 0;
+      const calledIds = new Set<string>();
+      const internationalCandidates = [...seniors]
+        .filter((player) => player.age >= 19 && player.currentAbility >= 115)
+        .sort((left, right) => right.currentAbility - left.currentAbility || left.id.localeCompare(right.id));
+      for (const candidate of internationalCandidates) {
+        if (calledIds.size >= callUpBudget) break;
+        if (candidate.position === "GK" && keeperCount - calledKeepers <= 1) continue;
+        calledIds.add(candidate.id);
+        if (candidate.position === "GK") calledKeepers += 1;
+      }
+      if (calledIds.size > 0) {
+        seniors = seniors.filter((player) => !calledIds.has(player.id));
+      }
+    }
+  }
+
   const needsOutfield = seniors.filter(player => player.position !== "GK").length < COMPETITIVE_REGISTERED_FLOOR - 1;
   const needsKeeper = !seniors.some((player) => player.position === "GK");
   if (!needsOutfield && !needsKeeper) return seniors;
