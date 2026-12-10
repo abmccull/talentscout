@@ -21,17 +21,39 @@ export const COMPETITIVE_KEEPER_FLOOR = 2;
  */
 export const COMPETITIVE_ROSTER_OUTFLOW_FLOOR = COMPETITIVE_REGISTERED_FLOOR + 3;
 
+function collectClubPlayers(
+  clubId: string,
+  players: Record<string, Player>,
+  primary: readonly string[],
+  secondary?: readonly string[],
+  tertiary?: readonly string[],
+): Player[] {
+  const result: Player[] = [];
+  const seen = new Set<string>();
+  const append = (ids: readonly string[] | undefined) => {
+    if (!ids || ids.length === 0) return;
+    for (let i = 0; i < ids.length; i += 1) {
+      const id = ids[i];
+      if (seen.has(id)) continue;
+      seen.add(id);
+      const player = players[id];
+      if (player && player.clubId === clubId) {
+        result.push(player);
+      }
+    }
+  };
+  append(primary);
+  append(secondary);
+  append(tertiary);
+  return result;
+}
+
 /** Senior bodies registered at a club (first-team contracts + loaned-in, excluding academy). */
 export function listSeniorsAtClub(
   club: Club,
   players: Record<string, Player>,
 ): Player[] {
-  return [...new Set([
-    ...club.playerIds,
-    ...(club.loanedInPlayerIds ?? []),
-  ])]
-    .map((id) => players[id])
-    .filter((player): player is Player => Boolean(player) && player.clubId === club.id);
+  return collectClubPlayers(club.id, players, club.playerIds, club.loanedInPlayerIds);
 }
 
 /** Jointly registered bodies at a club (seniors, academy, and loaned-in with matching clubId). */
@@ -39,13 +61,13 @@ export function listRegisteredAtClub(
   club: Club,
   players: Record<string, Player>,
 ): Player[] {
-  return [...new Set([
-    ...club.playerIds,
-    ...(club.academyPlayerIds ?? []),
-    ...(club.loanedInPlayerIds ?? []),
-  ])]
-    .map((id) => players[id])
-    .filter((player): player is Player => Boolean(player) && player.clubId === club.id);
+  return collectClubPlayers(
+    club.id,
+    players,
+    club.playerIds,
+    club.academyPlayerIds,
+    club.loanedInPlayerIds,
+  );
 }
 
 export function countRegisteredAtClub(

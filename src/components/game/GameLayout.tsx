@@ -612,12 +612,12 @@ export function GameLayout({
             onClick={() => handleNavClick("inbox")}
             disabled={isGuidedNavigationLocked("inbox")}
             title={isGuidedNavigationLocked("inbox") ? "Finish the highlighted tutorial step first" : undefined}
-            className={`relative flex size-[44px] shrink-0 items-center justify-center rounded-lg text-zinc-300 transition hover:bg-white/5 hover:text-white focus-visible:outline focus-visible:outline-2 ${firstHourFocus} disabled:cursor-not-allowed disabled:opacity-35 disabled:hover:bg-transparent`}
+            className={`relative inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center gap-1 rounded-lg px-2 text-zinc-300 transition hover:bg-white/5 hover:text-white focus-visible:outline focus-visible:outline-2 ${firstHourFocus} disabled:cursor-not-allowed disabled:opacity-35 disabled:hover:bg-transparent`}
             aria-label={unreadCount > 0 ? `Open inbox, ${unreadCount} unread` : "Open inbox"}
           >
-            <Bell size={20} aria-hidden="true" />
+            <Bell size={20} className="shrink-0" aria-hidden="true" />
             {unreadCount > 0 && (
-              <span className="pointer-events-none absolute right-0.5 top-0.5 flex min-w-[18px] items-center justify-center rounded-full bg-amber-400 px-1 py-0.5 text-eyebrow font-bold leading-none text-zinc-950 ring-2 ring-[#0b0e12]">
+              <span className="inline-flex min-w-[1.25rem] items-center justify-center rounded-full bg-amber-400 px-1.5 py-0.5 text-eyebrow font-bold leading-none text-zinc-950">
                 {unreadCount > 9 ? "9+" : unreadCount}
               </span>
             )}
@@ -832,7 +832,7 @@ export function GameLayout({
                 disabled={isTutorialLocked}
                 title={isTutorialLocked ? "Finish the highlighted tutorial step first" : undefined}
                 aria-current={isActive ? "page" : undefined}
-                className={`flex min-h-[44px] min-w-[50px] shrink-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-md px-1.5 py-1 text-xs font-semibold transition focus-visible:outline focus-visible:outline-2 ${firstHourFocus} ${
+                className={`flex min-h-[44px] min-w-max grow shrink-0 flex-col items-center justify-center gap-0.5 rounded-md px-2.5 py-1 text-xs font-semibold transition focus-visible:outline focus-visible:outline-2 ${firstHourFocus} ${
                   isTutorialLocked
                     ? "cursor-not-allowed text-zinc-600 opacity-40"
                     : isActive

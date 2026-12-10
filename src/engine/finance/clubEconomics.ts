@@ -64,7 +64,8 @@ function buildClubRosterEconomicsIndex(
   players: Record<string, Player>,
 ): Map<string, ClubRosterEconomics> {
   const index = new Map<string, ClubRosterEconomics>();
-  for (const player of Object.values(players)) {
+  for (const key in players) {
+    const player = players[key];
     if (!player) continue;
     const clubId = contractOwner(player);
     if (!clubId) continue;
