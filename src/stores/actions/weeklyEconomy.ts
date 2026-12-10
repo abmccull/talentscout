@@ -150,6 +150,7 @@ export function processWeeklyEconomy(
           * agencyPolicyModifiers.marketplaceDemandMultiplier,
       },
       (report, target, exclusive) => getReportMarketAudience(nextState, report, target, exclusive),
+      { leagues: nextState.leagues, regionalPresence: nextState.regionalPresence },
     );
     econFinances = bidResult.finances;
     if (bidResult.inboxMessages.length > 0) {
@@ -511,6 +512,7 @@ export function processWeeklyEconomy(
       nextState.currentSeason,
       economicSeasonLength,
       nextState.players,
+      { leagues: nextState.leagues, regionalPresence: nextState.regionalPresence },
     );
     if (retainerOffers.length > 0) {
       econFinances = {
@@ -529,6 +531,7 @@ export function processWeeklyEconomy(
       nextState.currentWeek,
       nextState.currentSeason,
       economicSeasonLength,
+      { leagues: nextState.leagues, regionalPresence: nextState.regionalPresence },
     );
     if (consultingOffers.length > 0) {
       econFinances = {

@@ -4,7 +4,7 @@ import {
   calculateContractRenewalChance,
   processContractExpiries,
 } from "@/engine/freeAgents/expiry";
-import { COMPETITIVE_REGISTERED_FLOOR } from "@/engine/match/eligibleRoster";
+import { COMPETITIVE_SENIOR_FLOOR } from "@/engine/match/eligibleRoster";
 
 function club(playerIds: string[]): Club {
   return {
@@ -36,8 +36,8 @@ function player(overrides: Partial<Player>): Player {
   } as Player;
 }
 
-/** Depth cover so release/refusal paths are not forced by the XI floor. */
-function depthSquad(clubId: string, count = COMPETITIVE_REGISTERED_FLOOR): Record<string, Player> {
+/** Depth cover so release/refusal paths are not forced by the senior/keeper floor. */
+function depthSquad(clubId: string, count = COMPETITIVE_SENIOR_FLOOR): Record<string, Player> {
   return Object.fromEntries(
     Array.from({ length: count }, (_, index) => {
       const id = `depth-${index}`;
@@ -45,7 +45,7 @@ function depthSquad(clubId: string, count = COMPETITIVE_REGISTERED_FLOOR): Recor
         id,
         player({
           id,
-          position: index === 0 ? "GK" : "CM",
+          position: index < 2 ? "GK" : "CM",
           clubId,
           contractClubId: clubId,
           contractExpiry: 5,

@@ -1069,6 +1069,9 @@ export const useMenuGameStore = create<GameStore>((set, get) => ({
           updatedState.currentWeek,
           updatedState.currentSeason,
           "Legacy career starting budget bonus",
+          undefined,
+          undefined,
+          "opening",
         ),
       };
     }

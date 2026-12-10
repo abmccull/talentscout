@@ -10,6 +10,8 @@ import type {
   Scout,
   ScoutReport,
   Club,
+  League,
+  GameState,
   JobOffer,
   ScoutEmploymentContract,
   PerformanceReview,
@@ -21,6 +23,7 @@ import type {
   BoardDirective,
 } from "@/engine/core/types";
 import { RNG } from "@/engine/rng";
+import { filterReachableClubs } from "@/engine/world/clubEligibility";
 import { getContractTravelAllowance } from "@/engine/world/travel";
 import { calculateSigningBonus } from "@/engine/finance/clubBonuses";
 import {
@@ -345,8 +348,16 @@ export function calculatePerformanceReview(
     20,
     (successfulRecommendations / recommendationsTarget) * 20,
   );
+  // Evaluate accountability over a rolling 3-season window (allowing 2 seasons
+  // for recommendations to mature) so stale Season 1 reports cannot mask
+  // much later idle seasons.
+  const recentAccountabilityReports = reports.filter(
+    (report) =>
+      report.scoutId === scout.id
+      && (typeof report.submittedSeason !== "number" || report.submittedSeason >= season - 2),
+  );
   const accountability = calculateReportAccountabilityMetrics(
-    reports,
+    recentAccountabilityReports,
     scout.id,
   );
   // Outcomes need time to mature. Active work receives a deliberately capped
@@ -418,6 +429,18 @@ export function calculatePerformanceReview(
     Math.min(12, Math.round(tierContext?.developmentPressurePenalty ?? 0)),
   );
   total -= developmentPressurePenalty;
+
+  // Employed club scouts must show real current-season output: zero reports in
+  // a full season cannot be retained, and severe under-delivery caps at warning.
+  const isEmployedClubScout = scout.careerPath === "club" && Boolean(scout.currentClubId);
+  if (isEmployedClubScout) {
+    const minimumDeliveryFloor = Math.max(1, Math.ceil(reportsTarget * 0.35));
+    if (reportsSubmitted === 0) {
+      total = Math.min(total, 25);
+    } else if (reportsSubmitted < minimumDeliveryFloor) {
+      total = Math.min(total, 50);
+    }
+  }
 
   // Cap total to 100 so stacking tier bonuses does not trivialise the outcome
   total = Math.max(0, Math.min(100, total));
@@ -678,12 +701,18 @@ function calculateYouthSpecialistBonus(ctx: TierReviewContext): number {
  * search returns nothing. Tier 4+ scouts receive a minimum of 1 offer even if
  * no perfectly-aligned club exists, reflecting the narrower market at the top.
  */
+export interface JobOfferMarketOptions {
+  leagues?: Record<string, League>;
+  regionalPresence?: GameState["regionalPresence"];
+}
+
 export function generateJobOffers(
   rng: RNG,
   scout: Scout,
   clubs: Record<string, Club>,
   season: number,
   seasonLength = LEGACY_SEASON_LENGTH_WEEKS,
+  options?: JobOfferMarketOptions,
 ): JobOffer[] {
   const targetTier = determineTargetTier(scout);
   if (targetTier === null) return [];
@@ -695,6 +724,7 @@ export function generateJobOffers(
     season,
     targetTier,
     seasonLength,
+    options,
   );
 }
 
@@ -712,14 +742,15 @@ export function generateJobOffersForTier(
   season: number,
   targetTier: CareerTier,
   seasonLength = LEGACY_SEASON_LENGTH_WEEKS,
+  options?: JobOfferMarketOptions,
 ): JobOffer[] {
   const offers: JobOffer[] = [];
 
   // Try aligned clubs first; a real career choice must not disappear because
   // a generated world lacks an exact philosophy match in a narrow tier band.
-  let candidateClubs = filterCandidateClubs(clubs, scout, targetTier, true);
+  let candidateClubs = filterCandidateClubs(clubs, scout, targetTier, true, options);
   if (candidateClubs.length === 0) {
-    candidateClubs = filterCandidateClubs(clubs, scout, targetTier, false);
+    candidateClubs = filterCandidateClubs(clubs, scout, targetTier, false, options);
   }
   if (candidateClubs.length === 0) return offers;
 
@@ -774,9 +805,16 @@ function filterCandidateClubs(
   scout: Scout,
   targetTier: CareerTier,
   requirePhilosophyAlignment: boolean,
+  options?: JobOfferMarketOptions,
 ): Club[] {
   const [repMin, repMax] = CLUB_REPUTATION_WINDOWS[targetTier];
-  return Object.values(clubs).filter((club) => {
+  const reachable = filterReachableClubs(Object.values(clubs), {
+    scout: { ...scout, careerTier: targetTier },
+    leagues: options?.leagues,
+    regionalPresence: options?.regionalPresence,
+    context: "job",
+  });
+  return reachable.filter((club) => {
     if (club.reputation < repMin || club.reputation > repMax) return false;
 
     if (!requirePhilosophyAlignment) return true;

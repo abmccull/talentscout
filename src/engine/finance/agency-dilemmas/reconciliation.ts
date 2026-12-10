@@ -221,12 +221,12 @@ function applyClientConcentrationChoice(state: GameState, decisionId: string, op
     finances = ensureRetainer(finances, state, anchorClientId, now, 250, 1);
     finances = updateClient(finances, anchorClientId, 10, "active");
     for (const clubId of alternatives) finances = updateClient(finances, clubId, -6);
-    finances = applyBalanceTransaction(finances, 1_200, now.week, now.season, "Anchor client advance accepted", `agency-dilemma:${decisionId}:exclusiveAnchor`);
+    finances = applyBalanceTransaction(finances, 1_200, now.week, now.season, "Anchor client advance accepted", `agency-dilemma:${decisionId}:exclusiveAnchor`, undefined, "clientRevenue");
   } else if (optionId === "rebalanceBook") {
     finances = setAgencyPolicy(finances, "marketExpansion", now);
     finances = updateClient(finances, anchorClientId, -8);
     for (const clubId of alternatives.slice(0, 2)) finances = updateClient(finances, clubId, 6);
-    finances = applyBalanceTransaction(finances, -450, now.week, now.season, "Client portfolio diversification push", `agency-dilemma:${decisionId}:rebalanceBook`);
+    finances = applyBalanceTransaction(finances, -450, now.week, now.season, "Client portfolio diversification push", `agency-dilemma:${decisionId}:rebalanceBook`, undefined, "operatingCost");
   } else if (optionId === "walkAway") {
     finances = setAgencyPolicy(finances, "placementUpside", now);
     finances = cancelRetainer(finances, anchorClientId);
@@ -251,7 +251,7 @@ function applyStaffDeadlineChoice(state: GameState, decisionId: string, optionId
       morale: clamp(employee.morale - 6, 0, 100),
     }));
     for (const client of activeClients(finances)) finances = updateClient(finances, client.clubId, 4);
-    finances = applyBalanceTransaction(finances, 600, now.week, now.season, "Rush-delivery completion premium", `agency-dilemma:${decisionId}:rushDeadline`);
+    finances = applyBalanceTransaction(finances, 600, now.week, now.season, "Rush-delivery completion premium", `agency-dilemma:${decisionId}:rushDeadline`, undefined, "clientRevenue");
   } else if (optionId === "protectStandards") {
     finances = setAgencyPolicy(finances, "qualityDiscipline", now);
     finances = updateEmployees(finances, (employee) => ({
@@ -260,7 +260,7 @@ function applyStaffDeadlineChoice(state: GameState, decisionId: string, optionId
       morale: clamp(employee.morale + 5, 0, 100),
     }));
     for (const client of activeClients(finances)) finances = updateClient(finances, client.clubId, -4);
-    finances = applyBalanceTransaction(finances, -700, now.week, now.season, "Protected report standards and rework cover", `agency-dilemma:${decisionId}:protectStandards`);
+    finances = applyBalanceTransaction(finances, -700, now.week, now.season, "Protected report standards and rework cover", `agency-dilemma:${decisionId}:protectStandards`, undefined, "operatingCost");
   } else if (optionId === "empowerDeputy" && deputyEmployeeId) {
     finances = setAgencyPolicy(finances, "qualityDiscipline", now);
     finances = updateEmployees(finances, (employee) =>
@@ -298,11 +298,11 @@ function applyRegionalCommitmentChoice(state: GameState, decisionId: string, opt
   if (optionId === "expandFrontier" && regionId) {
     finances = setAgencyPolicy(finances, "marketExpansion", now, regionId);
     const opened = openSatelliteOffice(finances, regionId, now.week, now.season, (finances.actionSequence ?? 0) + 1);
-    finances = opened ?? applyBalanceTransaction(finances, -1_200, now.week, now.season, `Advance regional setup in ${regionId}`, `agency-dilemma:${decisionId}:expandFrontier`);
+    finances = opened ?? applyBalanceTransaction(finances, -1_200, now.week, now.season, `Advance regional setup in ${regionId}`, `agency-dilemma:${decisionId}:expandFrontier`, undefined, "operatingCost");
     updatedState = updateContactRegionTrust(updatedState, regionId, 4, 3);
   } else if (optionId === "deepenStronghold" && focusRegionId) {
     finances = setAgencyPolicy(finances, "regionalDepth", now, focusRegionId);
-    finances = applyBalanceTransaction(finances, -500, now.week, now.season, `Deepened regional base in ${focusRegionId}`, `agency-dilemma:${decisionId}:deepenStronghold`);
+    finances = applyBalanceTransaction(finances, -500, now.week, now.season, `Deepened regional base in ${focusRegionId}`, `agency-dilemma:${decisionId}:deepenStronghold`, undefined, "operatingCost");
     updatedState = addRegionalAccess(updatedState, focusRegionId, decisionId);
     updatedState = updateContactRegionTrust(updatedState, focusRegionId, 6, 4);
   } else if (optionId === "stayMobile") {
@@ -325,7 +325,7 @@ function applyCapitalCrossroadsChoice(state: GameState, decisionId: string, opti
   const now = gameDate(state);
   if (optionId === "investorBridge") {
     finances = setAgencyPolicy(finances, "marketExpansion", now);
-    finances = applyBalanceTransaction(finances, 5_000, now.week, now.season, "Minority investor bridge capital", `agency-dilemma:${decisionId}:investorBridge`);
+    finances = applyBalanceTransaction(finances, 5_000, now.week, now.season, "Minority investor bridge capital", `agency-dilemma:${decisionId}:investorBridge`, undefined, "debt");
     finances = updateEmployees(finances, (employee) => ({
       ...employee,
       morale: clamp(employee.morale + 3, 0, 100),
@@ -338,10 +338,79 @@ function applyCapitalCrossroadsChoice(state: GameState, decisionId: string, opti
     finances = updateClient(finances, targetClubId, 8, "active");
   } else if (optionId === "backJudgment") {
     finances = setAgencyPolicy(finances, "placementUpside", now);
-    finances = applyBalanceTransaction(finances, -300, now.week, now.season, "Placement-upside roadshow and trial travel", `agency-dilemma:${decisionId}:backJudgment`);
+    finances = applyBalanceTransaction(finances, -300, now.week, now.season, "Placement-upside roadshow and trial travel", `agency-dilemma:${decisionId}:backJudgment`, undefined, "operatingCost");
     for (const client of activeClients(finances)) finances = updateClient(finances, client.clubId, -2);
   }
   return appendAppliedFact({ ...state, finances }, decisionId, optionId);
+}
+
+function applyExtendedAgencyDilemmaChoice(
+  state: GameState,
+  decisionId: string,
+  dilemmaId: string,
+  optionId: string,
+): GameState {
+  if (!state.finances) return state;
+  const decision = findSelectedAgencyDecision(state, decisionId);
+  const metadata = decision?.metadata;
+  const anchorClientId = typeof metadata?.anchorClientId === "string" ? metadata.anchorClientId : undefined;
+  const focusRegionId = typeof metadata?.focusRegionId === "string" ? metadata.focusRegionId : undefined;
+  const alternatives = String(metadata?.alternateClientIds ?? "").split("|").filter(Boolean);
+  let finances = state.finances;
+  let updatedState = state;
+  const now = gameDate(state);
+
+  if (dilemmaId === "conflictOfInterestDualMandate") {
+    if (optionId === "discloseConflict") {
+      finances = setAgencyPolicy(finances, "qualityDiscipline", now);
+      if (anchorClientId) finances = updateClient(finances, anchorClientId, 5);
+      for (const id of alternatives) finances = updateClient(finances, id, 6);
+    } else if (optionId === "favorSeniorClient") {
+      finances = setAgencyPolicy(finances, "stableRetainers", now);
+      if (anchorClientId) finances = updateClient(finances, anchorClientId, 8);
+      for (const id of alternatives) finances = updateClient(finances, id, -10);
+      finances = applyBalanceTransaction(finances, 750, now.week, now.season, "Priority client exclusivity fee", `agency-dilemma:${decisionId}:favorSeniorClient`, undefined, "clientRevenue");
+    } else if (optionId === "ringFenceBriefs") {
+      finances = setAgencyPolicy(finances, "qualityDiscipline", now);
+      finances = applyBalanceTransaction(finances, -350, now.week, now.season, "Dual-mandate brief ring-fencing audit", `agency-dilemma:${decisionId}:ringFenceBriefs`, undefined, "operatingCost");
+      if (anchorClientId) finances = updateClient(finances, anchorClientId, 3);
+      for (const id of alternatives) finances = updateClient(finances, id, 3);
+    }
+  } else if (dilemmaId === "mediaLeakAttribution") {
+    if (optionId === "warnClientsQuietly") {
+      if (anchorClientId) finances = updateClient(finances, anchorClientId, 6);
+    } else if (optionId === "claimPublicCredit") {
+      finances = setAgencyPolicy(finances, "marketExpansion", now);
+      if (anchorClientId) finances = updateClient(finances, anchorClientId, -7);
+    } else if (optionId === "auditSourceTrail") {
+      finances = setAgencyPolicy(finances, "qualityDiscipline", now);
+      finances = applyBalanceTransaction(finances, -400, now.week, now.season, "Dossier watermarking and access controls", `agency-dilemma:${decisionId}:auditSourceTrail`, undefined, "operatingCost");
+      if (anchorClientId) finances = updateClient(finances, anchorClientId, 4);
+    }
+  } else if (dilemmaId === "academySafeguardingAudit") {
+    if (optionId === "fullAccreditation") {
+      finances = setAgencyPolicy(finances, "regionalDepth", now, focusRegionId);
+      finances = applyBalanceTransaction(finances, -650, now.week, now.season, "Youth safeguarding accreditation", `agency-dilemma:${decisionId}:fullAccreditation`, undefined, "operatingCost");
+      updatedState = updateContactRegionTrust(updatedState, focusRegionId, 6, 5);
+    } else if (optionId === "standardCompliance") {
+      finances = applyBalanceTransaction(finances, -200, now.week, now.season, "Baseline safeguarding documentation", `agency-dilemma:${decisionId}:standardCompliance`, undefined, "operatingCost");
+      updatedState = updateContactRegionTrust(updatedState, focusRegionId, 2, 1);
+    } else if (optionId === "relyOnInformalContacts") {
+      updatedState = updateContactRegionTrust(updatedState, focusRegionId, -4, -3);
+    }
+  } else if (dilemmaId === "dataVendorLockIn") {
+    if (optionId === "renewVerifiedFeed") {
+      finances = setAgencyPolicy(finances, "qualityDiscipline", now);
+      finances = applyBalanceTransaction(finances, -900, now.week, now.season, "Annual video and tracking feed renewal", `agency-dilemma:${decisionId}:renewVerifiedFeed`, undefined, "operatingCost");
+      for (const client of activeClients(finances)) finances = updateClient(finances, client.clubId, 3);
+    } else if (optionId === "liveFieldworkPivot") {
+      finances = setAgencyPolicy(finances, "regionalDepth", now);
+    } else if (optionId === "passFeeToClients") {
+      finances = applyBalanceTransaction(finances, 500, now.week, now.season, "Client data-feed surcharge recovery", `agency-dilemma:${decisionId}:passFeeToClients`, undefined, "clientRevenue");
+      for (const client of activeClients(finances)) finances = updateClient(finances, client.clubId, -5);
+    }
+  }
+  return appendAppliedFact({ ...updatedState, finances }, decisionId, optionId);
 }
 
 export function reconcileAgencyDilemmaDecisions(state: GameState, _now: GameDate): GameState {
@@ -362,6 +431,18 @@ export function reconcileAgencyDilemmaDecisions(state: GameState, _now: GameDate
       updated = applyRegionalCommitmentChoice(updated, decision.id, decision.selectedOptionId);
     } else if (decision.source.id === "capitalCrossroads") {
       updated = applyCapitalCrossroadsChoice(updated, decision.id, decision.selectedOptionId);
+    } else if (
+      decision.source.id === "conflictOfInterestDualMandate"
+      || decision.source.id === "mediaLeakAttribution"
+      || decision.source.id === "academySafeguardingAudit"
+      || decision.source.id === "dataVendorLockIn"
+    ) {
+      updated = applyExtendedAgencyDilemmaChoice(
+        updated,
+        decision.id,
+        decision.source.id,
+        decision.selectedOptionId,
+      );
     }
   }
   return updated;

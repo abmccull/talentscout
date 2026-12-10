@@ -72,6 +72,7 @@ export function applyBalanceTransaction(
   description: string,
   referenceId?: string,
   employeeCredit?: FinancialRecord["transactions"][number]["employeeCredit"],
+  category?: FinancialRecord["transactions"][number]["category"],
 ): FinancialRecord {
   if (!Number.isFinite(amount) || amount === 0) return finances;
 
@@ -87,6 +88,7 @@ export function applyBalanceTransaction(
         description,
         ...(referenceId ? { referenceId } : {}),
         ...(employeeCredit && { employeeCredit }),
+        ...(category ? { category } : {}),
       },
     ],
   };

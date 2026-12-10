@@ -154,6 +154,9 @@ export function applyConsequences(state: GameState, consequences: ChainConsequen
               updated.currentWeek,
               updated.currentSeason,
               "Narrative event financial consequence",
+              undefined,
+              undefined,
+              c.value >= 0 ? "bonus" : "operatingCost",
             ),
           };
         }

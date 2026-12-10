@@ -10,9 +10,12 @@ import type {
   RetainerContract,
   Scout,
   Club,
+  League,
+  GameState,
   Player,
   ScoutReport,
 } from "../core/types";
+import { filterReachableClubs } from "../world/clubEligibility";
 import { processRetainerFailure } from "./clientRelationships";
 import { paidStaffShares } from "./employeeTrackRecord";
 import { canAcceptRetainerWork, getAgencyCapacity, MAX_RETAINERS_BY_TIER } from "./agencyCapacity";
@@ -53,6 +56,11 @@ export const RETAINER_TIERS: Record<1 | 2 | 3 | 4 | 5, RetainerTierConfig> = {
  * Generate retainer contract offers for independent scouts.
  * 0-3 offers based on reputation and tier.
  */
+export interface RetainerMarketOptions {
+  leagues?: Record<string, League>;
+  regionalPresence?: GameState["regionalPresence"];
+}
+
 export function generateRetainerOffers(
   rng: RNG,
   scout: Scout,
@@ -62,6 +70,7 @@ export function generateRetainerOffers(
   season = 1,
   seasonLength = LEGACY_SEASON_LENGTH_WEEKS,
   players: Record<string, Player> = {},
+  options?: RetainerMarketOptions,
 ): RetainerContract[] {
   if (scout.careerPath !== "independent") return [];
 
@@ -70,8 +79,14 @@ export function generateRetainerOffers(
   const currentActive = finances.retainerContracts.filter((r) => r.status !== "cancelled").length;
   if (currentActive >= maxRetainers) return [];
 
-  // Offer count scales with reputation
-  const maxOffers = Math.min(3, Math.floor(scout.reputation / 25));
+  // Offer count scales with reputation; below Rep 25, preserve a single Tier 1
+  // probation retainer opening when the scout currently holds no active or pending offer
+  // so one early miss cannot trigger a multi-season retainer death spiral.
+  const baseOffers = Math.min(3, Math.floor(scout.reputation / 25));
+  const needsRecoveryOffer = baseOffers === 0
+    && currentActive === 0
+    && (finances.pendingRetainerOffers?.length ?? 0) === 0;
+  const maxOffers = baseOffers > 0 ? baseOffers : (needsRecoveryOffer ? 1 : 0);
   if (maxOffers <= 0) return [];
 
   const offerCount = rng.nextInt(1, maxOffers);
@@ -82,15 +97,22 @@ export function generateRetainerOffers(
     ...(finances.pendingRetainerOffers ?? []).map((contract) => contract.clubId),
     ...(finances.blacklistedClubs ?? []),
   ]);
-  const clubList = Object.values(clubs).filter((club) => !unavailableClubIds.has(club.id));
+  const reachableClubs = filterReachableClubs(Object.values(clubs), {
+    scout,
+    leagues: options?.leagues,
+    regionalPresence: options?.regionalPresence,
+    context: "retainer",
+  });
+  const clubList = reachableClubs.filter((club) => !unavailableClubIds.has(club.id));
   if (clubList.length === 0) return [];
 
   const offers: RetainerContract[] = [];
   const shuffledClubs = rng.shuffle(clubList).slice(0, offerCount);
 
   for (const club of shuffledClubs) {
-    // Retainer tier based on club reputation
-    const retainerTier = club.reputation >= 75 ? 4
+    // Retainer tier based on club reputation (recovery offers start at Tier 1)
+    const retainerTier = needsRecoveryOffer ? 1
+      : club.reputation >= 75 ? 4
       : club.reputation >= 50 ? 3
       : club.reputation >= 25 ? 2
       : 1;

@@ -414,12 +414,246 @@ function resolveCapitalContext(state: GameState): AgencyDilemmaContext | undefin
   };
 }
 
+function resolveDualMandateContext(state: GameState): AgencyDilemmaContext | undefined {
+  const finances = state.finances;
+  if (!finances) return undefined;
+  const clients = sortedByRevenue(activeClients(finances));
+  if (clients.length < 2) return undefined;
+  const primary = clients[0];
+  const secondary = clients[1];
+  const primaryName = state.clubs[primary.clubId]?.name ?? primary.clubId;
+  const secondaryName = state.clubs[secondary.clubId]?.name ?? secondary.clubId;
+  const baseContext: AgencyDilemmaContext = {
+    id: "conflictOfInterestDualMandate",
+    title: "Two clients are hunting the same academy profile",
+    premise: `${primaryName} and ${secondaryName} have both asked for priority intel on overlapping youth targets. You can disclose the conflict transparently, give ${primaryName} first refusal, or ring-fence separate briefs.`,
+    pressureScore: 68,
+    semanticSignature: "agency:dual-mandate-conflict",
+    anchorClientId: primary.clubId,
+    alternateClientIds: [secondary.clubId],
+    cast: [{ kind: "club", id: primary.clubId }, { kind: "club", id: secondary.clubId }],
+    topics: [{ kind: "club", id: primary.clubId }],
+    options: [],
+  };
+  return {
+    ...baseContext,
+    options: [
+      buildImmediateOption({
+        state,
+        context: baseContext,
+        optionId: "discloseConflict",
+        label: "Disclose the overlap and recuse cleanly",
+        knownTradeoffs: ["Sacrifices an immediate fee", "Strengthens long-term credibility with both clubs", "Protects your reputation from leak backlash"],
+        premiseTag: "conflict-recusal",
+        immediateReputation: 2,
+        callbackReputation: 2,
+      }),
+      buildImmediateOption({
+        state,
+        context: baseContext,
+        optionId: "favorSeniorClient",
+        label: `Grant ${primaryName} first refusal`,
+        knownTradeoffs: ["Locks in anchor satisfaction and a priority fee", `${secondaryName} cools noticeably`, "Narrows independent flexibility"],
+        premiseTag: "anchor-priority",
+        immediateReputation: 0,
+        callbackReputation: -1,
+      }),
+      buildImmediateOption({
+        state,
+        context: baseContext,
+        optionId: "ringFenceBriefs",
+        label: "Split briefs and document separate evidence trails",
+        knownTradeoffs: ["Costs administrative review overhead now", "Preserves both active relationships", "Maintains quality discipline"],
+        premiseTag: "ring-fenced-briefs",
+        immediateReputation: 1,
+        callbackReputation: 1,
+      }),
+    ],
+  };
+}
+
+function resolveMediaLeakContext(state: GameState): AgencyDilemmaContext | undefined {
+  const finances = state.finances;
+  if (!finances) return undefined;
+  const clients = sortedByRevenue(activeClients(finances));
+  const anchor = clients[0];
+  if (!anchor || state.scout.reputation < 35) return undefined;
+  const clubName = state.clubs[anchor.clubId]?.name ?? anchor.clubId;
+  const baseContext: AgencyDilemmaContext = {
+    id: "mediaLeakAttribution",
+    title: "Your shortlist surfaced in a transfer column",
+    premise: `A football journalist is about to tie your agency to a leaked academy shortlist linked with ${clubName}. You can go on record with context, protect your sources quietly, or warn clients proactively.`,
+    pressureScore: 62,
+    semanticSignature: "agency:media-leak-attribution",
+    anchorClientId: anchor.clubId,
+    alternateClientIds: clients.slice(1).map((c) => c.clubId),
+    cast: [{ kind: "club", id: anchor.clubId }],
+    topics: [{ kind: "club", id: anchor.clubId }],
+    options: [],
+  };
+  return {
+    ...baseContext,
+    options: [
+      buildImmediateOption({
+        state,
+        context: baseContext,
+        optionId: "warnClientsQuietly",
+        label: "Brief your clients privately before publication",
+        knownTradeoffs: ["Costs time and goodwill management", "Preserves client confidentiality trust", "Avoids public sparring with press"],
+        premiseTag: "quiet-client-brief",
+        immediateReputation: 1,
+        callbackReputation: 2,
+      }),
+      buildImmediateOption({
+        state,
+        context: baseContext,
+        optionId: "claimPublicCredit",
+        label: "Confirm your eye-test track record publicly",
+        knownTradeoffs: ["Raises market visibility immediately", "Clients dislike public spotlight on active targets", "Invites rival scouts onto your leads"],
+        premiseTag: "public-profile",
+        immediateReputation: 2,
+        callbackReputation: -1,
+      }),
+      buildImmediateOption({
+        state,
+        context: baseContext,
+        optionId: "auditSourceTrail",
+        label: "Tighten dossier watermarking and access controls",
+        knownTradeoffs: ["Small compliance cost this week", "Signals professionalism to academies", "Slows informal tip-sharing slightly"],
+        premiseTag: "dossier-security",
+        immediateReputation: 1,
+        callbackReputation: 1,
+      }),
+    ],
+  };
+}
+
+function resolveSafeguardingAuditContext(state: GameState): AgencyDilemmaContext | undefined {
+  const finances = state.finances;
+  if (!finances || state.scout.careerTier < 2) return undefined;
+  const focusRegion = currentFocusRegion(state) ?? "england";
+  const baseContext: AgencyDilemmaContext = {
+    id: "academySafeguardingAudit",
+    title: "Youth safeguarding accreditation review",
+    premise: `Regional academies in ${focusRegion} are tightening touchline accreditation and parent-contact documentation. Investing early raises compliance costs now, while cutting corners risks restricted access.`,
+    pressureScore: 58,
+    semanticSignature: "agency:safeguarding-audit",
+    focusRegionId: focusRegion,
+    alternateClientIds: [],
+    cast: [],
+    topics: [],
+    options: [],
+  };
+  return {
+    ...baseContext,
+    options: [
+      buildImmediateOption({
+        state,
+        context: baseContext,
+        optionId: "fullAccreditation",
+        label: "Fund full safeguarding accreditation",
+        knownTradeoffs: ["Upfront compliance outlay", "Deepens trust with families and academy heads", "Unlocks cleaner regional access"],
+        premiseTag: "full-accreditation",
+        immediateReputation: 2,
+        callbackReputation: 2,
+      }),
+      buildImmediateOption({
+        state,
+        context: baseContext,
+        optionId: "standardCompliance",
+        label: "Meet baseline paperwork in-house",
+        knownTradeoffs: ["Modest cash spend", "No special access edge", "Keeps operations uninterrupted"],
+        premiseTag: "baseline-compliance",
+        immediateReputation: 0,
+        callbackReputation: 1,
+      }),
+      buildImmediateOption({
+        state,
+        context: baseContext,
+        optionId: "relyOnInformalContacts",
+        label: "Defer formal paperwork and rely on contacts",
+        knownTradeoffs: ["Preserves cash this month", "Risks friction if an academy audits touchline passes", "Weakens institutional credibility"],
+        premiseTag: "informal-access",
+        immediateReputation: -1,
+        callbackReputation: -2,
+      }),
+    ],
+  };
+}
+
+function resolveDataVendorContext(state: GameState): AgencyDilemmaContext | undefined {
+  const finances = state.finances;
+  if (!finances || state.scout.careerTier < 3) return undefined;
+  const clients = sortedByRevenue(activeClients(finances));
+  const anchor = clients[0];
+  const baseContext: AgencyDilemmaContext = {
+    id: "dataVendorLockIn",
+    title: "Video & tracking vendor hikes annual licence",
+    premise: "Your match-video and youth tracking provider has raised its renewal rate sharply. You can absorb the fee for verified feeds, double down on live touchline observation, or split costs with clients.",
+    pressureScore: 60,
+    semanticSignature: "agency:data-vendor-lock-in",
+    anchorClientId: anchor?.clubId,
+    alternateClientIds: clients.slice(1).map((c) => c.clubId),
+    cast: anchor ? [{ kind: "club", id: anchor.clubId }] : [],
+    topics: [],
+    options: [],
+  };
+  return {
+    ...baseContext,
+    options: [
+      buildImmediateOption({
+        state,
+        context: baseContext,
+        optionId: "renewVerifiedFeed",
+        label: "Absorb the renewal for full video coverage",
+        knownTradeoffs: ["Higher operating expense now", "Keeps quality discipline high", "Protects client deliverables"],
+        premiseTag: "verified-feed",
+        immediateReputation: 1,
+        callbackReputation: 2,
+      }),
+      buildImmediateOption({
+        state,
+        context: baseContext,
+        optionId: "liveFieldworkPivot",
+        label: "Drop the vendor and back live touchline eye-tests",
+        knownTradeoffs: ["Saves licence fees", "Puts more emphasis on personal fieldwork and regional depth", "Slower screening volume"],
+        premiseTag: "live-fieldwork-pivot",
+        immediateReputation: 1,
+        callbackReputation: 1,
+      }),
+      buildImmediateOption({
+        state,
+        context: baseContext,
+        optionId: "passFeeToClients",
+        label: "Add a data surcharge to client invoices",
+        knownTradeoffs: ["Recovers immediate cash", "Active clients push back on higher fees", "Risks cooling marginal retainers"],
+        premiseTag: "client-surcharge",
+        immediateReputation: 0,
+        callbackReputation: -1,
+      }),
+    ],
+  };
+}
+
+function isExtendedDilemmaWindow(state: GameState): boolean {
+  return state.currentSeason >= 2;
+}
+
 export function eligibleAgencyDilemmaContexts(state: GameState): AgencyDilemmaContext[] {
+  const extended = isExtendedDilemmaWindow(state)
+    ? [
+        resolveDualMandateContext(state),
+        resolveMediaLeakContext(state),
+        resolveSafeguardingAuditContext(state),
+        resolveDataVendorContext(state),
+      ]
+    : [];
   return [
     resolveStaffContext(state),
     resolveConcentrationContext(state),
     resolveRegionalContext(state),
     resolveCapitalContext(state),
+    ...extended,
   ].filter((value): value is AgencyDilemmaContext => Boolean(value));
 }
 

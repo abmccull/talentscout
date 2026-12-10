@@ -12,7 +12,11 @@ export type AgencyDilemmaId =
   | "clientConcentration"
   | "staffQualityDeadline"
   | "regionalCommitment"
-  | "capitalCrossroads";
+  | "capitalCrossroads"
+  | "conflictOfInterestDualMandate"
+  | "mediaLeakAttribution"
+  | "academySafeguardingAudit"
+  | "dataVendorLockIn";
 
 export interface AgencyDilemmaOptionDefinition {
   id: string;
@@ -63,7 +67,9 @@ export interface AgencyDilemmaDirectionResult {
 }
 
 export const AGENCY_DILEMMA_COOLDOWN_WEEKS = 8;
-export const AGENCY_DILEMMA_TRIGGER_CHANCE = 0.5;
+export const AGENCY_DILEMMA_TEMPLATE_COOLDOWN_WEEKS = 92;
+export const AGENCY_DILEMMA_CLIENT_CONCENTRATION_MAX = 2;
+export const AGENCY_DILEMMA_TRIGGER_CHANCE = 0.45;
 
 export interface AgencyDilemmaPreparedInput {
   state: GameState;

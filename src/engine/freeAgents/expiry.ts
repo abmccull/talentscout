@@ -25,12 +25,18 @@ import { getClubAbilityMidpoint } from "@/engine/players/clubAbility";
 import {
   countRegisteredKeepers,
   listRegisteredAtClub,
+  listSeniorsAtClub,
+  COMPETITIVE_KEEPER_FLOOR,
   COMPETITIVE_REGISTERED_FLOOR,
+  COMPETITIVE_SENIOR_FLOOR,
 } from "@/engine/match/eligibleRoster";
 
 // =============================================================================
 // CONSTANTS
 // =============================================================================
+
+/** Minimum wage for an emergency wage-capped floor retention offer. */
+const EMERGENCY_FLOOR_MIN_WAGE = 200;
 
 /** Sporting value relative to the club's generated senior ability range. */
 const RENEWAL_CHANCE_HIGH = 0.70;    // At or above the club's level
@@ -138,11 +144,20 @@ export function processContractExpiries(
     const pendingReleases = pendingReleasesByClub.get(ownerClubId) ?? new Set<string>();
     const remainingAfterRelease = listRegisteredAtClub(club, state.players)
       .filter((member) => !pendingReleases.has(member.id) && member.id !== playerId);
+    const isSeniorSquadMember = club.playerIds.includes(playerId);
+    const remainingSeniorsAfterRelease = isSeniorSquadMember
+      ? listSeniorsAtClub(club, state.players)
+        .filter((member) => !pendingReleases.has(member.id) && member.id !== playerId)
+      : null;
     const pendingKeeperReleases = [...pendingReleases]
       .filter((id) => state.players[id]?.position === "GK").length;
+    const remainingKeepersAfterRelease = countRegisteredKeepers(club, state.players)
+      - pendingKeeperReleases
+      - (player.position === "GK" ? 1 : 0);
     const wouldBreachFloor = remainingAfterRelease.length < COMPETITIVE_REGISTERED_FLOOR
-      || (player.position === "GK"
-        && countRegisteredKeepers(club, state.players) - pendingKeeperReleases <= 1);
+      || (remainingSeniorsAfterRelease !== null
+        && remainingSeniorsAfterRelease.length < COMPETITIVE_SENIOR_FLOOR)
+      || (player.position === "GK" && remainingKeepersAfterRelease < COMPETITIVE_KEEPER_FLOOR);
     const clubOffersRenewal = rolledOffer || wouldBreachFloor;
 
     if (clubOffersRenewal) {
@@ -156,18 +171,40 @@ export function processContractExpiries(
       );
       const playerAcceptance = playerRenewalAcceptanceChance(player, club, state, appearances);
       const clubAffordability = affordabilityContext[ownerClubId];
-      const affordability = clubAffordability && assessClubAffordabilityFromContext(
+      const releasedWeeklyCommitment = Math.max(0, player.wage);
+      let effectiveWage = renewedWage;
+      let effectiveExtension = extension;
+      let affordability = clubAffordability && assessClubAffordabilityFromContext(
         clubAffordability,
         {
-          weeklyWageCommitment: renewedWage,
-          releasedWeeklyCommitment: Math.max(0, player.wage),
+          weeklyWageCommitment: effectiveWage,
+          releasedWeeklyCommitment,
         },
       );
+      // When releasing a player would breach the senior or 2-keeper floor, try
+      // a 1-year wage-capped floor retention deal within remaining approved
+      // weekly headroom so funded clubs do not shed their XI or backup GK.
+      if (wouldBreachFloor && clubAffordability && !affordability?.affordable) {
+        const weeklyBudget = clubAffordability.club.weeklyWageBudget ?? 0;
+        const otherCommitments = Math.max(
+          0,
+          clubAffordability.currentWeeklyCommitment - releasedWeeklyCommitment,
+        );
+        const maxAffordableWage = Math.floor(weeklyBudget - otherCommitments);
+        if (maxAffordableWage >= EMERGENCY_FLOOR_MIN_WAGE) {
+          effectiveWage = Math.min(renewedWage, maxAffordableWage);
+          effectiveExtension = 1;
+          affordability = assessClubAffordabilityFromContext(clubAffordability, {
+            weeklyWageCommitment: effectiveWage,
+            releasedWeeklyCommitment,
+          });
+        }
+      }
       if (!affordability?.affordable) {
-        // Fall through to release when the club cannot carry the next deal.
+        // Fall through to release when the club cannot carry even a capped deal.
       } else {
         // Depth/GK floor offers still require affordability. Player refusal cannot
-        // dissolve the last competitive XI or the last registered keeper.
+        // dissolve the competitive senior squad or drop below two keepers.
         const playerRoll = rng.chance(playerAcceptance);
         if (!(wouldBreachFloor || playerRoll)) {
           // Fall through when the player declines an ordinary offer.
@@ -175,10 +212,14 @@ export function processContractExpiries(
           renewals.push({
             playerId,
             clubId: ownerClubId,
-            contractLength: extension,
-            wage: renewedWage,
+            contractLength: effectiveExtension,
+            wage: effectiveWage,
           });
           renewedPlayerIds.push(playerId);
+          clubAffordability.currentWeeklyCommitment = Math.max(
+            0,
+            clubAffordability.currentWeeklyCommitment + effectiveWage - releasedWeeklyCommitment,
+          );
           continue;
         }
       }
@@ -187,6 +228,13 @@ export function processContractExpiries(
     // Release to free agent pool
     pendingReleases.add(playerId);
     pendingReleasesByClub.set(ownerClubId, pendingReleases);
+    const releasedEntry = affordabilityContext[ownerClubId];
+    if (releasedEntry) {
+      releasedEntry.currentWeeklyCommitment = Math.max(
+        0,
+        releasedEntry.currentWeeklyCommitment - Math.max(0, player.wage),
+      );
+    }
     const countryKey =
       normalizeCountryKey(state.leagues[club.leagueId]?.country)
       ?? countryKeyFromNationality(player.nationality)

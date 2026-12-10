@@ -16,6 +16,8 @@ import type {
   ScoutReport,
   Scout,
   Club,
+  League,
+  GameState,
   ClientRelationship,
   ConvictionLevel,
   MarketTemperature,
@@ -26,6 +28,7 @@ import type {
   Position,
   UnsignedYouth,
 } from "../core/types";
+import { isReachableClubForScout } from "../world/clubEligibility";
 import {
   ensureClientRelationship,
   recordClientDelivery,
@@ -67,7 +70,7 @@ function copyPrice(firstCopyAmount: number, previousBuyers: number): number {
 }
 
 /** Base probability per club per listing of generating a bid */
-const BASE_BID_PROBABILITY = 0.20;
+const BASE_BID_PROBABILITY = 0.10;
 
 /** Legacy clubs derive a ring-fenced procurement budget until saves persist one. */
 export function getClubScoutingBudget(club: Club): number {
@@ -552,6 +555,13 @@ function generateBidsForListing(
       ? ({ hot: 1.3, normal: 1.0, cold: 0.7, deadline: 1.5 } as Record<MarketTemperature, number>)[marketTemperature]
       : 1.0;
 
+    const existingRel = clientRelationships.find((cr) => cr.clubId === club.id);
+    const saturationFactor = existingRel && existingRel.reportsPurchased >= 6
+      ? 0.5
+      : existingRel && existingRel.reportsPurchased >= 3
+        ? 0.72
+        : 1.0;
+
     const probability =
       BASE_BID_PROBABILITY *
       (needMatchScore / 110) *
@@ -559,6 +569,7 @@ function generateBidsForListing(
       scoutRep *
       marketTemp *
       listingAgeFactor *
+      saturationFactor *
       marketContext.demandMultiplier;
 
     if (!isGuaranteedFirstBid && !rng.chance(Math.min(0.6, probability))) continue;
@@ -744,6 +755,10 @@ export function processMarketplaceBids(
     demandMultiplier: number;
   } = { valueMultiplier: 1, demandMultiplier: 1 },
   audienceFor?: (report: ScoutReport, targetId: string | undefined, exclusive: boolean) => { targetClubId?: string; restriction?: string },
+  reachability?: {
+    leagues?: Record<string, League>;
+    regionalPresence?: GameState["regionalPresence"];
+  },
 ): { finances: FinancialRecord; inboxMessages: InboxMessage[] } {
   let updatedFinances = finances;
   const allInboxMessages: InboxMessage[] = [];
@@ -766,8 +781,19 @@ export function processMarketplaceBids(
 
   if (activeListings.length === 0) return { finances: updatedFinances, inboxMessages: [] };
 
-  const eligibleBuyers = updatedFinances.blacklistedClubs?.length
+  const nonBlacklistedBuyers = updatedFinances.blacklistedClubs?.length
     ? Object.fromEntries(Object.entries(clubs).filter(([id]) => !isClubBlacklisted(updatedFinances, id))) : clubs;
+  const openMarketBuyers = reachability?.leagues && Object.keys(reachability.leagues).length > 0
+    ? Object.fromEntries(
+        Object.entries(nonBlacklistedBuyers).filter(([, club]) =>
+          isReachableClubForScout(club, {
+            scout,
+            leagues: reachability.leagues,
+            regionalPresence: reachability.regionalPresence,
+            context: "marketplace",
+          })),
+      )
+    : nonBlacklistedBuyers;
   for (const listing of activeListings) {
     const report = reports[listing.reportId];
     if (!report || report.recommendedAction === "pass") continue;
@@ -779,8 +805,9 @@ export function processMarketplaceBids(
     const audience = audienceFor?.(report, listing.targetClubId, listing.isExclusive);
     const exclusiveAudience = listing.isExclusive ? audience : audienceFor?.(report, listing.targetClubId, true);
     const offerListing = audience?.targetClubId ? { ...listing, targetClubId: audience.targetClubId } : listing;
+    const buyersForListing = offerListing.targetClubId ? nonBlacklistedBuyers : openMarketBuyers;
     const { bids: newBids, inboxMessages } = audience?.restriction ? { bids: [], inboxMessages: [] } : generateBidsForListing(
-      rng, offerListing, report, eligibleBuyers, marketplacePlayers, scout, week, season,
+      rng, offerListing, report, buyersForListing, marketplacePlayers, scout, week, season,
       updatedFinances.clientRelationships,
       getPreviousReportBuyerIds(updatedFinances, listing.reportId),
       firstBidGuaranteeAvailable,

@@ -62,6 +62,17 @@ export interface CareerFingerprintAuthority {
     dominantStakeholderKind?: string;
     persistentStakeholderKinds: readonly string[];
   };
+  behavior?: {
+    reportsSubmitted: number;
+    marketplaceSales: number;
+    activeRetainers: number;
+    youthPlacements: number;
+    alumniMilestones: number;
+    reputation: number;
+    rivalWins: number;
+    rivalLosses: number;
+    warningsOrFirings: number;
+  };
 }
 
 const PRESSURE_BAND_LABEL: Record<RivalMarketPressureBand, string> = {
@@ -251,6 +262,59 @@ function normalizeLabelValue(value: string): string {
   return value.trim().toLowerCase().replace(/\s+/g, '-');
 }
 
+function deriveEmergentTitle(authority: CareerFingerprintAuthority): string | undefined {
+  const behavior = authority.behavior;
+  if (!behavior) return undefined;
+
+  const hasCareerTrackRecord =
+    behavior.reportsSubmitted >= 6
+    || behavior.marketplaceSales >= 6
+    || behavior.youthPlacements >= 2
+    || authority.careerTier >= 2
+    || authority.activeRecovery;
+  if (!hasCareerTrackRecord) return undefined;
+
+  const deepCountries = authority.territory?.deepCountryCount ?? 0;
+  const coveredCountries = authority.territory?.coveredCountryCount ?? 0;
+
+  if (authority.activeRecovery || (behavior.warningsOrFirings >= 2 && behavior.reputation >= 55)) {
+    return 'Comeback Scout';
+  }
+  if (authority.careerPath === 'club') {
+    if (behavior.warningsOrFirings >= 2 || behavior.reputation < 25) {
+      return 'Embattled Club Specialist';
+    }
+    if (behavior.youthPlacements >= 3 || behavior.alumniMilestones >= 2) {
+      return 'Academy Pathway Architect';
+    }
+    if (coveredCountries >= 3 || deepCountries >= 2) {
+      return 'International Club Scout';
+    }
+    return authority.careerTier >= 3 ? 'Senior Club Strategist' : 'Domestic Club Stalwart';
+  }
+
+  // Independent / agency path emergent archetypes
+  if (behavior.activeRetainers >= 3 && behavior.marketplaceSales >= 25) {
+    return 'Retainer Agency Builder';
+  }
+  if (behavior.marketplaceSales >= 40 && behavior.reportsSubmitted >= 20) {
+    return behavior.rivalWins >= 35 ? 'High-Volume Market Broker' : 'Commercial Dossier Specialist';
+  }
+  if (coveredCountries >= 3 || deepCountries >= 2) {
+    return 'Global Talent Hunter';
+  }
+  if (behavior.youthPlacements >= 3 || behavior.alumniMilestones >= 3) {
+    return 'Independent Talent Developer';
+  }
+  if (behavior.rivalWins >= 25 && behavior.rivalWins >= behavior.rivalLosses * 3) {
+    return 'Relentless Market Operator';
+  }
+  if (behavior.activeRetainers >= 1) {
+    return 'Client-Led Independent';
+  }
+  return 'Selective Independent';
+}
+
 function summarizeIdentity(authority: CareerFingerprintAuthority): {
   title: string;
   detail: string;
@@ -260,7 +324,9 @@ function summarizeIdentity(authority: CareerFingerprintAuthority): {
     (entry) => entry.name,
   );
   const leadDoctrine = doctrine[0];
-  const title = leadDoctrine
+  const emergentTitle = deriveEmergentTitle(authority);
+  const title = emergentTitle
+    ?? leadDoctrine
     ?? origin
     ?? (authority.careerPath === 'independent' ? 'Independent scout' : 'Club scout');
 
@@ -372,7 +438,7 @@ export function deriveCareerFingerprintAuthority(
     | 'contacts'
     | 'finances'
     | 'npcScouts'
-  >,
+  > & Partial<Pick<GameState, 'reports' | 'alumniRecords' | 'placementReports' | 'performanceReviews' | 'rivals'>>,
 ): CareerFingerprintAuthority {
   const territory = safeTerritorySnapshot(state);
   const activeOrganizationId = state.rivalOrganizationState.currentPressure.sourceOrganizationId;
@@ -381,6 +447,27 @@ export function deriveCareerFingerprintAuthority(
     : undefined;
   const relationshipFront = stakeholderCounts(state);
   const currentRecovery = state.careerRecovery?.current;
+
+  const ownReports = Object.values(state.reports ?? {}).filter(
+    (report) => report.scoutId === state.scout.id,
+  );
+  const marketplaceSales = (state.finances?.transactions ?? []).filter(
+    (tx) => tx.amount > 0 && tx.referenceId?.startsWith('marketplace:'),
+  ).length;
+  const activeRetainers = (state.finances?.retainerContracts ?? []).filter(
+    (contract) => contract.status === 'active',
+  ).length;
+  const youthPlacements = (state.alumniRecords ?? []).length;
+  const alumniMilestones = (state.alumniRecords ?? []).reduce(
+    (sum, record) => sum + (record.milestones?.length ?? 0),
+    0,
+  );
+  const warningsOrFirings = (state.performanceReviews ?? []).filter(
+    (review) => review.outcome === 'warning' || review.outcome === 'fired',
+  ).length;
+  const rivalList = Object.values(state.rivals ?? {});
+  const rivalWins = rivalList.reduce((sum, rival) => sum + (rival.lossesToPlayer ?? 0), 0);
+  const rivalLosses = rivalList.reduce((sum, rival) => sum + (rival.winsAgainstPlayer ?? 0), 0);
 
   return {
     careerPath: state.scout.careerPath,
@@ -409,6 +496,17 @@ export function deriveCareerFingerprintAuthority(
         }
       : undefined,
     relationships: relationshipFront,
+    behavior: {
+      reportsSubmitted: ownReports.length,
+      marketplaceSales,
+      activeRetainers,
+      youthPlacements,
+      alumniMilestones,
+      reputation: state.scout.reputation,
+      rivalWins,
+      rivalLosses,
+      warningsOrFirings,
+    },
   };
 }
 
@@ -460,6 +558,7 @@ export function deriveCareerFingerprintProjection(
   ];
 
   const comparisonKey = [
+    identity.title,
     authority.careerPath,
     authority.careerTier,
     authority.originId ?? 'no-origin',

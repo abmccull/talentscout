@@ -24,7 +24,7 @@ export function cancelPendingTravel(state: GameState): GameState {
     },
     finances: state.finances
       ? applyBalanceTransaction(state.finances, personalRefund, state.currentWeek, state.currentSeason,
-          `Cancelled travel to ${booking.destinationCountry}`)
+          `Cancelled travel to ${booking.destinationCountry}`, undefined, undefined, "operatingCost")
       : state.finances,
     activeInternationalAssignment: cancelledAssignment ? null : assignment,
     internationalAssignments: cancelledAssignment && assignment.acceptedSeason === state.currentSeason

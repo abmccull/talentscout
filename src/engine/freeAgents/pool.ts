@@ -35,8 +35,11 @@ import { calculatePlayerWeeklyWage, getContractWageBaseline } from "@/engine/fin
 import { generatePlayer } from "@/engine/players/generation";
 import { getClubAbilityMidpoint } from "@/engine/players/clubAbility";
 import {
+  COMPETITIVE_KEEPER_FLOOR,
   COMPETITIVE_REGISTERED_FLOOR,
+  COMPETITIVE_SENIOR_FLOOR,
   listRegisteredAtClub,
+  listSeniorsAtClub,
   wouldBreachCompetitiveOutflowGuard,
 } from "@/engine/match/eligibleRoster";
 
@@ -263,10 +266,16 @@ export function tickFreeAgentPool(
       Math.round(agent.signingBonusExpectation * (1 - WAGE_DECAY_RATE * 1.5)),
     );
 
-    // 3. Check for expiry (max weeks exceeded)
-    if (updated.weeksInPool >= agent.maxWeeksInPool) {
-      const player = state.players[agent.playerId];
-      if (player && player.age > 32) {
+    // 3. Check for expiry (max weeks exceeded; accelerate non-GK low-CA exits on overflow)
+    const poolPlayer = state.players[agent.playerId];
+    const effectiveMaxWeeks =
+      pool.agents.length > 600 && poolPlayer && poolPlayer.position !== "GK" && poolPlayer.currentAbility < 75
+        ? Math.max(2, Math.floor(agent.maxWeeksInPool * 0.25))
+        : pool.agents.length > 350 && poolPlayer && poolPlayer.position !== "GK" && poolPlayer.currentAbility < 75
+          ? Math.max(4, Math.floor(agent.maxWeeksInPool * 0.45))
+          : agent.maxWeeksInPool;
+    if (updated.weeksInPool >= effectiveMaxWeeks) {
+      if (poolPlayer && poolPlayer.age > 32) {
         updated.status = "retired";
         removedPlayerIds.push(agent.playerId);
       } else {
@@ -399,8 +408,12 @@ export function tickFreeAgentPool(
   const countAfterOutflow = (club: Club) => {
     const remaining = rosterFor(club)
       .filter((player) => !pendingOutflowPlayerIds.has(player.id));
+    const remainingSeniors = listSeniorsAtClub(club, state.players)
+      .filter((player) => !pendingOutflowPlayerIds.has(player.id));
+    const pendingSignings = pendingSigningsByClub.get(club.id) ?? 0;
     return {
-      registered: remaining.length + (pendingSigningsByClub.get(club.id) ?? 0),
+      registered: remaining.length + pendingSignings,
+      seniors: remainingSeniors.length + pendingSignings,
       keepers: remaining.filter((player) => player.position === "GK").length
         + (pendingKeepersByClub.get(club.id) ?? 0),
     };
@@ -408,11 +421,14 @@ export function tickFreeAgentPool(
   const thinTargets = Object.values(state.clubs)
     .map((club) => {
       const counts = countAfterOutflow(club);
-      return { club, registered: counts.registered, keepers: counts.keepers };
+      return { club, registered: counts.registered, seniors: counts.seniors, keepers: counts.keepers };
     })
     .filter((entry) =>
-      entry.registered < COMPETITIVE_REGISTERED_FLOOR || entry.keepers === 0)
-    .sort((left, right) => left.registered - right.registered
+      entry.registered < COMPETITIVE_REGISTERED_FLOOR
+      || entry.seniors < COMPETITIVE_SENIOR_FLOOR
+      || entry.keepers < COMPETITIVE_KEEPER_FLOOR)
+    .sort((left, right) => left.seniors - right.seniors
+      || left.registered - right.registered
       || left.keepers - right.keepers
       || left.club.id.localeCompare(right.club.id));
 
@@ -424,6 +440,7 @@ export function tickFreeAgentPool(
 
   for (const target of thinTargets) {
     let registered = target.registered;
+    let seniors = target.seniors;
     let keepers = target.keepers;
     const claimNext = (requireKeeper: boolean): boolean => {
       let chosenSource: (typeof claimSources)[number] | null = null;
@@ -439,7 +456,9 @@ export function tickFreeAgentPool(
           if (requireKeeper && player.position !== "GK") continue;
           const entry = getAffordability()[target.club.id];
           if (!entry) continue;
-          const emergencyDepth = requireKeeper || registered < COMPETITIVE_REGISTERED_FLOOR;
+          const emergencyDepth = requireKeeper
+            || registered < COMPETITIVE_REGISTERED_FLOOR
+            || seniors < COMPETITIVE_SENIOR_FLOOR;
           // Depth/GK emergencies may temporarily exceed wage budget so a funded
           // club is not stranded one body short; signing bonus cash still gates.
           const affordability = assessClubAffordabilityFromContext(entry, {
@@ -493,6 +512,7 @@ export function tickFreeAgentPool(
         entry.currentWeeklyCommitment += Math.max(0, agent.wageExpectation);
       }
       registered += 1;
+      seniors += 1;
       if (player.position === "GK") keepers += 1;
       return true;
     };
@@ -511,7 +531,7 @@ export function tickFreeAgentPool(
       const ability = Math.max(20, Math.round(midpoint * 0.75));
       const position: Position = requireKeeper
         ? "GK"
-        : EMERGENCY_OUTFIELD_ORDER[registered % EMERGENCY_OUTFIELD_ORDER.length]!;
+        : EMERGENCY_OUTFIELD_ORDER[seniors % EMERGENCY_OUTFIELD_ORDER.length]!;
       const nationality = state.leagues[target.club.leagueId]?.country ?? "English";
       const spawned = generatePlayer(rng, {
         position,
@@ -543,15 +563,16 @@ export function tickFreeAgentPool(
       });
       entry.currentWeeklyCommitment += wage;
       registered += 1;
+      seniors += 1;
       if (position === "GK") keepers += 1;
       return true;
     };
 
-    while (keepers === 0) {
+    while (keepers < COMPETITIVE_KEEPER_FLOOR) {
       if (claimNext(true)) continue;
       if (!spawnEmergency(true)) break;
     }
-    while (registered < COMPETITIVE_REGISTERED_FLOOR) {
+    while (registered < COMPETITIVE_REGISTERED_FLOOR || seniors < COMPETITIVE_SENIOR_FLOOR) {
       if (claimNext(false)) continue;
       if (!spawnEmergency(false)) break;
     }

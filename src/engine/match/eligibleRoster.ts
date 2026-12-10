@@ -4,10 +4,35 @@ import type { Club, DisciplinaryRecord, Player } from "@/engine/core/types";
 export const COMPETITIVE_REGISTERED_FLOOR = 11;
 
 /**
+ * Senior squad floor (11 starters + 3 senior cover) so academy depth cannot
+ * mask severe senior-squad erosion across multi-season simulations.
+ */
+export const COMPETITIVE_SENIOR_FLOOR = 14;
+
+/**
+ * Minimum registered goalkeepers per club so a single injury cannot leave a
+ * club with zero available keepers.
+ */
+export const COMPETITIVE_KEEPER_FLOOR = 2;
+
+/**
  * Outflow guard keeps a small buffer above the XI floor so clubs cannot drip
  * from 12 → 11 → 10 through ordinary sales and mid-season terminations.
  */
 export const COMPETITIVE_ROSTER_OUTFLOW_FLOOR = COMPETITIVE_REGISTERED_FLOOR + 3;
+
+/** Senior bodies registered at a club (first-team contracts + loaned-in, excluding academy). */
+export function listSeniorsAtClub(
+  club: Club,
+  players: Record<string, Player>,
+): Player[] {
+  return [...new Set([
+    ...club.playerIds,
+    ...(club.loanedInPlayerIds ?? []),
+  ])]
+    .map((id) => players[id])
+    .filter((player): player is Player => Boolean(player) && player.clubId === club.id);
+}
 
 /** Jointly registered bodies at a club (seniors, academy, and loaned-in with matching clubId). */
 export function listRegisteredAtClub(
