@@ -25,7 +25,7 @@ describe("NPC free-agent club interest", () => {
   it("skips the world payroll scan when a healthy league has no free-agent business", () => {
     const ids = Array.from({ length: 14 }, (_, index) => `player-${index}`);
     const roster = Object.fromEntries(ids.map((id, index) => [id, {
-      id, clubId: "home", position: index === 0 ? "GK" : "CM",
+      id, clubId: "home", position: index < 2 ? "GK" : "CM",
     }]));
     const state = {
       currentWeek: 4,

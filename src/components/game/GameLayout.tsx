@@ -617,7 +617,7 @@ export function GameLayout({
           >
             <Bell size={20} aria-hidden="true" />
             {unreadCount > 0 && (
-              <span className="pointer-events-none absolute right-0.5 top-0.5 flex min-w-[18px] items-center justify-center rounded-full bg-amber-400 px-1 py-0.5 text-[10px] font-bold leading-none text-zinc-950 ring-2 ring-[#0b0e12]">
+              <span className="pointer-events-none absolute right-0.5 top-0.5 flex min-w-[18px] items-center justify-center rounded-full bg-amber-400 px-1 py-0.5 text-eyebrow font-bold leading-none text-zinc-950 ring-2 ring-[#0b0e12]">
                 {unreadCount > 9 ? "9+" : unreadCount}
               </span>
             )}

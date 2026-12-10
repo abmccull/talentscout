@@ -10,6 +10,7 @@ export default defineConfig({
   },
   test: {
     environment: "node",
+    setupFiles: ["tests/setupPortraitRuntime.ts"],
     include: [
       "tests/**/*.test.ts",
       "src/engine/career/seasonReviewContext.test.ts",
