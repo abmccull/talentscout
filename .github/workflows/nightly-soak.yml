@@ -66,6 +66,8 @@ jobs:
           SOAK_CANDIDATE_SHA: ${{ github.sha }}
           SOAK_REQUIRE_CLEAN_CANDIDATE: "true"
         run: npm run test:release-soak
+      - name: Run matched chooser-profile balance matrix
+        run: npm run test:release-soak:chooser-matrix
       - run: npx playwright install --with-deps chromium
       - run: npm run build:e2e
       - run: npm run test:e2e:soak
@@ -82,6 +84,7 @@ jobs:
             artifacts/soak/
             artifacts/release/generated/long-career-release-summary.json
             artifacts/release/generated/long-career-workers/
+            artifacts/release/generated/chooser-profile-matrix*
             artifacts/replayability/nightly-summary.json
           if-no-files-found: ignore
           retention-days: 30

@@ -40,8 +40,18 @@ function getCountryKnowledgeScore(
   countryKey: string | undefined,
   regionalKnowledge?: GameState["regionalKnowledge"],
 ): number {
-  if (!countryKey) return 0;
-  return regionalKnowledge?.[countryKey]?.knowledgeLevel ?? 0;
+  if (!countryKey || !regionalKnowledge) return 0;
+  const direct = regionalKnowledge[countryKey];
+  if (direct) return direct.knowledgeLevel ?? 0;
+  for (const [key, entry] of Object.entries(regionalKnowledge)) {
+    if (
+      normalizeCountryKey(key) === countryKey
+      || normalizeCountryKey(entry?.countryId) === countryKey
+    ) {
+      return entry?.knowledgeLevel ?? 0;
+    }
+  }
+  return 0;
 }
 
 /**

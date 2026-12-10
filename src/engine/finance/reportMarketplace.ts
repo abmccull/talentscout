@@ -614,9 +614,10 @@ function generateBidsForListing(
 
     // Derive human-readable bid reason
     const positionCount = player
-      ? Object.values(players).filter(
-          (p) => club.playerIds.includes(p.id) && p.position === player.position,
-        ).length
+      ? club.playerIds.reduce(
+          (count, pid) => count + (players[pid]?.position === player.position ? 1 : 0),
+          0,
+        )
       : 3;
     const positionNeed = positionCount <= 1 ? "critical" : positionCount === 2 ? "high" : "moderate";
     const reasons: string[] = [];

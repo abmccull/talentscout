@@ -1,10 +1,10 @@
 import type { Activity, FieldVisitRoster, GameState, YouthVenueType } from "@/engine/core/types";
-import { getActiveEquipmentBonuses } from "@/engine/finance";
+import { getActiveEquipmentBonuses } from "@/engine/finance/equipmentBonuses";
 import { createRNG } from "@/engine/rng";
 import { getActiveToolBonuses } from "@/engine/tools/unlockables";
 import { getYouthVenuePool } from "@/engine/youth/venues";
 import { getInteractiveActivityCompletionKey } from "@/lib/activityCompletion";
-import { buildScoutQualityDataForState } from "./weeklySimulationSupport";
+import { buildScoutQualityDataForState } from "./scoutQualityData";
 
 const venueTypes: Partial<Record<Activity["type"], YouthVenueType>> = {
   schoolMatch: "schoolMatch",

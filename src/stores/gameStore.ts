@@ -1,9 +1,13 @@
 import { installAttendedMatchActions, installObservationRuntime, installWeeklyActions, useMenuGameStore } from "./gameStoreCore";
+import { installPortraitRuntime } from "@/engine/players/portraits/portraitRuntime";
+import { revealGamePortraits, revealLoadedGamePortraits } from "@/engine/players/portraits/gameIntegration";
+import { filmPortraitAppearance } from "@/engine/observation/filmPortraitAppearance";
 import { observationRuntime } from "./actions/observationRuntime";
 import { createMatchActions } from "./actions/matchActions";
 import { createWeeklyActions } from "./actions/weeklyActions";
 import { createWeeklyAsyncActions } from "./actions/weeklyAsyncActions";
 
+installPortraitRuntime({ revealGamePortraits, revealLoadedGamePortraits, filmPortraitAppearance });
 installObservationRuntime(observationRuntime);
 installWeeklyActions({
   ...createWeeklyActions(useMenuGameStore.getState, useMenuGameStore.setState),

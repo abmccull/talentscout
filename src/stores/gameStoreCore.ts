@@ -5,7 +5,7 @@ import { withActivityGround } from "@/engine/world/observationBooking";
 import { hasSchoolMatchEntrants } from "@/engine/world/schoolMatch";
 import { availableStaffReferrals } from "@/engine/finance/staffReferralWatch";
 import { reportRendererError } from "@/lib/reportRendererError";
-import { revealLoadedGamePortraits } from "@/engine/players/portraits/gameIntegration";
+import { revealLoadedGamePortraits } from "@/engine/players/portraits/portraitRuntime";
 import { create } from "zustand";
 import { createNavigationActions } from "./actions/navigationActions";
 import { fileRoutineVisit } from "./actions/routineFieldwork";
@@ -18,7 +18,7 @@ import { addTerritoryOpportunities } from "@/engine/finance/territoryTrials";
 import { createDurableGameplaySetter } from "./actions/durableGameplayCommit";
 import { runOwnedSaveLoad } from "./actions/saveLoadOwnership";
 import { createDashboardActions } from "./actions/dashboardActions";
-import { terminateWeeklySimulationWorker } from "@/lib/weeklySimulationWorkerClient";
+import { terminateRegisteredWeeklyWorker as terminateWeeklySimulationWorker } from "@/lib/weeklyWorkerLifecycle";
 import type {
   GameState,
   NewGameConfig,
@@ -79,7 +79,7 @@ import type { InsightActionId, InsightActionResult } from "@/engine/insight/type
 import type { CardEvent } from "@/engine/core/types";
 import type { ActivityChoiceId } from "@/engine/core/activityInteractions";
 import type { ActivityQualityResult, ActivityQualityTier } from "@/engine/core/activityQuality";
-import { classifyStandingZone } from "@/engine/world/index";
+import { classifyStandingZone } from "@/engine/world/relegation";
 import { getAttendableFixture, isFixtureInSeason } from "@/engine/world/fixtures";
 import { getPlacementPitchOptions } from "@/engine/youth/placement";
 import { createLeaderboardEntry, submitLeaderboardEntry } from "@/lib/leaderboard";
@@ -93,7 +93,7 @@ import { getWeekFixtureIds } from "@/engine/core/gameDate";
 import { isLiveEmployerVacancy } from "@/engine/youth/employerVacancy";
 import { type DelegationPolicyId, type WeeklyIntentId } from "@/engine/core/weeklyStrategy";
 import { getUnlockedPerks } from "@/engine/specializations/perks";
-import { applyBalanceTransaction } from "@/engine/finance";
+import { applyBalanceTransaction } from "@/engine/finance/expenses";
 import type { EquipmentItemId } from "@/engine/finance";
 import type { EmployeeAssignment, ClientRelationship } from "@/engine/core/types";
 import { migrateSaveState } from "@/lib/localSaveCodec";
@@ -209,10 +209,10 @@ function needsMatchRuntime(raw: unknown): boolean {
     && !!raw.activeFixtureWatch && !("activeObservationSession" in raw && raw.activeObservationSession);
 }
 
-/** Acquire gameplay before committing a suspended fixture. A newer load or career can supersede this one during import. */
+/** Acquire gameplay before committing a restored career. A newer load or career can supersede this one during import. */
 async function restoreOwnedCareer(get: () => GameStoreState, result: LoadResult, isCurrent: () => boolean, notice?: string) {
   const raw = loadResultGameState(result);
-  if (needsMatchRuntime(raw)) await import("./gameStore");
+  if (!observationRuntime || needsMatchRuntime(raw)) await import("./gameStore");
   if (!isCurrent()) return false;
   return (await get().loadGame(raw, notice, result.playerExperience, isCurrent)) === true;
 }

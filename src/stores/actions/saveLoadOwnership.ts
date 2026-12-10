@@ -1,5 +1,5 @@
 import type { GetState, SetState } from "./types";
-import { isPortraitOnlyStateChange } from "@/engine/players/portraits/gameIntegration";
+import { isPortraitOnlyStateChange } from "@/engine/players/portraits/portraitRuntime";
 
 let saveLoadSequence = 0;
 

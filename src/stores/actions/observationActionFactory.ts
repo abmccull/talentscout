@@ -7,7 +7,6 @@ import { fieldworkWritesEnabled } from "@/lib/fieldworkRollout";
  * investigation, quickInteraction), focus allocation, moment flagging,
  * reflection generation, insight spending, and session lifecycle.
  */
-import { resolveOfficialFixture } from "@/engine/core/gameLoop";
 import { careerDate, recordReputationChange } from "@/engine/career/reputationJournal";
 import { ownsRecordingKit } from "@/engine/finance/colleagueFilm";
 import { recordOwnerFollowUps } from "@/engine/observation/followUpQuestions";
@@ -16,7 +15,7 @@ import { isCurrentOwnerCommissionSlot } from "@/engine/finance/clientCoverage";
 import { canAttendBookedMandateVisit } from "@/engine/world/mandateBooking";
 import { canAttendBookedStaffReferral } from "@/engine/finance/staffReferralWatch";
 import { canRunEmployerTrial } from "@/engine/youth/employerVacancy";
-import { revealGamePortraits } from "@/engine/players/portraits/gameIntegration";
+import { revealGamePortraits } from "@/engine/players/portraits/portraitRuntime";
 import type { GetState, SetState } from "./types";
 import {
   queueGameplayAutosave,
@@ -129,14 +128,13 @@ import { recentFieldworkProblems, recordFieldworkExposure } from "@/engine/field
 
 
 import { resolveActivityGround } from "@/engine/world/observationBooking";
-import { captureEyeTestClip } from "@/engine/observation/eyeTestPossessions";
 import { localReturnMatchSource } from "@/engine/observation/eyeTestFollowUp";
-import { canScheduleFieldworkPlan, fieldworkNamedPlayers, isVisitChoice } from "@/engine/observation/fieldworkPlanning";
+import { canScheduleFieldworkPlan, isVisitChoice } from "@/engine/observation/fieldworkPlanning";
 import { getInteractiveActivityCompletionKey } from "@/lib/activityCompletion";
 import { witnessedReturnQuestion } from "@/engine/fieldwork/returnQuestion";
 import { recordFieldVisit } from "./fieldVisitRoster";
 import { describeFieldVisitResult, plannedEyeTest, reviewEyeTestFollowUp } from "@/engine/observation/eyeTestRetest";
-import { eyeTestCard, eyeTestPractice, hasRecordedFilmSource, recordEyeTestMark, skillForEyeTestMark } from "@/engine/observation/eyeTestNotebook";
+import { eyeTestCard, eyeTestPractice, hasRecordedFilmSource, skillForEyeTestMark } from "@/engine/observation/eyeTestNotebookCore";
 import { recordJudgmentPractice } from "@/engine/scout/development";
 import type { EyeTestMarkInput } from "@/engine/core/types";
 import { describeFlaggedMoment } from "@/engine/observation/momentReading";
@@ -537,6 +535,8 @@ function buildReflectionJournalEntry(
   observationIds: string[],
   observedPlayerIds: string[],
   evidenceCards: ScoutingEvidenceCard[],
+  captureClip: ObservationRuntime["captureEyeTestClip"],
+  namedPlayers: ObservationRuntime["fieldworkNamedPlayers"],
 ): ReflectionJournalEntry | null {
   const notes = session.reflectionNotes
     .map((note) => note.trim())
@@ -545,7 +545,7 @@ function buildReflectionJournalEntry(
   const flaggedMoments = serializeFlaggedMoments(session);
   const summary = describeFieldVisitResult(session) ?? reflectionResult?.sessionSummary?.trim();
   const attendedPassages = session.fieldwork?.completedPassages ?? [];
-  const fieldworkRoster = session.fieldwork ? fieldworkNamedPlayers(session) : undefined;
+  const fieldworkRoster = session.fieldwork ? namedPlayers(session) : undefined;
   const accounts = session.fieldAccount ? [session.fieldAccount,...(session.fieldPitches ?? []).map(p=>p.account)] : [];
   const fieldAccounts = accounts.flatMap(a=>a.witnessed.flatMap(w=>w.facts)).sort((a,b)=>a.phaseIndex-b.phaseIndex);
   const fieldSources = Object.fromEntries(accounts.flatMap(a=>a.witnessed.length && a.source ? [[a.sourceId,a.source] as const] : []));
@@ -593,7 +593,7 @@ function buildReflectionJournalEntry(
       ...(session.eyeTestFollowUp ? { eyeTestFollowUp: reviewEyeTestFollowUp(session) } : {}),
       eyeTestMarks: session.eyeTestMarks ?? [],
       ...(session.fieldAccount ? {fieldAccounts,fieldSources,fieldIdentityIndex} :
-        {eyeTestClips:[...new Set((session.eyeTestMarks ?? []).map((mark) => mark.phaseIndex))].flatMap((index) => captureEyeTestClip(session, index) ?? [])}),
+        {eyeTestClips:[...new Set((session.eyeTestMarks ?? []).map((mark) => mark.phaseIndex))].flatMap((index) => captureClip(session, index) ?? [])}),
     } : {}),
     touchlineDecision: session.touchlineDecision,
     scoutingQuestionId: session.scoutingQuestionId,
@@ -794,6 +794,10 @@ export interface ObservationRuntime {
   populateAnalysisPhases: typeof import("@/engine/observation/analysis").populateAnalysisPhases;
   populateInvestigationPhases: typeof import("@/engine/observation/investigation").populateInvestigationPhases;
   executeInsightAction: typeof import("@/engine/insight/actions").executeInsightAction;
+  resolveOfficialFixture: typeof import("@/engine/core/gameLoop").resolveOfficialFixture;
+  captureEyeTestClip: typeof import("@/engine/observation/eyeTestPossessions").captureEyeTestClip;
+  fieldworkNamedPlayers: typeof import("@/engine/observation/eyeTestPossessions").fieldworkNamedPlayers;
+  recordEyeTestMark: typeof import("@/engine/observation/eyeTestNotebook").recordEyeTestMark;
 }
 
 export function createObservationActionFactory(get: GetState, set: SetState, runtime: () => ObservationRuntime) {
@@ -1061,7 +1065,7 @@ export function createObservationActionFactory(get: GetState, set: SetState, run
         const bookedSubject = followUp?.playerId ?? (isOpeningDiscoverySession(session) && !gameState.veteranPrologue
           ? undefined : resolvePlayerEntity(gameState, scheduledActivity?.targetId ?? (!scheduledActivity ? targetPlayerId ?? "" : ""))?.player.id);
         const fixture = fixtureId ? gameState.fixtures[fixtureId] : undefined;
-        const ratings = fixture ? (fixture.played ? gameState.matchRatings?.[fixture.id] : resolveOfficialFixture(gameState,fixture).playerRatings) : undefined;
+        const ratings = fixture ? (fixture.played ? gameState.matchRatings?.[fixture.id] : runtime().resolveOfficialFixture(gameState, fixture).playerRatings) : undefined;
         const publicPool = new Set(dedupedPool.map(p=>p.playerId));
         const timetable = session.phases.map(phase => phase.minute);
         const available = new Map(session.players.map(p=>[p.playerId,p]));
@@ -1254,7 +1258,7 @@ export function createObservationActionFactory(get: GetState, set: SetState, run
     selectFieldworkSubject: (playerId: string) => {
       const { activeSession, gameState } = get();
       if (!activeSession?.fieldwork || activeSession.fieldAccount || activeSession.state !== "active" || activeSession.fieldwork.subjectId === playerId) return;
-      const clip = captureEyeTestClip(activeSession, activeSession.currentPhaseIndex);
+      const clip = runtime().captureEyeTestClip(activeSession, activeSession.currentPhaseIndex);
       if (!clip?.actors.some(actor => actor.id === playerId)) return;
       commitSessionUpdate({ ...activeSession, fieldwork: { ...activeSession.fieldwork, subjectId: playerId } }, gameState);
     },
@@ -1361,7 +1365,7 @@ export function createObservationActionFactory(get: GetState, set: SetState, run
       const { activeSession, gameState } = get();
       if (!activeSession || !gameState) return false;
       if (activeSession.fieldAccount) return false;
-      const updated = recordEyeTestMark(activeSession, input);
+      const updated = runtime().recordEyeTestMark(activeSession, input);
       if (updated === activeSession) return false;
       commitSessionUpdate(updated, gameState);
       if (isOpeningDiscoverySession(updated)) {
@@ -1551,6 +1555,8 @@ export function createObservationActionFactory(get: GetState, set: SetState, run
             observationBatch.observationIds,
             Object.values(observationBatch.observations).map((observation) => observation.playerId),
             evidenceCards,
+            runtime().captureEyeTestClip,
+            runtime().fieldworkNamedPlayers,
           )
         : null;
       const reflectionJournal = reflectionJournalEntry

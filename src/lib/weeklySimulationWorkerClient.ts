@@ -17,6 +17,7 @@ import type {
   WeeklyWorkerWireRequest,
 } from "@/stores/actions/weeklyWorkerTypes";
 import { getSeasonLength } from "@/engine/core/gameDate";
+import { registerWeeklyWorkerTerminator } from "./weeklyWorkerLifecycle";
 
 /**
  * A worker is an optimization, never a reason to strand the player on the
@@ -235,3 +236,5 @@ export async function runWeeklyWorkerTransaction(
 export function terminateWeeklySimulationWorker(): void {
   disposeWorker(new Error("Weekly simulation was cancelled because the active game changed."));
 }
+
+registerWeeklyWorkerTerminator(terminateWeeklySimulationWorker);

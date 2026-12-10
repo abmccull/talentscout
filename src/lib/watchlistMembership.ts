@@ -1,5 +1,5 @@
 import type { GameState, Position } from "@/engine/core/types";
-import { revealGamePortraits } from "@/engine/players/portraits/gameIntegration";
+import { revealGamePortraits } from "@/engine/players/portraits/portraitRuntime";
 import type { ResolvedPlayerEntity } from "./playerResolution";
 
 export function updateWatchlistMembership(state: GameState, player: ResolvedPlayerEntity, track: boolean): GameState {

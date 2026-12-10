@@ -4,23 +4,8 @@ import { isWeekPlanningLocked } from "../core/quickScout";
 import { canAttendReturnWatch } from "../world/observationBooking";
 import { resolvePlayerEntity } from "@/lib/playerResolution";
 import { validReturnWatch } from "./eyeTestFollowUp";
-import { captureEyeTestClip } from "./eyeTestPossessions";
-import type { ObservationSession } from "./types";
 
 export { WEEKDAY_NAMES as FIELDWORK_DAYS } from "../core/gameDate";
-
-/** An incomplete passage can identify the specific person bookmarked without admitting its whole roster. */
-export function fieldworkNamedPlayers(session: ObservationSession): string[] {
-  if (session.fieldAccount) {
-    const visits = [session.fieldAccount,...(session.fieldPitches ?? []).map(p => p.account)];
-    return [...new Set(visits.flatMap(v => v.witnessed.flatMap(w => w.facts.flatMap(f => f.subject?.playerId ? [f.subject.playerId] : []))))];
-  }
-  return [...new Set([
-    ...(session.fieldwork?.completedPassages ?? []).flatMap(index => captureEyeTestClip(session, index)?.actors
-      .filter(actor => !actor.contextual).map(actor => actor.id) ?? []),
-    ...(session.eyeTestMarks ?? []).filter(mark => !mark.contextual).map(mark => mark.playerId),
-  ])];
-}
 
 export function isVisitChoice(state: GameState, sessionId: string, activity: Activity) {
   const entry = state.reflectionJournal?.[sessionId];

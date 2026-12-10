@@ -17,7 +17,7 @@ import type { ProspectBackingDecision } from "@/engine/core/types/prospectBackin
 import { isWeekPlanningLocked } from "@/engine/core/quickScout";
 import { deliverUrgentAssessment } from "@/engine/reports/urgentAssessment";
 import { conflictsWithGoalkeeperFirstCall } from "@/engine/finance/goalkeeperFirstCall";
-import { revealGamePortraits } from "@/engine/players/portraits/gameIntegration";
+import { revealGamePortraits } from "@/engine/players/portraits/portraitRuntime";
 import type { GetState, SetState } from "./types";
 import { employerRecommendation } from "@/engine/reports/employerRecommendation";
 import {

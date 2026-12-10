@@ -1,6 +1,6 @@
 import type { EyeTestClip as EyeTestClipV1, EyeTestFrame } from "./legacyEyeTestFilm";
 import type { PlayerPortraitState } from "../players/portraits/types";
-import { filmPortraitAppearance } from "./filmPortraitAppearance";
+import { resolveFilmPortraitAppearance } from "../players/portraits/portraitRuntime";
 import { captureEyeTestClip as captureLegacyFilm, playEyeTestClip as playLegacyFilm } from "./legacyEyeTestFilm";
 import { compileContactFilm } from "./recordContactFilm";
 import { returningRunReception } from "./returningOutsideRun";
@@ -45,7 +45,7 @@ function recognizedShirts(footage: PhysicalEyeTestClip, identified: ReadonlyMap<
   const actors = footage.actors.map((actor) => {
     const player = identified.get(actor.id);
     if (player) {
-      const appearance = newPortraits && filmPortraitAppearance(newPortraits, actor.id, player.age);
+      const appearance = newPortraits && resolveFilmPortraitAppearance(newPortraits, actor.id, player.age);
       if (!actor.contextual) return appearance ? { ...actor, appearance } : actor;
       const restored = { ...actor, name: player.name, age: player.age, ...(appearance && { appearance }) };
       delete restored.contextual;
@@ -273,4 +273,17 @@ export function createTrainingFilm(seed: string, familyIndex: number, version: 2
         ((familyIndex % TOUCHLINE_FAMILIES.length) + TOUCHLINE_FAMILIES.length) % TOUCHLINE_FAMILIES.length
       ],
   }, version);
+}
+
+/** An incomplete passage can identify the specific person bookmarked without admitting its whole roster. */
+export function fieldworkNamedPlayers(session: ObservationSession): string[] {
+  if (session.fieldAccount) {
+    const visits = [session.fieldAccount, ...(session.fieldPitches ?? []).map((p) => p.account)];
+    return [...new Set(visits.flatMap((v) => v.witnessed.flatMap((w) => w.facts.flatMap((f) => f.subject?.playerId ? [f.subject.playerId] : []))))];
+  }
+  return [...new Set([
+    ...(session.fieldwork?.completedPassages ?? []).flatMap((index) => captureEyeTestClip(session, index)?.actors
+      .filter((actor) => !actor.contextual).map((actor) => actor.id) ?? []),
+    ...(session.eyeTestMarks ?? []).filter((mark) => !mark.contextual).map((mark) => mark.playerId),
+  ])];
 }
