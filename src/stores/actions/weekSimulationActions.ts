@@ -859,7 +859,15 @@ export function createWeekSimulationActions(
     const sim = get().weekSimulation;
     if (!sim || sim.currentDay >= 7) return;
     let current = sim.dayResults[sim.currentDay];
-    if (current?.touchlineEncounter && !current.touchlineEncounter.selectedOptionId) return;
+    if (current?.touchlineEncounter && !current.touchlineEncounter.selectedOptionId) {
+      const fallback = current.touchlineEncounter.options[current.touchlineEncounter.options.length - 1];
+      if (fallback) {
+        get().resolveTouchlineEncounter(fallback.id);
+        const refreshed = get().weekSimulation;
+        if (!refreshed) return;
+        current = refreshed.dayResults[refreshed.currentDay];
+      }
+    }
 
     // A skipped call follows the player's persisted standing order. The same
     // pure resolver is used by fast-forward, keeping manual skips and batch

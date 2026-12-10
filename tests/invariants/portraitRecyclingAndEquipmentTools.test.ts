@@ -138,7 +138,17 @@ describe("Wave 5: Safe Long-Retired Portrait Recycling, Cast Portraits, & Active
         ? {
             ...base.finances,
             completedCourses: [],
-            equipment: { ...base.finances.equipment, owned: ["notebook_t1"], loadout: {} },
+            equipment: {
+              ...base.finances.equipment,
+              ownedItems: ["notebook_t1"],
+              loadout: {
+                notebook: "notebook_t1",
+                video: "",
+                travel: "",
+                network: "",
+                analysis: "",
+              },
+            },
           }
         : undefined,
     };
@@ -168,8 +178,14 @@ describe("Wave 5: Safe Long-Retired Portrait Recycling, Cast Portraits, & Active
             completedCourses: ["advanced_video_analysis", "psychological_profiling"],
             equipment: {
               ...lockedBase.finances.equipment,
-              owned: ["analysis_t2", "travel_t2"],
-              loadout: { analysis: "analysis_t2", travel: "travel_t2" },
+              ownedItems: ["analysis_t2", "travel_t2"],
+              loadout: {
+                notebook: "notebook_t1",
+                video: "",
+                network: "",
+                analysis: "analysis_t2",
+                travel: "travel_t2",
+              },
             },
           }
         : undefined,
@@ -191,12 +207,12 @@ describe("Wave 5: Safe Long-Retired Portrait Recycling, Cast Portraits, & Active
     expect(filmObs?.context).toBe("videoAnalysis");
     expect(filmObs?.attributeReadings.length).toBe(3);
 
-    // 3. Character & Background Check reveals professionalism, pressure, temperament
+    // 3. Character & Background Check reveals professionalism, bigGameTemperament, consistency
     const bg = executeScoutingEquipmentTool(film.state, "character_background_check", pid);
     expect(bg.ok).toBe(true);
     const bgObs = Object.values(bg.state.observations).find((o) => o.id.includes("character_background_check"));
     expect(bgObs?.attributeReadings.map((r) => r.attribute)).toEqual(
-      expect.arrayContaining(["professionalism", "pressure", "temperament"]),
+      expect.arrayContaining(["professionalism", "bigGameTemperament", "consistency"]),
     );
 
     // 4. Showcase Accreditation Pass reduces tournament visit costs by 35%

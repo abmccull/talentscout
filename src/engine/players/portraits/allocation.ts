@@ -36,8 +36,12 @@ function collectProtectedPortraitPlayerIds(world: PortraitWorld | undefined): Se
   for (const id of Object.keys(world.players ?? {})) protectedIds.add(id);
   for (const u of Object.values(world.unsignedYouth ?? {})) protectedIds.add(u.player.id);
   for (const a of world.alumniRecords ?? []) protectedIds.add(a.playerId);
-  for (const r of world.careerStoryArchive?.records ?? []) {
-    if (r.playerId) protectedIds.add(r.playerId);
+  const archiveRecords = world.careerStoryArchive?.records;
+  const recordList = Array.isArray(archiveRecords)
+    ? archiveRecords
+    : Object.values(archiveRecords ?? {});
+  for (const r of recordList) {
+    if (r?.playerId) protectedIds.add(r.playerId);
   }
   return protectedIds;
 }

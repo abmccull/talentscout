@@ -104,8 +104,13 @@ function fullName(player: Pick<Player, "firstName" | "lastName">): string {
   return `${player.firstName} ${player.lastName}`.trim();
 }
 
-function resolvePlayerById(state: GameState, playerId: string): Player | undefined {
+function resolvePlayerById(
+  state: GameState,
+  playerId: string,
+  youthByPlayerId?: ReadonlyMap<string, UnsignedYouth>,
+): Player | undefined {
   if (state.players[playerId]) return state.players[playerId];
+  if (youthByPlayerId) return youthByPlayerId.get(playerId)?.player;
   for (const youth of Object.values(state.unsignedYouth ?? {})) {
     if (youth.player.id === playerId) return youth.player;
   }
@@ -114,26 +119,38 @@ function resolvePlayerById(state: GameState, playerId: string): Player | undefin
 
 function pickParticipantPool(tournament: TournamentEvent, state: GameState): Player[] {
   const countryKey = (tournament.countryKey ?? tournament.country ?? "").toLowerCase();
-  const unsigned = Object.values(state.unsignedYouth ?? {}).filter(
-    (u) => !u.placed && !u.retired && !u.player.injured,
-  );
-  const domestic = unsigned
-    .filter((u) => u.country.toLowerCase() === countryKey)
-    .map((u) => u.player);
-  const otherUnsigned = unsigned
-    .filter((u) => u.country.toLowerCase() !== countryKey)
-    .map((u) => u.player);
-  const academyPlayers = Object.values(state.players ?? {}).filter(
-    (p) => p.age <= 19 && !p.injured,
-  );
+  const domestic: Player[] = [];
+  const otherUnsigned: Player[] = [];
+  for (const u of Object.values(state.unsignedYouth ?? {})) {
+    if (u.placed || u.retired || u.player.injured) continue;
+    if (u.country.toLowerCase() === countryKey) {
+      domestic.push(u.player);
+      if (domestic.length >= 24) return domestic;
+    } else if (otherUnsigned.length < 24) {
+      otherUnsigned.push(u.player);
+    }
+  }
 
   const combined: Player[] = [];
   const seen = new Set<string>();
-  for (const p of [...domestic, ...otherUnsigned, ...academyPlayers]) {
-    if (seen.has(p.id)) continue;
-    seen.add(p.id);
-    combined.push(p);
-    if (combined.length >= 24) break;
+  const append = (list: readonly Player[]) => {
+    for (let i = 0; i < list.length && combined.length < 24; i += 1) {
+      const p = list[i];
+      if (seen.has(p.id)) continue;
+      seen.add(p.id);
+      combined.push(p);
+    }
+  };
+  append(domestic);
+  append(otherUnsigned);
+  if (combined.length < 24) {
+    for (const p of Object.values(state.players ?? {})) {
+      if (p.age <= 19 && !p.injured && !seen.has(p.id)) {
+        seen.add(p.id);
+        combined.push(p);
+        if (combined.length >= 24) break;
+      }
+    }
   }
   return combined;
 }
@@ -190,6 +207,7 @@ function simulateBracketMatch(
   away: TournamentBracketTeam,
   state: GameState,
   knockout: boolean,
+  youthByPlayerId?: ReadonlyMap<string, UnsignedYouth>,
 ): TournamentBracketMatch {
   const rng = createRNG(
     `${state.seed}:bracket:${tournament.id}:${round}:${matchIndex}:s${state.currentSeason}w${state.currentWeek}`,
@@ -211,7 +229,7 @@ function simulateBracketMatch(
     if (goals <= 0 || team.playerIds.length === 0) return;
     for (let g = 0; g < goals; g++) {
       const pid = rng.pick(team.playerIds);
-      const p = resolvePlayerById(state, pid);
+      const p = resolvePlayerById(state, pid, youthByPlayerId);
       if (!p) continue;
       const existing = scorersMap.get(pid);
       if (existing) {
@@ -227,7 +245,7 @@ function simulateBracketMatch(
   const scorers = [...scorersMap.values()].sort((a, b) => b.goals - a.goals);
   const winnerTeam = winnerTeamId === home.id ? home : away;
   const standoutPlayerId = scorers[0]?.playerId ?? winnerTeam.playerIds[0] ?? home.playerIds[0];
-  const standoutPlayer = standoutPlayerId ? resolvePlayerById(state, standoutPlayerId) : undefined;
+  const standoutPlayer = standoutPlayerId ? resolvePlayerById(state, standoutPlayerId, youthByPlayerId) : undefined;
   const standoutRating = Math.min(
     9.8,
     Math.round((7.1 + (scorers[0]?.goals ?? 0) * 0.65 + rng.nextFloat(0.1, 0.9)) * 10) / 10,
@@ -255,9 +273,12 @@ function recomputeGoldenBoot(
   teams: readonly TournamentBracketTeam[],
   matches: readonly TournamentBracketMatch[],
   state: GameState,
+  youthByPlayerId?: ReadonlyMap<string, UnsignedYouth>,
 ): TournamentGoldenBootEntry[] {
   const teamByPlayer = new Map<string, string>();
+  const teamById = new Map<string, TournamentBracketTeam>();
   for (const t of teams) {
+    teamById.set(t.id, t);
     for (const pid of t.playerIds) teamByPlayer.set(pid, t.name);
   }
   const stats = new Map<string, { goals: number; ratingSum: number; matches: number }>();
@@ -265,7 +286,7 @@ function recomputeGoldenBoot(
   for (const m of matches) {
     const playedTeams = [m.homeTeamId, m.awayTeamId];
     for (const tid of playedTeams) {
-      const team = teams.find((t) => t.id === tid);
+      const team = teamById.get(tid);
       if (!team) continue;
       for (const pid of team.playerIds) {
         const entry = stats.get(pid) ?? { goals: 0, ratingSum: 0, matches: 0 };
@@ -283,7 +304,7 @@ function recomputeGoldenBoot(
 
   const rows: TournamentGoldenBootEntry[] = [];
   for (const [playerId, s] of stats.entries()) {
-    const p = resolvePlayerById(state, playerId);
+    const p = resolvePlayerById(state, playerId, youthByPlayerId);
     if (!p) continue;
     rows.push({
       playerId,
@@ -306,6 +327,7 @@ function runRound(
   bracket: TournamentBracketState,
   round: Exclude<TournamentRoundName, "completed">,
   state: GameState,
+  youthByPlayerId?: ReadonlyMap<string, UnsignedYouth>,
 ): TournamentBracketState {
   const teams = bracket.teams.map((t) => ({ ...t }));
   const matches = [...bracket.matches];
@@ -317,7 +339,7 @@ function runRound(
       const home = teams[i * 2];
       const away = teams[i * 2 + 1];
       if (!home || !away) continue;
-      const m = simulateBracketMatch(tournament, "group", i, home, away, state, false);
+      const m = simulateBracketMatch(tournament, "group", i, home, away, state, false, youthByPlayerId);
       matches.push(m);
       const gd = m.homeScore - m.awayScore;
       home.groupGoalDiff += gd;
@@ -330,7 +352,7 @@ function runRound(
       }
       if (m.standoutPlayerId) breakoutSet.add(m.standoutPlayerId);
     }
-    const goldenBoot = recomputeGoldenBoot(teams, matches, state);
+    const goldenBoot = recomputeGoldenBoot(teams, matches, state, youthByPlayerId);
     return {
       ...bracket,
       currentRound: "quarterfinal",
@@ -353,14 +375,14 @@ function runRound(
     for (let i = 0; i < pairs.length; i++) {
       const [home, away] = pairs[i];
       if (!home || !away) continue;
-      const m = simulateBracketMatch(tournament, "quarterfinal", i, home, away, state, true);
+      const m = simulateBracketMatch(tournament, "quarterfinal", i, home, away, state, true, youthByPlayerId);
       matches.push(m);
       const loserId = m.winnerTeamId === home.id ? away.id : home.id;
       const loser = teams.find((t) => t.id === loserId);
       if (loser) loser.eliminated = true;
       if (m.standoutPlayerId) breakoutSet.add(m.standoutPlayerId);
     }
-    const goldenBoot = recomputeGoldenBoot(teams, matches, state);
+    const goldenBoot = recomputeGoldenBoot(teams, matches, state, youthByPlayerId);
     return {
       ...bracket,
       currentRound: "semifinal",
@@ -377,7 +399,7 @@ function runRound(
       const home = alive[i * 2];
       const away = alive[i * 2 + 1];
       if (!home || !away) continue;
-      const m = simulateBracketMatch(tournament, "semifinal", i, home, away, state, true);
+      const m = simulateBracketMatch(tournament, "semifinal", i, home, away, state, true, youthByPlayerId);
       matches.push(m);
       const loserId = m.winnerTeamId === home.id ? away.id : home.id;
       const loser = teams.find((t) => t.id === loserId);
@@ -390,7 +412,7 @@ function runRound(
       if (rivalIds.size >= 4) break;
       rivalIds.add(r.id);
     }
-    const goldenBoot = recomputeGoldenBoot(teams, matches, state);
+    const goldenBoot = recomputeGoldenBoot(teams, matches, state, youthByPlayerId);
     return {
       ...bracket,
       currentRound: "final",
@@ -408,7 +430,7 @@ function runRound(
   const away = finalists[1] ?? teams[1];
   let champion = home;
   if (home && away) {
-    const m = simulateBracketMatch(tournament, "final", 0, home, away, state, true);
+    const m = simulateBracketMatch(tournament, "final", 0, home, away, state, true, youthByPlayerId);
     matches.push(m);
     champion = m.winnerTeamId === home.id ? home : away;
     const runnerUp = m.winnerTeamId === home.id ? away : home;
@@ -416,7 +438,7 @@ function runRound(
     if (loser) loser.eliminated = true;
     if (m.standoutPlayerId) breakoutSet.add(m.standoutPlayerId);
   }
-  const goldenBoot = recomputeGoldenBoot(teams, matches, state);
+  const goldenBoot = recomputeGoldenBoot(teams, matches, state, youthByPlayerId);
   const mvp = goldenBoot[0];
   return {
     ...bracket,
@@ -444,24 +466,35 @@ export function advanceTournamentBrackets(state: GameState): {
   inbox: InboxMessage[];
 } {
   const tournaments = state.youthTournaments ?? {};
-  const updatedTournaments: Record<string, TournamentEvent> = { ...tournaments };
-  const updatedUnsignedYouth: Record<string, UnsignedYouth> = { ...state.unsignedYouth };
-  const updatedExposure: Record<string, number> = { ...(state.prospectMarketExposure ?? {}) };
-  const newMessages: InboxMessage[] = [];
-  const existingInboxIds = new Set(state.inbox.map((m) => m.id));
-
-  const youthByPlayerId = new Map<string, UnsignedYouth>();
-  for (const y of Object.values(updatedUnsignedYouth)) {
-    youthByPlayerId.set(y.player.id, y);
-  }
-
-  let changed = false;
-
+  const eligibleTournaments: TournamentEvent[] = [];
   for (const tournament of Object.values(tournaments)) {
     if (tournament.season !== state.currentSeason) continue;
     if (state.currentWeek < tournament.startWeek) continue;
     if (tournament.bracket?.currentRound === "completed") continue;
+    eligibleTournaments.push(tournament);
+  }
 
+  if (eligibleTournaments.length === 0) {
+    return {
+      youthTournaments: tournaments,
+      unsignedYouth: state.unsignedYouth,
+      prospectMarketExposure: state.prospectMarketExposure ?? {},
+      inbox: state.inbox,
+    };
+  }
+
+  const youthByPlayerId = new Map<string, UnsignedYouth>();
+  for (const y of Object.values(state.unsignedYouth ?? {})) {
+    youthByPlayerId.set(y.player.id, y);
+  }
+
+  let updatedTournaments: Record<string, TournamentEvent> | null = null;
+  let updatedUnsignedYouth: Record<string, UnsignedYouth> | null = null;
+  let updatedExposure: Record<string, number> | null = null;
+  const newMessages: InboxMessage[] = [];
+  let existingInboxIds: Set<string> | null = null;
+
+  for (const tournament of eligibleTournaments) {
     let bracket = tournament.bracket ?? createTournamentBracket(tournament, state);
     const prevRound = bracket.currentRound;
     const span = Math.max(1, tournament.endWeek - tournament.startWeek);
@@ -470,20 +503,20 @@ export function advanceTournamentBrackets(state: GameState): {
 
     // Advance rounds deterministically according to tournament calendar window
     if (bracket.currentRound === "group" && elapsed >= 0) {
-      bracket = runRound(tournament, bracket, "group", state);
+      bracket = runRound(tournament, bracket, "group", state, youthByPlayerId);
     }
     if (bracket.currentRound === "quarterfinal" && (progress >= 0.45 || state.currentWeek >= tournament.endWeek)) {
-      bracket = runRound(tournament, bracket, "quarterfinal", state);
+      bracket = runRound(tournament, bracket, "quarterfinal", state, youthByPlayerId);
     }
     if (bracket.currentRound === "semifinal" && (progress >= 0.75 || state.currentWeek >= tournament.endWeek)) {
-      bracket = runRound(tournament, bracket, "semifinal", state);
+      bracket = runRound(tournament, bracket, "semifinal", state, youthByPlayerId);
     }
     if (bracket.currentRound === "final" && state.currentWeek >= tournament.endWeek) {
-      bracket = runRound(tournament, bracket, "final", state);
+      bracket = runRound(tournament, bracket, "final", state, youthByPlayerId);
     }
 
     if (bracket.currentRound === prevRound && tournament.bracket) continue;
-    changed = true;
+    if (!updatedTournaments) updatedTournaments = { ...tournaments };
     updatedTournaments[tournament.id] = { ...tournament, bracket };
 
     // Apply real buzz, visibility, and market-exposure boosts to newly played standouts
@@ -496,6 +529,7 @@ export function advanceTournamentBrackets(state: GameState): {
       for (const pid of spotlightIds) {
         const isFinalStage = m.round === "semifinal" || m.round === "final";
         const exposureGain = isFinalStage ? 18 : 10;
+        if (!updatedExposure) updatedExposure = { ...(state.prospectMarketExposure ?? {}) };
         const prevExp = updatedExposure[pid] ?? 22;
         updatedExposure[pid] = Math.min(100, prevExp + exposureGain);
 
@@ -506,6 +540,7 @@ export function advanceTournamentBrackets(state: GameState): {
             buzzLevel: Math.min(100, y.buzzLevel + (isFinalStage ? 12 : 6)),
             visibility: Math.min(100, y.visibility + (isFinalStage ? 14 : 7)),
           };
+          if (!updatedUnsignedYouth) updatedUnsignedYouth = { ...state.unsignedYouth };
           updatedUnsignedYouth[y.id] = boosted;
           youthByPlayerId.set(pid, boosted);
         }
@@ -515,7 +550,9 @@ export function advanceTournamentBrackets(state: GameState): {
     // Inbox bulletin for discovered tournaments reaching Final or Completed
     if (tournament.discovered && bracket.currentRound === "completed") {
       const msgId = `tournament-final:${tournament.id}:s${state.currentSeason}`;
+      if (!existingInboxIds) existingInboxIds = new Set(state.inbox.map((m) => m.id));
       if (!existingInboxIds.has(msgId)) {
+        existingInboxIds.add(msgId);
         const leader = bracket.goldenBoot[0];
         newMessages.push({
           id: msgId,
@@ -536,9 +573,9 @@ export function advanceTournamentBrackets(state: GameState): {
   }
 
   return {
-    youthTournaments: changed ? updatedTournaments : tournaments,
-    unsignedYouth: changed ? updatedUnsignedYouth : state.unsignedYouth,
-    prospectMarketExposure: changed ? updatedExposure : (state.prospectMarketExposure ?? {}),
+    youthTournaments: updatedTournaments ?? tournaments,
+    unsignedYouth: updatedUnsignedYouth ?? state.unsignedYouth,
+    prospectMarketExposure: updatedExposure ?? (state.prospectMarketExposure ?? {}),
     inbox: newMessages.length > 0 ? [...state.inbox, ...newMessages] : state.inbox,
   };
 }

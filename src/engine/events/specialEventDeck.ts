@@ -17,11 +17,16 @@ import type {
   ScheduledConsequenceTemplate,
 } from "@/engine/consequences/types";
 import type {
+  OutcomeMetric,
+  RelationshipMetric,
   ScoutingSpecialEventCategory,
   ScoutingSpecialEventDefinition,
   ScoutingSpecialEventOptionDefinition,
   SpecialEventActorKind,
   SpecialEventContext,
+  SpecialEventImmediateRelationship,
+  SpecialEventMemoryProfile,
+  SpecialEventObligationStake,
 } from "./specialEventTypes";
 import { EXPANDED_SPECIAL_EVENTS } from "./specialEventExpansion";
 

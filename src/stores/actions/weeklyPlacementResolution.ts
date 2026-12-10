@@ -602,12 +602,18 @@ export function processWeeklyPlacementResolution(
           });
           const standingBeforePlacement = updatedScout.reputation;
           const rawReputationGain = placementReputation.reputation - updatedScout.reputation;
+          const hasTrackedExposure = liveState.prospectMarketExposure?.[youth.player.id] !== undefined;
           const exposureScore = getProspectExposureScore(liveState, youth.player.id);
-          const firstMover = getFirstMoverReputationMultiplier(exposureScore);
-          const scaledReputationGain = Math.round(
-            scaleReputationChange(rawReputationGain, stateWithScheduleApplied.difficulty)
-            * firstMover.successMultiplier * 10,
-          ) / 10;
+          const firstMover = hasTrackedExposure
+            ? getFirstMoverReputationMultiplier(exposureScore)
+            : { successMultiplier: 1, missMultiplier: 1, label: "Standard Credit", summary: "" };
+          const baseReputationGain = scaleReputationChange(
+            rawReputationGain,
+            stateWithScheduleApplied.difficulty,
+          );
+          const scaledReputationGain = hasTrackedExposure
+            ? Math.round(baseReputationGain * firstMover.successMultiplier * 10) / 10
+            : baseReputationGain;
           if (signedMovement && !acceptedPlacement.signingCredit) {
             const credit = makeSigningCredit({ ...liveState, scout:updatedScout, players:placementLifecycle.players, finances:updatedFinances },
               signedMovement,club.id,report.id,report,sourceReport);

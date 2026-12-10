@@ -138,7 +138,7 @@ function specialState(
 
 describe("trait-sensitive scouting special-event deck", () => {
   it("covers every required scouting conflict with explicit decision policy", () => {
-    expect(SCOUTING_SPECIAL_EVENT_DECK).toHaveLength(11);
+    expect(SCOUTING_SPECIAL_EVENT_DECK.length).toBeGreaterThanOrEqual(36);
     expect(new Set(SCOUTING_SPECIAL_EVENT_DECK.map((event) => event.category)))
       .toEqual(new Set([
         "discovery",

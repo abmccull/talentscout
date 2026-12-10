@@ -100,7 +100,7 @@ export function getActiveEffectModifiers(
   return mods;
 }
 
-export type SeasonModifierStateSlice = Partial<Pick<GameState, "seasonEvents" | "currentWeek">> | undefined;
+export type SeasonModifierStateSlice = Partial<Pick<GameState, "seasonEvents" | "currentWeek" | "scout">> | undefined;
 
 export function getActiveSeasonEventModifiersForState(
   state: SeasonModifierStateSlice,
@@ -108,7 +108,17 @@ export function getActiveSeasonEventModifiersForState(
   if (!state?.seasonEvents?.length || state.currentWeek === undefined) return emptySeasonEffectModifiers();
   const active = getActiveSeasonEvents(state.seasonEvents, state.currentWeek);
   if (active.length === 0) return emptySeasonEffectModifiers();
-  return getActiveEffectModifiers(active);
+  const scoutSpec = state.scout?.primarySpecialization;
+  const relevant = scoutSpec
+    ? active.filter(
+        (event) =>
+          !event.relevantSpecializations
+          || event.relevantSpecializations.length === 0
+          || event.relevantSpecializations.includes(scoutSpec),
+      )
+    : active;
+  if (relevant.length === 0) return emptySeasonEffectModifiers();
+  return getActiveEffectModifiers(relevant);
 }
 
 /** Clamped cost multiplier derived from active seasonal scoutingCostModifier (0.5x–1.5x). */

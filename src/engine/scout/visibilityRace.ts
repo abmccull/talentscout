@@ -160,20 +160,45 @@ export function getProspectMarketExposureProfile(
 export function advanceProspectMarketExposureWeekly(
   state: GameState,
 ): Record<string, number> {
-  const next: Record<string, number> = { ...(state.prospectMarketExposure ?? {}) };
+  const prevExposure = state.prospectMarketExposure ?? {};
   const activeRivals = Object.values(state.rivalScouts ?? {});
+  const rivalCountByPlayer = new Map<string, number>();
+  for (let i = 0; i < activeRivals.length; i += 1) {
+    const progress = activeRivals[i].scoutingProgress;
+    if (!progress) continue;
+    for (const [pid, val] of Object.entries(progress)) {
+      if (val > 0) {
+        rivalCountByPlayer.set(pid, (rivalCountByPlayer.get(pid) ?? 0) + 1);
+      }
+    }
+  }
+  const watchlistSet = new Set(state.watchlist ?? []);
+  const scoutId = state.scout.id;
   const shockDrift = getActiveWorldShockModifiers(state).exposureDriftBonus;
+
+  let next: Record<string, number> | null = null;
 
   for (const youth of Object.values(state.unsignedYouth ?? {})) {
     if (youth.placed || youth.retired) continue;
     const pid = youth.player.id;
-    const trackedByScout = youth.discoveredBy.includes(state.scout.id)
-      || state.watchlist.includes(pid)
-      || next[pid] !== undefined;
-    const rivalTrackers = activeRivals.filter((r) => (r.scoutingProgress?.[pid] ?? 0) > 0).length;
+    const existing = prevExposure[pid];
+    const rivalTrackers = rivalCountByPlayer.get(pid) ?? 0;
+    const trackedByScout =
+      existing !== undefined
+      || watchlistSet.has(pid)
+      || youth.discoveredBy.includes(scoutId);
     if (!trackedByScout && rivalTrackers === 0) continue;
 
-    const prev = getProspectExposureScore(state, pid);
+    const prev =
+      typeof existing === "number" && Number.isFinite(existing)
+        ? Math.max(0, Math.min(100, Math.round(existing)))
+        : Math.max(
+            5,
+            Math.min(
+              100,
+              Math.round(youth.buzzLevel * 0.55 + youth.visibility * 0.45) + rivalTrackers * 12,
+            ),
+          );
     const exclusivity = isProspectExclusivityActive(state, pid);
     let delta = 0;
     if (exclusivity) {
@@ -184,10 +209,14 @@ export function advanceProspectMarketExposureWeekly(
       else if (youth.visibility >= 45) delta += 2;
       else if (trackedByScout) delta += 1;
     }
-    next[pid] = Math.max(5, Math.min(100, prev + delta));
+    const updated = Math.max(5, Math.min(100, prev + delta));
+    if (updated !== existing) {
+      if (!next) next = { ...prevExposure };
+      next[pid] = updated;
+    }
   }
 
-  return next;
+  return next ?? prevExposure;
 }
 
 export interface CounterplayActionResult {

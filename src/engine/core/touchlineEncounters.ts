@@ -32,10 +32,10 @@ export type TouchlineEncounterKind =
 
 export type RevealableHiddenTrait =
   | "injuryProneness"
-  | "pressure"
+  | "bigGameTemperament"
   | "consistency"
   | "professionalism"
-  | "temperament";
+  | "composure";
 
 export interface TouchlineEncounterEffect {
   reputationDelta?: number;
@@ -128,7 +128,7 @@ function resolveUndiscoveredYouth(state: GameState): UnsignedYouth | undefined {
 }
 
 function hiddenTraitValue(player: Player, trait: RevealableHiddenTrait): number {
-  const attrVal = player.attributes?.[trait as keyof typeof player.attributes];
+  const attrVal = player.attributes?.[trait];
   if (typeof attrVal === "number" && Number.isFinite(attrVal)) return attrVal;
   if (trait === "injuryProneness") return player.injuryHistory?.injuryProneness ?? 10;
   return 10;
@@ -141,10 +141,10 @@ function formatHiddenTraitReading(trait: RevealableHiddenTrait, value: number): 
     return `Low injury proneness (${value}/20) — durable physical profile`;
   }
   const labelMap: Record<Exclude<RevealableHiddenTrait, "injuryProneness">, string> = {
-    pressure: "Big-match composure",
+    bigGameTemperament: "Big-game temperament",
     consistency: "Match-to-match consistency",
     professionalism: "Professional habits",
-    temperament: "Emotional temperament",
+    composure: "On-ball composure",
   };
   const band = value >= 15 ? "standout" : value >= 11 ? "reliable" : "volatile";
   return `${labelMap[trait]}: ${value}/20 (${band})`;
@@ -245,7 +245,7 @@ export function rollTouchlineEncounterForDay(input: {
             description: `Compare impressions openly to cross-check ${playerName}'s big-match composure.`,
             knownTradeoffs: ["Reveals true big-match composure", "Raises market exposure (+14)"],
             effects: {
-              revealHiddenTrait: { playerId: player!.id, trait: "pressure" },
+              revealHiddenTrait: { playerId: player!.id, trait: "bigGameTemperament" },
               exposureDelta: { playerId: player!.id, delta: 14 },
             },
           },
@@ -256,7 +256,7 @@ export function rollTouchlineEncounterForDay(input: {
             knownTradeoffs: ["Reveals true temperament", "+3 scout fatigue"],
             effects: {
               fatigueDelta: 3,
-              revealHiddenTrait: { playerId: player!.id, trait: "temperament" },
+              revealHiddenTrait: { playerId: player!.id, trait: "composure" },
             },
           },
         ],
@@ -440,7 +440,7 @@ export function rollTouchlineEncounterForDay(input: {
             effects: {
               fatigueDelta: 2,
               contactTrustDelta: { contactId: contact!.id, delta: 4 },
-              revealHiddenTrait: { playerId: player!.id, trait: "temperament" },
+              revealHiddenTrait: { playerId: player!.id, trait: "composure" },
             },
           },
         ],
@@ -509,7 +509,7 @@ export function rollTouchlineEncounterForDay(input: {
             effects: {
               fatigueDelta: 2,
               discoverPlayerId: sub.id,
-              revealHiddenTrait: { playerId: sub.id, trait: "pressure" },
+              revealHiddenTrait: { playerId: sub.id, trait: "bigGameTemperament" },
               exposureDelta: { playerId: sub.id, delta: -10 },
             },
           },

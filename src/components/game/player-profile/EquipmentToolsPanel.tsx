@@ -26,7 +26,7 @@ const TOOL_ICONS: Record<ScoutingEquipmentToolId, typeof Stethoscope> = {
 
 export function EquipmentToolsPanel({ playerId }: EquipmentToolsPanelProps) {
   const gameState = useGameStore((s) => s.gameState);
-  const useScoutingEquipmentTool = useGameStore((s) => s.useScoutingEquipmentTool);
+  const runScoutingEquipmentTool = useGameStore((s) => s.useScoutingEquipmentTool);
   const [feedback, setFeedback] = useState<{ ok: boolean; text: string } | null>(null);
 
   if (!gameState) return null;
@@ -69,7 +69,7 @@ export function EquipmentToolsPanel({ playerId }: EquipmentToolsPanelProps) {
                 variant="outline"
                 disabled={disabled}
                 onClick={() => {
-                  const res = useScoutingEquipmentTool(tool.id, playerId);
+                  const res = runScoutingEquipmentTool(tool.id, playerId);
                   setFeedback({
                     ok: res.ok,
                     text: res.ok ? (res.summary ?? `${tool.name} completed.`) : (res.reason ?? "Tool unavailable."),

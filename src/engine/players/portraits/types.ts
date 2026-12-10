@@ -105,7 +105,7 @@ export interface PortraitWorld {
   retiredPlayers?: Record<string, PortraitPlayer>;
   playerPortraits?: PlayerPortraitState;
   alumniRecords?: ReadonlyArray<{ playerId: string }>;
-  careerStoryArchive?: { records?: ReadonlyArray<{ playerId?: string }> };
+  careerStoryArchive?: { records?: Readonly<Record<string, { playerId?: string }>> | ReadonlyArray<{ playerId?: string }> };
 }
 export type PortraitResolution =
   | { status: "available"; identityId: string; checkpoint: PortraitAge; binding: PortraitBinding; asset: PortraitImage; recycled?: boolean }

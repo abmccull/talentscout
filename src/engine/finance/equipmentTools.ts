@@ -34,7 +34,7 @@ export const SCOUTING_EQUIPMENT_TOOLS: readonly ScoutingEquipmentToolDefinition[
     tagline: "Reveal exact durability & injury proneness",
     description:
       "Cross-checks workload spikes, strapping history, and soft-tissue red flags to expose true injury proneness before you stake your name.",
-    unlockRequirementLabel: "Analysis gear Tier 2+ or FA Level 2+ course",
+    unlockRequirementLabel: "Analysis gear Tier 2+ or Level 2+ Talent ID license",
     fatigueCost: 3,
     unlockEquipmentIds: ["analysis_t2", "analysis_t3", "analysis_t4", "analysis_youth", "analysis_data"],
     unlockCourseIds: ["fa_level_2", "fa_level_3", "uefa_a", "uefa_pro", "data_analytics_fundamentals"],
@@ -80,7 +80,7 @@ function collectOwnedEquipmentIds(state: Pick<GameState, "finances">): Set<strin
   const owned = new Set<string>();
   const eq = state.finances?.equipment;
   if (!eq) return owned;
-  for (const id of eq.owned ?? []) owned.add(id);
+  for (const id of eq.ownedItems ?? []) owned.add(id);
   for (const id of Object.values(eq.loadout ?? {})) {
     if (typeof id === "string" && id) owned.add(id);
   }
@@ -181,10 +181,10 @@ export function executeScoutingEquipmentTool(
     notes.push(`Medical & Load Screen: injury proneness ${val}/20 (${riskBand}).`);
     summary = `Medical Screen complete: Injury proneness ${val}/20 — ${riskBand}.`;
   } else if (toolId === "character_background_check") {
-    const traits: Array<{ attr: "professionalism" | "temperament" | "pressure"; label: string }> = [
+    const traits: Array<{ attr: "professionalism" | "bigGameTemperament" | "consistency"; label: string }> = [
       { attr: "professionalism", label: "Professionalism" },
-      { attr: "pressure", label: "Big-match composure" },
-      { attr: "temperament", label: "Temperament" },
+      { attr: "bigGameTemperament", label: "Big-game temperament" },
+      { attr: "consistency", label: "Consistency" },
     ];
     const parts: string[] = [];
     for (const t of traits) {
@@ -202,7 +202,7 @@ export function executeScoutingEquipmentTool(
     notes.push(`Character & Background Check: ${parts.join(" · ")}.`);
     summary = `Background Check complete: ${parts.join(" · ")}.`;
   } else if (toolId === "remote_film_crosscheck") {
-    const candidateAttrs: PlayerAttribute[] = ["passing", "firstTouch", "decisions", "positioning", "pace", "vision"];
+    const candidateAttrs: PlayerAttribute[] = ["passing", "firstTouch", "decisionMaking", "positioning", "pace", "vision"];
     const picked = candidateAttrs.slice(0, 3);
     const parts: string[] = [];
     for (const attr of picked) {

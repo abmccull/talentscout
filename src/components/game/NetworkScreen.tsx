@@ -1026,7 +1026,7 @@ export function NetworkScreen() {
                             <CastPortrait
                               entityId={contact.id}
                               name={contact.name}
-                              role={contact.role === "clubDirector" || contact.role === "academyCoach" ? "director" : "contact"}
+                              role={contact.type === "sportingDirector" || contact.type === "academyDirector" || contact.type === "academyCoach" ? "director" : "contact"}
                               size={36}
                             />
                             <Icon size={16} className={`shrink-0 ${config.color}`} aria-hidden="true" />
