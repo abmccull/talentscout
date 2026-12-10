@@ -108,7 +108,8 @@ export function repairCompetitiveRosterGaps(state: GameState, rng: RNG, openingW
         if (agent.releasedFrom === target.club.id) continue;
         const player = state.players[agent.playerId];
         if (!player) continue;
-        if (!emergency && (player.clubId || player.contractClubId || player.onLoan || player.injured ||
+        if (player.clubId || player.contractClubId || player.onLoan) continue;
+        if (!emergency && (player.injured ||
           (state.disciplinaryRecords?.[player.id]?.suspensionWeeksRemaining ?? 0) > 0 || player.age < 18)) continue;
         if ((player.position === "GK") !== requireKeeper) continue;
         if (requireKeeper && availableKeepers < 1 && !isPlayerAvailable(player)) continue;
@@ -116,10 +117,10 @@ export function repairCompetitiveRosterGaps(state: GameState, rng: RNG, openingW
         if (!entry) continue;
         const affordability = assessClubAffordabilityFromContext(entry, {
           upfrontCost: agent.signingBonusExpectation,
-          weeklyWageCommitment: emergency ? 0 : agent.wageExpectation,
+          weeklyWageCommitment: Math.max(100, agent.wageExpectation),
           contingentReserve: emergency ? 0 : getOutstandingLoanWages(entry.club),
         });
-        if (affordability.remainingBudgetAfterReserve < 0) continue;
+        if (!(emergency && agent.signingBonusExpectation === 0) && affordability.remainingBudgetAfterReserve < 0) continue;
         if (!emergency && (entry.club.budget <= 0 || !affordability.affordable)) continue;
         if (!requireKeeper) {
           const playerReputation = player.currentAbility / 2;
