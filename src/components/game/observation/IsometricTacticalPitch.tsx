@@ -1,7 +1,14 @@
 "use client";
 
-import { useMemo } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { RotateCcw } from "lucide-react";
 import { cn } from "@/lib/utils";
+import type { PitchAnimationType } from "@/engine/fieldwork/tacticalClips";
+import {
+  getPitchChoreography,
+  sampleBall,
+  sampleTrack,
+} from "./pitchChoreography";
 
 export interface PitchParticipantPin {
   alias: number;
@@ -17,51 +24,16 @@ interface IsometricTacticalPitchProps {
   participants: PitchParticipantPin[];
   phaseIndex: number;
   subjectLabel?: string;
+  focusPosition?: string;
+  teammatePositions?: readonly [string, string];
+  opponentPositions?: readonly [string, string];
+  clipKey?: string;
+  animationType?: PitchAnimationType;
+  resolution?: 0 | 1;
+  onBeatChange?: (beat: 1 | 2 | 3) => void;
   onSelectParticipant?: (alias: number) => void;
   className?: string;
 }
-
-const PIN_SLOTS = {
-  focus: [
-    { x: 146, y: 158 },
-    { x: 184, y: 144 },
-    { x: 162, y: 170 },
-  ],
-  teammates: [
-    [
-      { x: 298, y: 118 },
-      { x: 244, y: 204 },
-      { x: 256, y: 74 },
-    ],
-    [
-      { x: 286, y: 128 },
-      { x: 128, y: 206 },
-      { x: 266, y: 76 },
-    ],
-    [
-      { x: 300, y: 138 },
-      { x: 224, y: 212 },
-      { x: 252, y: 78 },
-    ],
-  ],
-  opponents: [
-    [
-      { x: 76, y: 176 },
-      { x: 226, y: 84 },
-      { x: 312, y: 184 },
-    ],
-    [
-      { x: 112, y: 124 },
-      { x: 246, y: 172 },
-      { x: 318, y: 138 },
-    ],
-    [
-      { x: 96, y: 166 },
-      { x: 236, y: 102 },
-      { x: 298, y: 196 },
-    ],
-  ],
-} as const;
 
 export function extractShirtNumber(label: string, fallbackIndex: number): string {
   const hashMatch = label.match(/#(\d{1,2})\b/);
@@ -74,52 +46,142 @@ export function extractShirtNumber(label: string, fallbackIndex: number): string
   return defaults[fallbackIndex % defaults.length]!;
 }
 
+const CLIP_DURATION_MS = 2800;
+
 /**
- * IsometricTacticalPitch — signature Floodlit Tactical Atelier interactive pitch.
- * Renders a perspective dark-emerald striped pitch under subtle floodlight beams,
- * glowing gold/sage jersey pins, dashed amber passing vectors, and floating callout.
+ * IsometricTacticalPitch — animated 3-beat Floodlit Tactical Atelier clip player.
+ * Auto-plays a crisp 2.8s football sequence (1. Setup -> 2. Action -> 3. Result)
+ * with Replay and 0.5x Slow-Mo controls, clear gold/sage/coral team separation,
+ * on-pitch position labels for every involved player, and reduced-motion fallback.
  */
 export function IsometricTacticalPitch({
   participants,
   phaseIndex,
   subjectLabel,
+  focusPosition,
+  teammatePositions = ["CM", "ST"],
+  opponentPositions = ["CB", "LW"],
+  clipKey,
+  animationType = "throughBall",
+  resolution = 0,
+  onBeatChange,
   onSelectParticipant,
   className,
 }: IsometricTacticalPitchProps) {
-  const layout = useMemo(() => {
-    const slotVariant = Math.abs(phaseIndex) % 3;
+  const [slowMo, setSlowMo] = useState(false);
+  const [replayNonce, setReplayNonce] = useState(0);
+  const [progress, setProgress] = useState(0);
+  const [reducedMotion, setReducedMotion] = useState(false);
+  const lastReportedBeat = useRef<1 | 2 | 3>(1);
+
+  useEffect(() => {
+    if (typeof window === "undefined" || !window.matchMedia) return;
+    const mq = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const update = () => setReducedMotion(mq.matches);
+    update();
+    mq.addEventListener?.("change", update);
+    return () => mq.removeEventListener?.("change", update);
+  }, []);
+
+  const effectiveKey = clipKey ?? `phase:${phaseIndex}:${animationType}:${resolution}`;
+
+  useEffect(() => {
+    if (reducedMotion) {
+      setProgress(1);
+      if (lastReportedBeat.current !== 3) {
+        lastReportedBeat.current = 3;
+        onBeatChange?.(3);
+      }
+      return;
+    }
+
+    let rafId = 0;
+    const duration = slowMo ? CLIP_DURATION_MS * 2 : CLIP_DURATION_MS;
+    const startTime = performance.now();
+    setProgress(0);
+    lastReportedBeat.current = 1;
+    onBeatChange?.(1);
+
+    const tick = (now: number) => {
+      const elapsed = now - startTime;
+      const nextT = Math.min(1, elapsed / duration);
+      setProgress(nextT);
+
+      const beat: 1 | 2 | 3 = nextT < 0.35 ? 1 : nextT < 0.7 ? 2 : 3;
+      if (beat !== lastReportedBeat.current) {
+        lastReportedBeat.current = beat;
+        onBeatChange?.(beat);
+      }
+
+      if (nextT < 1) {
+        rafId = window.requestAnimationFrame(tick);
+      }
+    };
+
+    rafId = window.requestAnimationFrame(tick);
+    return () => window.cancelAnimationFrame(rafId);
+  }, [effectiveKey, replayNonce, slowMo, reducedMotion, onBeatChange]);
+
+  const choreography = useMemo(
+    () => getPitchChoreography(animationType, resolution),
+    [animationType, resolution],
+  );
+
+  const roles = useMemo(() => {
     const focusPin =
       participants.find((p) => p.isSubject)
       ?? participants.find((p) => p.isFocused)
       ?? participants[0];
     const teammates = participants
       .filter((p) => p !== focusPin && p.role !== "opponent")
-      .slice(0, 3);
+      .slice(0, 2);
     const opponents = participants
       .filter((p) => p !== focusPin && p.role === "opponent")
-      .slice(0, 3);
+      .slice(0, 2);
+    return { focusPin, teammates, opponents };
+  }, [participants]);
 
-    const focusCoord = PIN_SLOTS.focus[slotVariant]!;
-    const tmCoords = PIN_SLOTS.teammates[slotVariant]!;
-    const oppCoords = PIN_SLOTS.opponents[slotVariant]!;
+  const focusPos = sampleTrack(choreography.focus, progress);
+  const tm0Pos = sampleTrack(choreography.teammates[0], progress);
+  const tm1Pos = sampleTrack(choreography.teammates[1], progress);
+  const opp0Pos = sampleTrack(choreography.opponents[0], progress);
+  const opp1Pos = sampleTrack(choreography.opponents[1], progress);
+  const ballPos = sampleBall(choreography.ball, progress);
 
-    return {
-      focus: focusPin ? { pin: focusPin, ...focusCoord } : null,
-      teammates: teammates.map((pin, idx) => ({
-        pin,
-        ...(tmCoords[idx % tmCoords.length]!),
-      })),
-      opponents: (opponents.length > 0
-        ? opponents.map((pin, idx) => ({ pin, ...(oppCoords[idx % oppCoords.length]!) }))
-        : oppCoords.map((coord, idx) => ({ pin: null, key: `opp-${idx}`, ...coord }))),
-    };
-  }, [participants, phaseIndex]);
+  // Full ball trajectory SVG path (faint guide + solid travelled portion)
+  const ballTrailD = useMemo(() => {
+    const steps = 16;
+    const pts: string[] = [];
+    for (let i = 0; i <= steps; i += 1) {
+      const s = sampleBall(choreography.ball, (i / steps) * Math.max(0.02, progress));
+      pts.push(`${i === 0 ? "M" : "L"} ${s.x.toFixed(1)} ${s.y.toFixed(1)}`);
+    }
+    return pts.join(" ");
+  }, [choreography.ball, progress]);
 
-  const rawCallout = subjectLabel ?? layout.focus?.pin.label ?? "MATCH FOCUS";
-  const shortName = rawCallout.split("·")[0]?.trim() || rawCallout;
-  const calloutText = (
-    layout.focus ? `#${layout.focus.pin.shirtNumber} · ${shortName}` : shortName
-  ).toUpperCase();
+  const focusTrailD = useMemo(() => {
+    const [p0, p1, p2] = choreography.focus.points;
+    if (progress < 0.35) {
+      return `M ${p0.x} ${p0.y} L ${focusPos.x.toFixed(1)} ${focusPos.y.toFixed(1)}`;
+    }
+    if (progress < 0.7) {
+      return `M ${p0.x} ${p0.y} L ${p1.x} ${p1.y} L ${focusPos.x.toFixed(1)} ${focusPos.y.toFixed(1)}`;
+    }
+    return `M ${p0.x} ${p0.y} L ${p1.x} ${p1.y} L ${p2.x} ${p2.y} L ${focusPos.x.toFixed(1)} ${focusPos.y.toFixed(1)}`;
+  }, [choreography.focus.points, focusPos.x, focusPos.y, progress]);
+
+  const rawCallout = subjectLabel ?? roles.focusPin?.label ?? "MATCH FOCUS";
+  const baseName = rawCallout.split("·")[0]?.trim() || rawCallout;
+  const surname = baseName.split(" ").slice(-1)[0] ?? baseName;
+  const focusPosBadge = (focusPosition ?? roles.focusPin?.positionTag ?? "").toUpperCase();
+  const hudFocusLabel = focusPosBadge
+    ? `${surname.toUpperCase()} · ${focusPosBadge}`
+    : baseName.toUpperCase();
+
+  const currentBeat: 1 | 2 | 3 = progress < 0.35 ? 1 : progress < 0.7 ? 2 : 3;
+  const beatLabel =
+    currentBeat === 1 ? "1 · SETUP" : currentBeat === 2 ? "2 · ACTION" : "3 · RESULT";
+  const finished = progress >= 0.99;
 
   return (
     <div
@@ -130,10 +192,10 @@ export function IsometricTacticalPitch({
       data-testid="isometric-tactical-pitch"
     >
       <svg
-        viewBox="0 0 390 272"
+        viewBox="0 8 390 240"
         className="block h-auto w-full select-none"
         role="img"
-        aria-label={`Interactive tactical pitch view${subjectLabel ? ` focusing on ${subjectLabel}` : ""}`}
+        aria-label={`Animated tactical replay${subjectLabel ? ` featuring ${subjectLabel}` : ""}`}
       >
         <defs>
           <linearGradient id="iso-turf" x1="0" y1="0" x2="1" y2="1">
@@ -142,244 +204,290 @@ export function IsometricTacticalPitch({
             <stop offset="100%" stopColor="#112418" />
           </linearGradient>
           <linearGradient id="iso-floodlight" x1="0" y1="0" x2="0.65" y2="0.72">
-            <stop offset="0%" stopColor="#e8f6df" stopOpacity="0.22" />
-            <stop offset="45%" stopColor="#b8dc9f" stopOpacity="0.06" />
+            <stop offset="0%" stopColor="#e8f6df" stopOpacity="0.2" />
+            <stop offset="45%" stopColor="#b8dc9f" stopOpacity="0.05" />
             <stop offset="100%" stopColor="#0b130e" stopOpacity="0" />
           </linearGradient>
           <radialGradient id="iso-gold-glow" cx="50%" cy="50%" r="50%">
-            <stop offset="0%" stopColor="#e4c686" stopOpacity="0.52" />
+            <stop offset="0%" stopColor="#e4c686" stopOpacity="0.55" />
             <stop offset="55%" stopColor="#e4c686" stopOpacity="0.16" />
             <stop offset="100%" stopColor="#e4c686" stopOpacity="0" />
           </radialGradient>
           <radialGradient id="iso-sage-glow" cx="50%" cy="50%" r="50%">
-            <stop offset="0%" stopColor="#b8dc9f" stopOpacity="0.46" />
-            <stop offset="60%" stopColor="#b8dc9f" stopOpacity="0.12" />
+            <stop offset="0%" stopColor="#b8dc9f" stopOpacity="0.42" />
+            <stop offset="60%" stopColor="#b8dc9f" stopOpacity="0.1" />
             <stop offset="100%" stopColor="#b8dc9f" stopOpacity="0" />
           </radialGradient>
+          <radialGradient id="iso-red-glow" cx="50%" cy="50%" r="50%">
+            <stop offset="0%" stopColor="#f07b7b" stopOpacity="0.42" />
+            <stop offset="60%" stopColor="#f07b7b" stopOpacity="0.1" />
+            <stop offset="100%" stopColor="#f07b7b" stopOpacity="0" />
+          </radialGradient>
           <clipPath id="iso-pitch-clip">
-            <polygon points="204,16 384,96 186,258 6,162" />
+            <polygon points="204,14 384,92 186,244 6,154" />
           </clipPath>
-          <marker id="iso-arrow-gold" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-            <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#e4c686" />
-          </marker>
-          <marker id="iso-arrow-muted" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse">
-            <path d="M 1 2 L 8 5 L 1 8 z" fill="#7c8f83" fillOpacity="0.75" />
-          </marker>
         </defs>
 
         {/* Stadium night surround */}
-        <rect width="390" height="272" fill="#09100c" />
+        <rect width="390" height="256" fill="#09100c" />
 
         {/* Isometric turf base + mowed stripes */}
-        <polygon points="204,16 384,96 186,258 6,162" fill="url(#iso-turf)" />
+        <polygon points="204,14 384,92 186,244 6,154" fill="url(#iso-turf)" />
         <g clipPath="url(#iso-pitch-clip)">
           {[0, 1, 2, 3, 4, 5, 6, 7].map((idx) => (
             <polygon
               key={idx}
-              points={`${-30 + idx * 52},0 ${-4 + idx * 52},0 ${156 + idx * 52},280 ${130 + idx * 52},280`}
+              points={`${-30 + idx * 52},0 ${-4 + idx * 52},0 ${156 + idx * 52},265 ${130 + idx * 52},265`}
               fill="#b8dc9f"
               fillOpacity={idx % 2 === 0 ? "0.045" : "0.012"}
             />
           ))}
+          {/* Tactical lane / contested zone highlight */}
+          {choreography.zonePolygon && (
+            <polygon
+              points={choreography.zonePolygon}
+              fill="#e4c686"
+              fillOpacity={currentBeat >= 2 ? "0.1" : "0.04"}
+              stroke="#e4c686"
+              strokeOpacity="0.22"
+              strokeWidth="0.9"
+              strokeDasharray="3 3"
+            />
+          )}
         </g>
 
         {/* Crisp isometric pitch markings */}
-        <g fill="none" stroke="#c8dfbe" strokeOpacity="0.38" strokeWidth="1.2">
-          {/* Outer touchline */}
-          <polygon points="204,16 384,96 186,258 6,162" />
-          {/* Halfway line */}
-          <line x1="105" y1="89" x2="285" y2="177" />
-          {/* Isometric center circle */}
-          <ellipse cx="195" cy="133" rx="34" ry="22" transform="rotate(-14 195 133)" />
-          <circle cx="195" cy="133" r="2.2" fill="#c8dfbe" fillOpacity="0.55" stroke="none" />
+        <g fill="none" stroke="#c8dfbe" strokeOpacity="0.36" strokeWidth="1.2">
+          <polygon points="204,14 384,92 186,244 6,154" />
+          <line x1="105" y1="84" x2="285" y2="168" />
+          <ellipse cx="195" cy="126" rx="34" ry="21" transform="rotate(-14 195 126)" />
+          <circle cx="195" cy="126" r="2.2" fill="#c8dfbe" fillOpacity="0.55" stroke="none" />
           {/* Top-right penalty box */}
-          <polygon points="248,36 344,79 306,110 210,67" />
+          <polygon points="248,34 344,75 306,105 210,63" />
           {/* Bottom-left penalty box */}
-          <polygon points="46,184 142,235 180,204 84,153" />
+          <polygon points="46,174 142,222 180,193 84,145" />
           {/* Wireframe top-right goal */}
-          <path d="M294,47 L328,62 L328,48 L294,33 Z" stroke="#e4efe0" strokeOpacity="0.46" strokeWidth="1" />
-          <path d="M294,47 L286,53 M328,62 L320,68" stroke="#e4efe0" strokeOpacity="0.28" />
+          <path d="M294,45 L328,59 L328,45 L294,31 Z" stroke="#e4efe0" strokeOpacity="0.48" strokeWidth="1" />
+          <path d="M294,45 L286,51 M328,59 L320,65" stroke="#e4efe0" strokeOpacity="0.28" />
           {/* Wireframe bottom-left goal */}
-          <path d="M56,196 L94,217 L94,200 L56,179 Z" stroke="#e4efe0" strokeOpacity="0.5" strokeWidth="1" />
-          <path d="M56,196 L46,204 M94,217 L84,225" stroke="#e4efe0" strokeOpacity="0.3" />
+          <path d="M56,186 L94,206 L94,190 L56,170 Z" stroke="#e4efe0" strokeOpacity="0.48" strokeWidth="1" />
+          <path d="M56,186 L46,193 M94,206 L84,213" stroke="#e4efe0" strokeOpacity="0.28" />
         </g>
 
         {/* Soft diagonal stadium floodlight beam */}
-        <polygon points="0,0 165,0 245,190 0,145" fill="url(#iso-floodlight)" />
+        <polygon points="0,0 165,0 245,180 0,138" fill="url(#iso-floodlight)" />
 
-        {/* Dashed passing vectors from focal pin to teammates */}
-        {layout.focus &&
-          layout.teammates.map((tm, idx) => {
-            const fx = layout.focus!.x;
-            const fy = layout.focus!.y;
-            const mx = (fx + tm.x) / 2;
-            const my = (fy + tm.y) / 2 - (idx === 0 ? 18 : -8);
-            return (
-              <path
-                key={`pass-${tm.pin.alias}`}
-                d={`M ${fx} ${fy} Q ${mx} ${my} ${tm.x - 14} ${tm.y}`}
-                fill="none"
-                stroke="#e4c686"
-                strokeWidth="1.6"
-                strokeDasharray="4 4"
-                strokeOpacity={idx === 0 ? "0.9" : "0.55"}
-                markerEnd={idx === 0 ? "url(#iso-arrow-gold)" : undefined}
-              />
-            );
-          })}
+        {/* Sprint trail for focus prospect */}
+        <path
+          d={focusTrailD}
+          fill="none"
+          stroke="#e4c686"
+          strokeOpacity="0.45"
+          strokeWidth="2"
+          strokeDasharray="3 3"
+          strokeLinecap="round"
+        />
 
-        {/* Opponent silhouettes + pressing cues */}
-        {layout.opponents.map((opp, idx) => (
-          <g key={opp.pin ? `opp-${opp.pin.alias}` : `opp-placeholder-${idx}`} opacity="0.72">
-            {layout.focus && idx === 0 && (
-              <line
-                x1={opp.x + 12}
-                y1={opp.y - 3}
-                x2={layout.focus.x - 24}
-                y2={layout.focus.y + 4}
-                stroke="#8ca193"
-                strokeWidth="1.2"
-                strokeOpacity="0.65"
-                markerEnd="url(#iso-arrow-muted)"
-              />
-            )}
-            <ellipse cx={opp.x} cy={opp.y + 8} rx="9" ry="4" fill="#060b08" fillOpacity="0.6" />
-            <circle cx={opp.x} cy={opp.y - 4} r="4.2" fill="#6f8075" stroke="#9ab0a2" strokeWidth="0.9" />
-            <path
-              d={`M ${opp.x - 7} ${opp.y + 7} C ${opp.x - 6} ${opp.y + 1}, ${opp.x + 6} ${opp.y + 1}, ${opp.x + 7} ${opp.y + 7} Z`}
-              fill="#46544b"
-              stroke="#8aa092"
-              strokeWidth="0.9"
+        {/* Animated ball trajectory ribbon */}
+        <path
+          d={ballTrailD}
+          fill="none"
+          stroke="#f6f9f0"
+          strokeOpacity="0.72"
+          strokeWidth="2"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+
+        {/* Coral-Red Opponent Markers with Position Badges */}
+        {[
+          { pos: opp0Pos, pin: roles.opponents[0], posTag: opponentPositions[0] },
+          { pos: opp1Pos, pin: roles.opponents[1], posTag: opponentPositions[1] },
+        ].map((opp, idx) => (
+          <g key={`opp-${idx}`}>
+            <circle cx={opp.pos.x} cy={opp.pos.y} r="17" fill="url(#iso-red-glow)" />
+            <circle
+              cx={opp.pos.x}
+              cy={opp.pos.y}
+              r="11.5"
+              fill="#231214"
+              stroke="#f07b7b"
+              strokeWidth="1.6"
             />
+            <text
+              x={opp.pos.x}
+              y={opp.pos.y + 3.2}
+              textAnchor="middle"
+              fontSize="8.2"
+              fontWeight="900"
+              fill="#ffd6d6"
+            >
+              {opp.posTag}
+            </text>
           </g>
         ))}
 
-        {/* Glowing sage teammate jersey pins */}
-        {layout.teammates.map((tm) => {
-          const isSelectedFocus = tm.pin.isFocused;
+        {/* Sage Green Teammate Pins with Position Badges (tappable to shift focus!) */}
+        {[
+          { pos: tm0Pos, pin: roles.teammates[0], posTag: teammatePositions[0] },
+          { pos: tm1Pos, pin: roles.teammates[1], posTag: teammatePositions[1] },
+        ].map((tm, idx) => {
+          const clickable = Boolean(tm.pin && onSelectParticipant);
           return (
             <g
-              key={tm.pin.alias}
-              onClick={() => onSelectParticipant?.(tm.pin.alias)}
-              className={onSelectParticipant ? "cursor-pointer" : undefined}
+              key={`tm-${idx}`}
+              className={clickable ? "cursor-pointer" : undefined}
+              onClick={
+                clickable && tm.pin
+                  ? () => onSelectParticipant!(tm.pin!.alias)
+                  : undefined
+              }
             >
-              <circle cx={tm.x} cy={tm.y} r="28" fill="url(#iso-sage-glow)" />
+              <circle cx={tm.pos.x} cy={tm.pos.y} r="19" fill="url(#iso-sage-glow)" />
               <circle
-                cx={tm.x}
-                cy={tm.y}
-                r="14.5"
-                fill="#142319"
-                stroke={isSelectedFocus ? "#e4c686" : "#b8dc9f"}
-                strokeWidth={isSelectedFocus ? "2.4" : "1.8"}
-              />
-              {/* Minimal jersey silhouette */}
-              <path
-                d={`M ${tm.x - 6} ${tm.y - 5} L ${tm.x - 9} ${tm.y - 1} L ${tm.x - 6} ${tm.y + 1} L ${tm.x - 5} ${tm.y + 7} L ${tm.x + 5} ${tm.y + 7} L ${tm.x + 6} ${tm.y + 1} L ${tm.x + 9} ${tm.y - 1} L ${tm.x + 6} ${tm.y - 5} L ${tm.x + 2.5} ${tm.y - 6.5} Q ${tm.x} ${tm.y - 3.5} ${tm.x - 2.5} ${tm.y - 6.5} Z`}
-                fill="#b8dc9f"
+                cx={tm.pos.x}
+                cy={tm.pos.y}
+                r="12"
+                fill="#112016"
+                stroke="#b8dc9f"
+                strokeWidth={tm.pin?.isFocused ? "2.2" : "1.6"}
               />
               <text
-                x={tm.x}
-                y={tm.y + 3.8}
+                x={tm.pos.x}
+                y={tm.pos.y + 3.2}
                 textAnchor="middle"
-                fontSize="8.5"
-                fontWeight="800"
-                fill="#0e1711"
+                fontSize="8.2"
+                fontWeight="900"
+                fill="#def4cf"
               >
-                {tm.pin.shirtNumber}
+                {tm.posTag}
               </text>
             </g>
           );
         })}
 
-        {/* Hero glowing gold focal jersey pin + concentric radar rings + floating callout */}
-        {layout.focus && (
-          <g
-            onClick={() => onSelectParticipant?.(layout.focus!.pin.alias)}
-            className={onSelectParticipant ? "cursor-pointer" : undefined}
+        {/* Gold Focus Prospect Pin with Concentric Radar Halo & Position Tag */}
+        <g>
+          <circle cx={focusPos.x} cy={focusPos.y} r="28" fill="url(#iso-gold-glow)" />
+          <circle
+            cx={focusPos.x}
+            cy={focusPos.y}
+            r="20.5"
+            fill="none"
+            stroke="#e4c686"
+            strokeOpacity="0.38"
+            strokeWidth="1"
+          />
+          <circle
+            cx={focusPos.x}
+            cy={focusPos.y}
+            r="14.5"
+            fill="#17140b"
+            stroke="#e4c686"
+            strokeWidth="2.4"
+          />
+          <text
+            x={focusPos.x}
+            y={focusPos.y + 3.4}
+            textAnchor="middle"
+            fontSize={focusPosBadge.length > 2 ? "8.2" : "9.2"}
+            fontWeight="900"
+            letterSpacing="0.02em"
+            fill="#f7dfa0"
           >
-            {/* Concentric ground radar rings */}
-            <ellipse
-              cx={layout.focus.x}
-              cy={layout.focus.y + 10}
-              rx="34"
-              ry="17"
-              fill="none"
-              stroke="#e4c686"
-              strokeOpacity="0.28"
-              strokeWidth="1.2"
-            />
-            <ellipse
-              cx={layout.focus.x}
-              cy={layout.focus.y + 10}
-              rx="22"
-              ry="11"
-              fill="url(#iso-gold-glow)"
-              stroke="#e4c686"
-              strokeOpacity="0.58"
-              strokeWidth="1.3"
-            />
-            {/* Outer glowing pin halo */}
-            <circle cx={layout.focus.x} cy={layout.focus.y - 2} r="32" fill="url(#iso-gold-glow)" />
-            <circle
-              cx={layout.focus.x}
-              cy={layout.focus.y - 2}
-              r="18"
-              fill="#191f17"
-              stroke="#e4c686"
-              strokeWidth="2.4"
-            />
-            {/* Gold jersey emblem */}
-            <path
-              d={`M ${layout.focus.x - 7.5} ${layout.focus.y - 8} L ${layout.focus.x - 11} ${layout.focus.y - 3} L ${layout.focus.x - 7.5} ${layout.focus.y - 0.5} L ${layout.focus.x - 6.5} ${layout.focus.y + 7} L ${layout.focus.x + 6.5} ${layout.focus.y + 7} L ${layout.focus.x + 7.5} ${layout.focus.y - 0.5} L ${layout.focus.x + 11} ${layout.focus.y - 3} L ${layout.focus.x + 7.5} ${layout.focus.y - 8} L ${layout.focus.x + 3} ${layout.focus.y - 9.8} Q ${layout.focus.x} ${layout.focus.y - 6} ${layout.focus.x - 3} ${layout.focus.y - 9.8} Z`}
-              fill="#e4c686"
-            />
-            <text
-              x={layout.focus.x}
-              y={layout.focus.y + 2.5}
-              textAnchor="middle"
-              fontSize="10"
-              fontWeight="900"
-              fill="#14110a"
-            >
-              {layout.focus.pin.shirtNumber}
-            </text>
+            {focusPosBadge || roles.focusPin?.shirtNumber || "★"}
+          </text>
+        </g>
 
-            {/* Connector stem + floating dark glass callout pill */}
-            <line
-              x1={layout.focus.x}
-              y1={layout.focus.y - 21}
-              x2={layout.focus.x}
-              y2={layout.focus.y - 36}
-              stroke="#e4c686"
-              strokeWidth="1.4"
-              strokeOpacity="0.8"
+        {/* Animated Football (with ground shadow for lofted crosses/shots!) */}
+        <g>
+          {ballPos.elevation > 1 && (
+            <ellipse
+              cx={ballPos.x}
+              cy={ballPos.groundY + 2}
+              rx={Math.max(2.5, 5 - ballPos.elevation * 0.06)}
+              ry={Math.max(1.5, 2.5 - ballPos.elevation * 0.03)}
+              fill="#000000"
+              fillOpacity="0.45"
             />
-            <g transform={`translate(${Math.max(12, Math.min(200, layout.focus.x - 86))}, ${Math.max(12, layout.focus.y - 64)})`}>
-              <rect
-                width="172"
-                height="28"
-                rx="10"
-                fill="#111a14"
-                fillOpacity="0.92"
-                stroke="#e4c686"
-                strokeOpacity="0.72"
-                strokeWidth="1.2"
-              />
-              <text
-                x="86"
-                y="17.5"
-                textAnchor="middle"
-                fontSize="10.2"
-                fontWeight="800"
-                letterSpacing="0.06em"
-                fill="#f5f8f2"
-              >
-                {calloutText.length > 22 ? `${calloutText.slice(0, 21)}…` : calloutText}
-              </text>
-            </g>
-          </g>
-        )}
+          )}
+          <circle
+            cx={ballPos.x}
+            cy={ballPos.y}
+            r={ballPos.elevation > 6 ? 5.6 : 4.6}
+            fill="#ffffff"
+            stroke="#101812"
+            strokeWidth="1.2"
+          />
+          <circle cx={ballPos.x - 1} cy={ballPos.y - 1} r="1.4" fill="#d9e8cf" />
+        </g>
       </svg>
+
+      {/* Top HUD Bar: Kit Legend Left + Focus Prospect Name & Position Right (Zero Pitch Overlap!) */}
+      <div className="pointer-events-none absolute inset-x-2.5 top-2 flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2 rounded-full border border-white/10 bg-[#0b130e]/85 px-2.5 py-0.5 text-[0.6875rem] font-bold backdrop-blur-md">
+          <span className="inline-flex items-center gap-1 text-[#f0d39a]">
+            <span className="h-2 w-2 rounded-full bg-[#e4c686]" aria-hidden="true" />
+            Focus
+          </span>
+          <span className="inline-flex items-center gap-1 text-[#b8dc9f]">
+            <span className="h-2 w-2 rounded-full bg-[#b8dc9f]" aria-hidden="true" />
+            Mate
+          </span>
+          <span className="inline-flex items-center gap-1 text-[#f49b9b]">
+            <span className="h-2 w-2 rounded-full bg-[#f07b7b]" aria-hidden="true" />
+            Opp
+          </span>
+        </div>
+
+        <span className="max-w-[52%] truncate rounded-full border border-[var(--accent)]/55 bg-[#0e1711]/90 px-2.5 py-0.5 text-[0.6875rem] font-extrabold tracking-[0.06em] text-[#f7e7bc] backdrop-blur-md">
+          {hudFocusLabel}
+        </span>
+      </div>
+
+      {/* Bottom Overlay Bar: Live Beat Indicator + Slow-Mo & Replay Controls */}
+      <div className="absolute inset-x-2.5 bottom-2 flex items-center justify-between gap-2">
+        <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--accent)]/40 bg-[#0b130e]/88 px-2.5 py-1 text-[0.6875rem] font-extrabold tracking-[0.1em] text-[#f0d39a] backdrop-blur-md">
+          <span
+            className={`h-1.5 w-1.5 rounded-full ${
+              finished ? "bg-[var(--primary)]" : "animate-pulse bg-[var(--accent)]"
+            }`}
+            aria-hidden="true"
+          />
+          {beatLabel}
+        </span>
+
+        <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            aria-pressed={slowMo}
+            onClick={() => {
+              setSlowMo((prev) => !prev);
+              setReplayNonce((n) => n + 1);
+            }}
+            className={`inline-flex min-h-8 items-center rounded-full border px-2.5 text-[0.6875rem] font-bold backdrop-blur-md transition ${
+              slowMo
+                ? "border-[var(--accent)] bg-[var(--accent)]/20 text-[#f5dba1]"
+                : "border-white/15 bg-[#0b130e]/85 text-[#c8d5cb] hover:text-white"
+            }`}
+          >
+            0.5×
+          </button>
+          <button
+            type="button"
+            onClick={() => setReplayNonce((n) => n + 1)}
+            aria-label="Replay passage clip"
+            className={`inline-flex min-h-8 items-center gap-1 rounded-full border px-2.5 text-[0.6875rem] font-bold backdrop-blur-md transition ${
+              finished
+                ? "border-[var(--primary)]/60 bg-[var(--primary)]/18 text-[var(--primary)] hover:bg-[var(--primary)]/28"
+                : "border-white/15 bg-[#0b130e]/85 text-[#c8d5cb] hover:text-white"
+            }`}
+          >
+            <RotateCcw size={12} aria-hidden="true" />
+            Replay
+          </button>
+        </div>
+      </div>
     </div>
   );
 }

@@ -45,6 +45,10 @@ export interface FieldReading {
   comparedPrediction?: EyeTestMark["comparedPrediction"];
   reaction: EyeTestMark["reaction"];
   interpretation: EvidenceClassificationId;
+  taggedAttribute?: import("../core/types").PlayerAttribute;
+  clipOutcome?: 0 | 1;
+  clipTestedAttribute?: import("../core/types").PlayerAttribute;
+  clipSummary?: string;
   note: string;
   nextTest: string;
 }

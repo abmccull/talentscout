@@ -1,17 +1,46 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Check, ChevronRight, NotebookPen, SlidersHorizontal, Star, Undo2 } from "lucide-react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import {
+  AlertTriangle,
+  Check,
+  ChevronDown,
+  ChevronRight,
+  ChevronUp,
+  Film,
+  HelpCircle,
+  NotebookPen,
+  SlidersHorizontal,
+  Sparkles,
+  Star,
+  ThumbsDown,
+  ThumbsUp,
+  Undo2,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { isPendingScoutCard } from "@/components/game/new-game/scoutCardPresets";
 import { useGameStore } from "@/stores/gameStore";
-import type { EvidenceClassificationId } from "@/engine/core/types";
+import type { EyeTestMark, PlayerAttribute } from "@/engine/core/types";
 import type { ObservationSession } from "@/engine/observation/types";
 import { isOpeningDiscoverySession } from "@/engine/youth/openingCase";
 import { findTouchlineEncounter } from "@/engine/rivals/touchlineEncounter";
 import { fieldAreaLabels, isFieldArea, openingFieldArea } from "@/engine/fieldwork/areas";
 import { witnessedReturnQuestion } from "@/engine/fieldwork/returnQuestion";
 import { WATCH_QUESTIONS } from "@/engine/observation/footballCase";
+import {
+  SCOUTABLE_SKILLS,
+  classificationForSkill,
+  isCoreAttributeForPosition,
+  resolveTacticalClip,
+  skillLabel,
+  type ScoutableSkillDomain,
+} from "@/engine/fieldwork/tacticalClips";
+import {
+  evaluateMarkCalibration,
+  getScoutHindsightProfile,
+  hasAgencyVideographer,
+  ownsTapeCapability,
+} from "@/engine/finance/tapeReview";
 import { FieldTerms } from "./FieldTerms";
 import { FieldDiagram, useFieldDiagram } from "./FieldDiagram";
 import {
@@ -24,16 +53,13 @@ import { useFieldworkController } from "./useFieldworkController";
 import { FieldworkExit } from "./FieldworkExit";
 import { FOLLOW_UP_QUESTIONS } from "@/engine/observation/watchQuestionDefinitions";
 
-const QUICK_TRAIT_CHIPS: ReadonlyArray<{
-  id: string;
-  label: string;
-  interpretation: EvidenceClassificationId;
-}> = [
-  { id: "vision", label: "Vision", interpretation: "decisionMaking" },
-  { id: "composure", label: "Composure", interpretation: "pressureResponse" },
-  { id: "firstTouch", label: "First Touch", interpretation: "technicalExecution" },
-  { id: "movement", label: "Movement", interpretation: "offBallMovement" },
-  { id: "pace", label: "Athleticism", interpretation: "physicalExecution" },
+type ScoutVerdict = "promising" | "concerning" | "interesting";
+
+const SKILL_DOMAINS: readonly ScoutableSkillDomain[] = [
+  "Technical",
+  "Physical",
+  "Mental",
+  "Tactical",
 ];
 
 export function FieldVisitReader({ session }: { session: ObservationSession }) {
@@ -43,13 +69,19 @@ export function FieldVisitReader({ session }: { session: ObservationSession }) {
   const markButton = useRef<HTMLButtonElement>(null);
   const readingSummary = useRef<HTMLElement>(null);
   const moveFocusAfterMark = useRef(false);
-  const [selection, setSelection] = useState<string>();
   const [message, setMessage] = useState("");
-  const [selectedTraits, setSelectedTraits] = useState<string[]>(["vision"]);
+  const [selection, setSelection] = useState<string | undefined>(undefined);
+  const [selectedVerdict, setSelectedVerdict] = useState<ScoutVerdict | null>(null);
+  const [selectedSkill, setSelectedSkill] = useState<PlayerAttribute | null>(null);
+  const [showAllSkills, setShowAllSkills] = useState(false);
+  const [showAllShirts, setShowAllShirts] = useState(false);
+  const [activeBeat, setActiveBeat] = useState<1 | 2 | 3>(1);
+  const [showDebrief, setShowDebrief] = useState(false);
+
   const visit = session.fieldAccount!;
   const opening = isOpeningDiscoverySession(session);
   const prologue =
-    game?.veteranPrologue?.activityInstanceId === session.activityInstanceId
+    opening && game?.veteranPrologue?.activityInstanceId === session.activityInstanceId
       ? game?.veteranPrologue
       : undefined;
   const commissioned = session.fieldwork?.subjectId
@@ -71,28 +103,35 @@ export function FieldVisitReader({ session }: { session: ObservationSession }) {
   const fact = current?.facts[0];
   const area = openingFieldArea(fact?.problemId);
   const shirt = visit.participants.find((p) => p.alias === visit.nextFocus);
-  const marks = session.eyeTestMarks ?? [];
+  const marks = useMemo(() => session.eyeTestMarks ?? [], [session.eyeTestMarks]);
   const latest = marks.at(-1);
   const named = [...new Set(marks.flatMap((m) => (m.contextual ? [] : [m.playerId])))];
-  const pickPrimaryTaggedLead = (allMarks: typeof marks): string | undefined => {
+
+  const pickPrimaryTaggedLead = (allMarks: readonly EyeTestMark[]): string | undefined => {
     const counts = new Map<string, number>();
+    const positiveCounts = new Map<string, number>();
     for (const mark of allMarks) {
       if (mark.contextual) continue;
       counts.set(mark.playerId, (counts.get(mark.playerId) ?? 0) + 1);
+      if (mark.reaction === "promising") {
+        positiveCounts.set(mark.playerId, (positiveCounts.get(mark.playerId) ?? 0) + 1);
+      }
     }
     let bestId: string | undefined;
-    let bestCount = 0;
+    let bestScore = -1;
     for (const [playerId, count] of counts.entries()) {
+      const score = count * 2 + (positiveCounts.get(playerId) ?? 0);
       if (
-        count > bestCount
-        || (count === bestCount && playerId === game?.openingCase?.playerId)
+        score > bestScore
+        || (score === bestScore && playerId === game?.openingCase?.playerId)
       ) {
         bestId = playerId;
-        bestCount = count;
+        bestScore = score;
       }
     }
     return bestId;
   };
+
   const defaultLead = pickPrimaryTaggedLead(marks);
   const selected =
     selection === ""
@@ -104,6 +143,27 @@ export function FieldVisitReader({ session }: { session: ObservationSession }) {
   const savedMark = marks.find((m) => m.factId === fact?.factId);
   const marked = Boolean(savedMark);
 
+  // Unified player lookup covering both club rosters AND unsigned youth prospects
+  const allPlayersById = useMemo(() => {
+    const map: Record<string, import("@/engine/core/types").Player> = {
+      ...(game?.players ?? {}),
+    };
+    if (game?.unsignedYouth) {
+      for (const youth of Object.values(game.unsignedYouth)) {
+        if (youth.player?.id && !map[youth.player.id]) {
+          map[youth.player.id] = youth.player;
+        }
+      }
+    }
+    return map;
+  }, [game?.players, game?.unsignedYouth]);
+
+  // Resolve vivid named 3-beat tactical clip + context-matched football skills
+  const tacticalClip = useMemo(
+    () => (fact ? resolveTacticalClip(visit, fact, allPlayersById) : null),
+    [visit, fact, allPlayersById],
+  );
+
   // Play-First Cold Open: drop player directly onto Passage 1 of the live pitch
   useEffect(() => {
     if (setup && opening && isPendingScoutCard()) {
@@ -111,10 +171,20 @@ export function FieldVisitReader({ session }: { session: ObservationSession }) {
     }
   }, [setup, opening]);
 
-  // Reset trait selection cleanly on new passage
+  // NEVER pre-select a verdict or trait! Every passage starts completely clean & neutral.
   useEffect(() => {
-    setSelectedTraits(["vision"]);
-  }, [phase, fact?.factId]);
+    if (savedMark) {
+      setSelectedVerdict(
+        savedMark.reaction === "needs_more_data" ? "interesting" : savedMark.reaction,
+      );
+      setSelectedSkill(savedMark.taggedAttribute ?? null);
+    } else {
+      setSelectedVerdict(null);
+      setSelectedSkill(null);
+    }
+    setShowAllSkills(false);
+    setActiveBeat(1);
+  }, [phase, fact?.factId, savedMark]);
 
   useLayoutEffect(() => {
     if (!moveFocusAfterMark.current) return;
@@ -130,8 +200,11 @@ export function FieldVisitReader({ session }: { session: ObservationSession }) {
     comparedPrediction: draft?.comparedPrediction ?? savedMark?.comparedPrediction,
     note: draft?.note ?? savedMark?.note ?? "",
     nextTest: draft?.nextTest ?? savedMark?.nextTest ?? "",
-    reaction: draft?.reaction ?? savedMark?.reaction ?? "promising",
-    interpretation: draft?.interpretation ?? savedMark?.interpretation ?? "decisionMaking",
+    reaction: draft?.reaction ?? savedMark?.reaction ?? selectedVerdict ?? "promising",
+    interpretation:
+      draft?.interpretation
+      ?? savedMark?.interpretation
+      ?? classificationForSkill(selectedSkill ?? undefined),
   } as const;
   const { note, nextTest, reaction: opinion, interpretation, comparedPrediction } = reading;
   const prediction = session.eyeTestFollowUp?.hypothesis;
@@ -145,7 +218,8 @@ export function FieldVisitReader({ session }: { session: ObservationSession }) {
   };
   const store = useGameStore.getState;
   const encounter = game && findTouchlineEncounter(game, session);
-  const leave = () => {
+
+  const commitFinish = () => {
     void import("@/lib/mobile/haptics")
       .then(({ triggerHaptic }) => triggerHaptic("medium"))
       .catch(() => {});
@@ -159,36 +233,39 @@ export function FieldVisitReader({ session }: { session: ObservationSession }) {
           : pickPrimaryTaggedLead(liveMarks) ?? null;
     store().finishFieldwork(resolvedLead);
   };
-  const related = (fact?.others ?? []).map((p) => (p.part ? `${p.part} · ${p.label}` : p.label));
-  const alternativeShirts =
-    marked && !session.nextFieldPitchId
-      ? (fact?.others ?? []).filter(
-          (person) => person.part === "Supporting player" || person.part === "Opponent",
-        )
-      : [];
 
+  const leave = () => {
+    const liveMarks = store().activeSession?.eyeTestMarks ?? marks;
+    const namedMarks = liveMarks.filter((m) => !m.contextual);
+    if (!showDebrief && namedMarks.length > 0) {
+      setShowDebrief(true);
+      return;
+    }
+    commitFinish();
+  };
+
+  const handleBeatChange = useCallback((beat: 1 | 2 | 3) => {
+    setActiveBeat(beat);
+  }, []);
+
+  // Build pitch pins with accurate Home/Away side separation (teammates vs opponents)
   const pitchPins = useMemo<PitchParticipantPin[]>(() => {
-    const subjectLabelLower = fact?.subject?.label.toLowerCase();
-    const othersByLabel = new Map(
-      (fact?.others ?? []).map((o) => [o.label.toLowerCase(), o.part]),
-    );
+    const subjectAlias = fact?.subject?.alias;
+    const subjectShirt = visit.participants.find((p) => p.alias === subjectAlias);
+    const subjectSide = subjectShirt?.side ?? "Home";
+
     const list = visit.participants.map((p, idx) => {
-      const lower = p.label.toLowerCase();
-      const isSubject =
-        (subjectLabelLower && lower === subjectLabelLower)
-        || (fact?.subject?.playerId && p.playerId === fact.subject.playerId)
-        || (idx === 0 && !subjectLabelLower);
-      const part = othersByLabel.get(lower);
+      const isSubject = subjectAlias !== undefined ? p.alias === subjectAlias : idx === 0;
       const role: PitchParticipantPin["role"] = isSubject
         ? "focus"
-        : part === "Opponent"
-          ? "opponent"
-          : "teammate";
+        : p.side === subjectSide
+          ? "teammate"
+          : "opponent";
       return {
         alias: p.alias,
         label: p.label,
-        shirtNumber: extractShirtNumber(p.label, idx),
-        isSubject: Boolean(isSubject),
+        shirtNumber: String(p.shirt ?? extractShirtNumber(p.label, idx)),
+        isSubject,
         isFocused: visit.nextFocus === p.alias,
         role,
       };
@@ -206,47 +283,64 @@ export function FieldVisitReader({ session }: { session: ObservationSession }) {
     return list;
   }, [visit.participants, visit.nextFocus, fact]);
 
-  const toggleTraitChip = (traitId: string) => {
+  // Separate named prospects from anonymous bib shirts so Watch Next Spell stays super clean!
+  const { namedParticipants, bibParticipants } = useMemo(() => {
+    const namedList = visit.participants.filter((p) => Boolean(p.playerId));
+    const bibList = visit.participants.filter((p) => !p.playerId);
+    return { namedParticipants: namedList, bibParticipants: bibList };
+  }, [visit.participants]);
+
+  const handleSelectVerdict = (verdict: ScoutVerdict) => {
     void import("@/lib/mobile/haptics")
       .then(({ triggerHaptic }) => triggerHaptic("selection"))
       .catch(() => {});
-    setSelectedTraits((prev) => {
-      const next = prev.includes(traitId)
-        ? prev.filter((id) => id !== traitId)
-        : [...prev, traitId].slice(-3);
-      const primaryTrait = QUICK_TRAIT_CHIPS.find((t) => t.id === (next[0] ?? traitId));
-      if (primaryTrait) {
-        editReading({ interpretation: primaryTrait.interpretation });
-      }
-      return next;
-    });
+    setSelectedVerdict((prev) => (prev === verdict ? null : verdict));
   };
 
-  const handleTagAndContinue = (event: React.MouseEvent<HTMLButtonElement>) => {
+  const handleSelectSkill = (attr: PlayerAttribute) => {
+    void import("@/lib/mobile/haptics")
+      .then(({ triggerHaptic }) => triggerHaptic("selection"))
+      .catch(() => {});
+    setSelectedSkill((prev) => (prev === attr ? null : attr));
+  };
+
+  const hasNewCallReady = Boolean(fact?.subject && !marked && (selectedVerdict !== null || selectedSkill !== null));
+  const effectiveVerdict: ScoutVerdict = selectedVerdict ?? "interesting";
+
+  const handlePrimaryAction = (event: React.MouseEvent<HTMLButtonElement>) => {
     void import("@/lib/mobile/haptics")
       .then(({ triggerHaptic }) => triggerHaptic("medium"))
       .catch(() => {});
 
-    if (fact?.subject && !marked) {
+    if (fact?.subject && !marked && (selectedVerdict !== null || selectedSkill !== null)) {
       moveFocusAfterMark.current = event.detail === 0;
       const filed = store().fileFieldFact(fact.factId);
       if (filed) {
-        const chosenLabels = QUICK_TRAIT_CHIPS
-          .filter((t) => selectedTraits.includes(t.id))
-          .map((t) => t.label);
-        const primaryInterpretation =
-          QUICK_TRAIT_CHIPS.find((t) => t.id === selectedTraits[0])?.interpretation
-          ?? interpretation;
-        const autoNote = note.trim()
-          || (chosenLabels.length > 0 ? `Noted: ${chosenLabels.join(" · ")}` : "");
+        const verdictToSave: EyeTestMark["reaction"] = selectedVerdict ?? "interesting";
+        const skillToSave = selectedSkill ?? undefined;
+        const chosenInterp = classificationForSkill(skillToSave);
+        const verdictPrefix =
+          verdictToSave === "promising"
+            ? "+ Strength"
+            : verdictToSave === "concerning"
+              ? "− Red Flag"
+              : "? Re-test";
+        const autoNote =
+          note.trim()
+          || (skillToSave ? `${verdictPrefix}: ${skillLabel(skillToSave)}` : verdictPrefix);
         store().addFieldReading(fact.factId, {
           comparedPrediction,
-          reaction: opinion,
-          interpretation: primaryInterpretation,
+          reaction: verdictToSave,
+          interpretation: chosenInterp,
+          taggedAttribute: skillToSave,
+          clipOutcome: tacticalClip?.actualResolution,
+          clipTestedAttribute: tacticalClip?.testedAttribute,
+          clipSummary: tacticalClip
+            ? [tacticalClip.action, tacticalClip.outcome].filter(Boolean).join(" ")
+            : undefined,
           note: autoNote,
           nextTest,
         });
-        setMessage("Moment tagged in your scouting notebook.");
       } else {
         moveFocusAfterMark.current = false;
       }
@@ -279,7 +373,276 @@ export function FieldVisitReader({ session }: { session: ObservationSession }) {
 
   const venueName = (ground?.groundName ?? "Meadow Park").toUpperCase();
   const totalPassages = Math.max(1, session.phases.length);
-  const clockLabel = fact ? `${String(fact.minute).padStart(2, "0")}:00 / 90:00` : "KICK-OFF";
+  const clockLabel = fact ? `${String(fact.minute).padStart(2, "0")}:00` : "KICK-OFF";
+
+  // Build Post-Visit Match Debrief data
+  const debriefSummary = useMemo(() => {
+    if (!showDebrief) return null;
+    const namedMarks = marks.filter((m) => !m.contextual);
+    const byPlayer = new Map<
+      string,
+      {
+        playerId: string;
+        name: string;
+        position?: string;
+        strengths: EyeTestMark[];
+        redFlags: EyeTestMark[];
+        retests: EyeTestMark[];
+        marks: EyeTestMark[];
+      }
+    >();
+    for (const m of namedMarks) {
+      const p = allPlayersById[m.playerId];
+      const sessionP = session.players.find((sp) => sp.playerId === m.playerId);
+      const existing = byPlayer.get(m.playerId) ?? {
+        playerId: m.playerId,
+        name: p ? `${p.firstName} ${p.lastName}` : sessionP?.name ?? m.playerId,
+        position: p?.position,
+        strengths: [],
+        redFlags: [],
+        retests: [],
+        marks: [],
+      };
+      if (m.reaction === "promising") existing.strengths.push(m);
+      else if (m.reaction === "concerning") existing.redFlags.push(m);
+      else existing.retests.push(m);
+      existing.marks.push(m);
+      byPlayer.set(m.playerId, existing);
+    }
+
+    const hindsight = game ? getScoutHindsightProfile(game) : null;
+    const tapeCaptured = Boolean(
+      session.fieldKitAtArrival || (game && ownsTapeCapability(game)),
+    );
+    const hasVideographer = Boolean(game && hasAgencyVideographer(game));
+    const gradedMarks = namedMarks.filter((m) => m.clipOutcome !== undefined);
+    const sharpCount = gradedMarks.filter((m) => {
+      const audit = evaluateMarkCalibration(m);
+      return audit.verdict === "spotOn" || audit.verdict === "partial" || audit.verdict === "cautious";
+    }).length;
+
+    return {
+      prospects: [...byPlayer.values()],
+      hindsight,
+      tapeCaptured,
+      hasVideographer,
+      gradedCount: gradedMarks.length,
+      sharpCount,
+    };
+  }, [showDebrief, marks, game, allPlayersById, session.players, session.fieldKitAtArrival]);
+
+  // Adaptive CTA styling & copy
+  const ctaStyles = hasNewCallReady
+    ? effectiveVerdict === "concerning"
+      ? "bg-gradient-to-r from-[#f08b7d] via-[#e9a47f] to-[#e0be7c] text-[#1a0f0e] shadow-[0_12px_28px_rgba(240,139,125,0.28)]"
+      : effectiveVerdict === "promising"
+        ? "atelier-cta text-[var(--primary-foreground)]"
+        : "bg-gradient-to-r from-[#d8c68f] to-[#e4c686] text-[#151208] shadow-[0_10px_24px_rgba(224,190,124,0.24)]"
+    : "border border-[var(--border-strong)] bg-[rgba(22,33,26,0.9)] text-white hover:border-[var(--primary)]/50";
+
+  const ctaLabel = (() => {
+    if (hasNewCallReady) {
+      const skillText = selectedSkill ? ` ${skillLabel(selectedSkill).toUpperCase()}` : "";
+      if (effectiveVerdict === "promising") {
+        return last ? `Log Strength:${skillText} & Finish` : `Log Strength:${skillText} & Continue`;
+      }
+      if (effectiveVerdict === "concerning") {
+        return last ? `Log Red Flag:${skillText} & Finish` : `Log Red Flag:${skillText} & Continue`;
+      }
+      return last ? `Flag Re-Test:${skillText} & Finish` : `Flag Re-Test:${skillText} & Continue`;
+    }
+    return last ? "Finish Visit & Review Notes" : "Next Passage";
+  })();
+
+  // Post-Visit Match Debrief Screen
+  if (showDebrief && debriefSummary) {
+    return (
+      <section
+        ref={surface}
+        aria-label="Match scouting debrief"
+        data-testid="fieldwork-debrief"
+        className="relative min-h-full overflow-x-hidden bg-transparent pb-[calc(2rem+var(--safe-bottom,env(safe-area-inset-bottom)))] pt-3"
+      >
+        <div className="relative z-10 mx-auto w-full max-w-2xl space-y-4 px-4 sm:px-6">
+          <div className="text-center">
+            <p className="dossier-eyebrow">Full-Time Touchline Debrief</p>
+            <h1 className="mt-1 text-2xl font-extrabold tracking-tight text-white sm:text-3xl">
+              {venueName}
+            </h1>
+            <p className="mt-1 text-xs text-[var(--muted-foreground)]">
+              Your logged Strengths, Red Flags, and specific skills are now updating each prospect&apos;s dossier.
+            </p>
+          </div>
+
+          {/* Hindsight / Tape Status Strip */}
+          <div className="atelier-card flex flex-wrap items-center justify-between gap-2.5 px-4 py-3">
+            <div className="min-w-0 flex-1">
+              <p className="text-xs font-bold uppercase tracking-[0.12em] text-[var(--accent)]">
+                {debriefSummary.hindsight?.label ?? "Touchline Fog of War"}
+              </p>
+              <p className="mt-0.5 text-xs text-[#c7d4ca]">
+                {debriefSummary.hindsight?.tier === 2 && debriefSummary.gradedCount > 0
+                  ? `Veteran Hindsight: ${debriefSummary.sharpCount} of ${debriefSummary.gradedCount} calls aligned cleanly with the play.`
+                  : debriefSummary.hindsight?.tier === 1 && debriefSummary.gradedCount > 0
+                    ? `Developing Hindsight: ${debriefSummary.sharpCount} of ${debriefSummary.gradedCount} touchline calls felt sharp.`
+                    : debriefSummary.tapeCaptured
+                      ? debriefSummary.hasVideographer
+                        ? "Your Agency Videographer captured multi-angle tape. Open any player's Dossier → Film Room to audit your calls."
+                        : "Touchline Camera captured your tagged plays. Open any player's Dossier → Film Room to audit on tape."
+                      : "Pure Fog of War: invest in a Touchline Camera (£180) or Agency Videographer (£450) to review tape & calibrate calls."}
+              </p>
+            </div>
+            {debriefSummary.tapeCaptured && (
+              <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-[var(--primary)]/45 bg-[var(--primary)]/14 px-2.5 py-1 text-xs font-bold text-[var(--primary)]">
+                <Film size={13} aria-hidden="true" />
+                Tape Saved
+              </span>
+            )}
+          </div>
+
+          {/* Prospect Breakdown Cards */}
+          <div className="space-y-3">
+            {debriefSummary.prospects.map((prospect) => (
+              <div key={prospect.playerId} className="atelier-card-active space-y-3 p-4">
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <h2 className="text-base font-extrabold text-white">{prospect.name}</h2>
+                    {prospect.position && (
+                      <p className="text-xs font-semibold text-[var(--accent)]">{prospect.position}</p>
+                    )}
+                  </div>
+                  <div className="flex items-center gap-1.5 text-xs font-bold">
+                    {prospect.strengths.length > 0 && (
+                      <span className="rounded-full border border-[var(--primary)]/45 bg-[var(--primary)]/16 px-2.5 py-0.5 text-[var(--primary)]">
+                        +{prospect.strengths.length} Strength{prospect.strengths.length > 1 ? "s" : ""}
+                      </span>
+                    )}
+                    {prospect.redFlags.length > 0 && (
+                      <span className="rounded-full border border-rose-400/45 bg-rose-500/16 px-2.5 py-0.5 text-rose-300">
+                        −{prospect.redFlags.length} Flag{prospect.redFlags.length > 1 ? "s" : ""}
+                      </span>
+                    )}
+                  </div>
+                </div>
+
+                {/* Strengths vs Red Flags Split */}
+                <div className="grid gap-2.5 sm:grid-cols-2">
+                  <div className="rounded-xl border border-[var(--primary)]/25 bg-[var(--primary)]/[0.06] p-2.5">
+                    <p className="text-[0.6875rem] font-bold uppercase tracking-[0.12em] text-[var(--primary)]">
+                      Strengths Logged
+                    </p>
+                    {prospect.strengths.length > 0 ? (
+                      <div className="mt-1.5 flex flex-wrap gap-1.5">
+                        {prospect.strengths.map((m) => (
+                          <span
+                            key={m.id}
+                            className="rounded-full border border-[var(--primary)]/40 bg-[var(--primary)]/14 px-2.5 py-0.5 text-xs font-bold text-[#dff5d0]"
+                          >
+                            + {skillLabel(m.taggedAttribute)}
+                          </span>
+                        ))}
+                      </div>
+                    ) : (
+                      <p className="mt-1 text-xs text-[var(--muted-foreground)]">None flagged</p>
+                    )}
+                  </div>
+
+                  <div className="rounded-xl border border-rose-400/25 bg-rose-500/[0.06] p-2.5">
+                    <p className="text-[0.6875rem] font-bold uppercase tracking-[0.12em] text-rose-300">
+                      Red Flags Logged
+                    </p>
+                    {prospect.redFlags.length > 0 ? (
+                      <div className="mt-1.5 flex flex-wrap gap-1.5">
+                        {prospect.redFlags.map((m) => (
+                          <span
+                            key={m.id}
+                            className="rounded-full border border-rose-400/40 bg-rose-500/16 px-2.5 py-0.5 text-xs font-bold text-rose-200"
+                          >
+                            − {skillLabel(m.taggedAttribute)}
+                          </span>
+                        ))}
+                      </div>
+                    ) : (
+                      <p className="mt-1 text-xs text-[var(--muted-foreground)]">None flagged</p>
+                    )}
+                  </div>
+                </div>
+
+                {/* Veteran Hindsight (Tier 2) Call-by-Call Breakdown */}
+                {debriefSummary.hindsight?.tier === 2 && (
+                  <div className="space-y-1.5 border-t border-[var(--border)] pt-2.5">
+                    <p className="text-[0.6875rem] font-bold uppercase tracking-[0.12em] text-[var(--accent)]">
+                      Veteran Hindsight Audit
+                    </p>
+                    {prospect.marks.map((m) => {
+                      const audit = evaluateMarkCalibration(m);
+                      if (audit.verdict === "ungraded") return null;
+                      return (
+                        <p key={m.id} className="text-xs text-[#cfdcd2]">
+                          <span
+                            className={
+                              audit.verdict === "spotOn"
+                                ? "font-bold text-[var(--primary)]"
+                                : audit.verdict === "misread"
+                                  ? "font-bold text-rose-300"
+                                  : "font-bold text-[#f0d39a]"
+                            }
+                          >
+                            {audit.headline}:
+                          </span>{" "}
+                          {audit.detail}
+                        </p>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+
+          {/* Lead selector if multiple players tagged on opening match */}
+          {opening && named.length > 1 && (
+            <div className="atelier-card p-3.5">
+              <p className="text-xs font-bold uppercase tracking-[0.12em] text-[var(--accent)]">
+                Lead Prospect to Follow
+              </p>
+              <div className="mt-2 flex flex-wrap gap-1.5">
+                {named.map((id) => {
+                  const p = allPlayersById[id];
+                  const label = p
+                    ? `${p.firstName} ${p.lastName} (${p.position})`
+                    : session.players.find((sp) => sp.playerId === id)?.name ?? id;
+                  const active = selected === id;
+                  return (
+                    <button
+                      key={id}
+                      type="button"
+                      onClick={() => setSelection(id)}
+                      className={`min-h-10 rounded-full px-3.5 text-xs font-bold transition ${
+                        active ? "atelier-pill-active" : "atelier-pill"
+                      }`}
+                    >
+                      {active ? "✓ " : ""}{label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          <button
+            type="button"
+            data-testid="fieldwork-debrief-confirm"
+            onClick={commitFinish}
+            className="atelier-cta flex min-h-[54px] w-full items-center justify-center gap-2 rounded-2xl px-6 text-sm font-extrabold uppercase tracking-[0.06em] text-[var(--primary-foreground)] transition"
+          >
+            <span>{opening ? "Make Your Call on This Lead" : "Save Notes & Return"}</span>
+            <ChevronRight size={18} aria-hidden="true" />
+          </button>
+        </div>
+      </section>
+    );
+  }
 
   return (
     <section
@@ -289,21 +652,22 @@ export function FieldVisitReader({ session }: { session: ObservationSession }) {
       data-testid="fieldwork-reader"
     >
       <div className="relative z-10 mx-auto w-full max-w-5xl px-3.5 sm:px-6 lg:py-3">
-        {/* Single Compact Venue + Passage + Gold Clock Header */}
+        {/* Non-Truncating Venue + Passage Pill + Clock Header */}
         <header data-testid="fieldwork-ground" className="mb-2.5">
           <div className="flex items-center justify-between gap-2">
-            <h1 className="min-w-0 truncate text-base font-extrabold tracking-tight text-white sm:text-2xl">
+            <h1 className="min-w-0 truncate text-sm font-extrabold tracking-tight text-white sm:text-xl">
               {venueName}
+            </h1>
+            <div className="flex shrink-0 items-center gap-2">
               {!setup && (
-                <span className="ml-1.5 text-xs font-bold text-[var(--accent)] sm:text-base">
-                  · PASSAGE {phase + 1} OF {totalPassages}
+                <span className="whitespace-nowrap rounded-full border border-[var(--accent)]/40 bg-[var(--accent)]/12 px-2.5 py-0.5 text-xs font-extrabold tracking-[0.06em] text-[#f0d39a] tabular-nums">
+                  PASSAGE {phase + 1}/{totalPassages}
                 </span>
               )}
-            </h1>
-            <span className="inline-flex shrink-0 items-center gap-1.5 text-xs font-bold text-[#f0d39a] tabular-nums">
-              <span className="h-2 w-2 rounded-full bg-[var(--accent)] shadow-[0_0_8px_rgba(224,190,124,0.7)]" aria-hidden="true" />
-              {clockLabel}
-            </span>
+              <span className="inline-flex shrink-0 items-center gap-1 text-xs font-bold text-[#cfdcd2] tabular-nums">
+                {clockLabel}
+              </span>
+            </div>
           </div>
 
           {/* Segmented Passage Progress Bar */}
@@ -338,6 +702,8 @@ export function FieldVisitReader({ session }: { session: ObservationSession }) {
               participants={pitchPins}
               phaseIndex={0}
               subjectLabel={shirt?.label ?? "PRE-MATCH PITCH"}
+              animationType="throughBall"
+              resolution={0}
             />
             <div className="atelier-card-active p-5">
               <p className="dossier-eyebrow">Touchline Brief</p>
@@ -348,8 +714,8 @@ export function FieldVisitReader({ session }: { session: ObservationSession }) {
                 {brief
                   || prologue?.premise
                   || (shirt
-                    ? `Keep your eyes on ${shirt.label} and tag the moments that matter.`
-                    : "Watch the passages unfold, tap a jersey to follow them, and tag what stands out.")}
+                    ? `Keep your eyes on ${shirt.label}. Call out both real strengths and red flags as the play unfolds.`
+                    : "Watch each animated play, call Strengths or Red Flags honestly, and tag the exact skill tested.")}
               </p>
               {prologue && (
                 <p className="mt-2 text-xs text-[var(--accent)]">
@@ -379,13 +745,20 @@ export function FieldVisitReader({ session }: { session: ObservationSession }) {
         ) : (
           current &&
           fact && (
-            <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1.6fr)_minmax(280px,1fr)]">
-              <article className="min-w-0 space-y-3">
-                {/* Hero Isometric Floodlit Tactical Pitch */}
+            <div className="grid items-start gap-3.5 lg:grid-cols-[minmax(0,1.6fr)_minmax(280px,1fr)]">
+              <article className="min-w-0 space-y-2.5">
+                {/* Auto-Playing 2.8s 3-Beat Animated Isometric Tactical Clip */}
                 <IsometricTacticalPitch
                   participants={pitchPins}
                   phaseIndex={phase}
-                  subjectLabel={fact.subject?.label}
+                  subjectLabel={tacticalClip ? tacticalClip.actorName : fact.subject?.label}
+                  focusPosition={tacticalClip?.playingRole}
+                  teammatePositions={tacticalClip?.teammatePositions}
+                  opponentPositions={tacticalClip?.opponentPositions}
+                  clipKey={tacticalClip?.clipKey ?? fact.factId}
+                  animationType={tacticalClip?.animationType ?? "throughBall"}
+                  resolution={tacticalClip?.actualResolution ?? 0}
+                  onBeatChange={handleBeatChange}
                   onSelectParticipant={(alias) => {
                     void import("@/lib/mobile/haptics")
                       .then(({ triggerHaptic }) => triggerHaptic("selection"))
@@ -394,46 +767,237 @@ export function FieldVisitReader({ session }: { session: ObservationSession }) {
                   }}
                 />
 
-                {/* Frosted Play Caption + 1-Tap Trait Chips Card */}
-                <div className="atelier-card p-3.5 sm:p-5">
-                  <div className="flex items-start justify-between gap-2.5">
-                    <div className="min-w-0">
-                      <p className="text-xs font-bold uppercase tracking-[0.14em] text-[var(--accent)]">
-                        {fact.subject?.label ?? "Passage Update"} · {fact.minute}′
+                {/* Crystal-Clear Named 3-Beat Narration + Position Context + Dual-Polarity Tagging */}
+                <div className="atelier-card p-3 sm:p-5">
+                  <div className="flex flex-wrap items-center justify-between gap-1.5">
+                    <div className="min-w-0 flex flex-wrap items-center gap-1.5">
+                      <p className="text-xs font-extrabold uppercase tracking-[0.1em] text-[var(--accent)]">
+                        {tacticalClip
+                          ? `${tacticalClip.actorName} · ${tacticalClip.playingRole} · ${fact.minute}′`
+                          : `${fact.subject?.label ?? "Passage Update"} · ${fact.minute}′`}
                       </p>
-                      <p className="mt-1 text-[0.9375rem] font-semibold leading-snug text-white sm:text-base">
-                        {fact.text}
-                      </p>
+                      {tacticalClip && (
+                        <span
+                          className={`rounded-full border px-2 py-0.5 text-[0.6875rem] font-bold ${
+                            tacticalClip.outOfPosition
+                              ? "border-amber-400/50 bg-amber-500/16 text-[#f8d792]"
+                              : "border-[var(--primary)]/35 bg-[var(--primary)]/12 text-[#cfecc0]"
+                          }`}
+                        >
+                          {tacticalClip.outOfPosition
+                            ? `Out of Pos · Nat ${tacticalClip.actorPosition} at ${tacticalClip.playingRole}`
+                            : `In Role · ${tacticalClip.positionRoleLabel}`}
+                        </span>
+                      )}
                     </div>
-                    {marked && (
-                      <span className="shrink-0 rounded-full border border-[var(--primary)]/50 bg-[var(--primary)]/18 px-2.5 py-0.5 text-xs font-bold text-[var(--primary)]">
-                        Tagged
+                    {marked && savedMark && (
+                      <span
+                        className={`shrink-0 rounded-full border px-2.5 py-0.5 text-xs font-bold ${
+                          savedMark.reaction === "concerning"
+                            ? "border-rose-400/50 bg-rose-500/18 text-rose-200"
+                            : savedMark.reaction === "promising"
+                              ? "border-[var(--primary)]/50 bg-[var(--primary)]/18 text-[var(--primary)]"
+                              : "border-[var(--accent)]/50 bg-[var(--accent)]/16 text-[#f0d39a]"
+                        }`}
+                      >
+                        {savedMark.reaction === "concerning"
+                          ? "− Red Flag"
+                          : savedMark.reaction === "promising"
+                            ? "+ Strength"
+                            : "? Re-test"}
                       </span>
                     )}
                   </div>
 
-                  {/* 1-Tap Glowing Scouting Trait Pills */}
-                  {fact.subject && (
-                    <div className="mt-3 flex flex-wrap gap-1.5" role="group" aria-label="Tag observed traits">
-                      {QUICK_TRAIT_CHIPS.map((trait) => {
-                        const isActive = selectedTraits.includes(trait.id);
-                        return (
+                  {/* Position Core Focus & Matchup Context */}
+                  {tacticalClip && (
+                    <p className="mt-1.5 text-xs leading-snug text-[#9eb2a4]">
+                      <span className="font-bold text-[#c7d9cc]">Core {tacticalClip.playingRole} job:</span>{" "}
+                      {tacticalClip.positionCoreFocus}
+                    </p>
+                  )}
+
+                  {/* Named 3-Beat Play Breakdown (Setup -> Action -> Outcome) */}
+                  {tacticalClip ? (
+                    <div className="mt-2.5 space-y-1.5 text-sm leading-snug">
+                      <p
+                        className={`transition-colors ${
+                          activeBeat === 1 ? "text-white" : "text-[#b6c5b9]"
+                        }`}
+                      >
+                        {tacticalClip.setup}
+                      </p>
+                      <p
+                        className={`font-semibold transition-colors ${
+                          activeBeat === 2 ? "text-[#f5e1b3]" : "text-white"
+                        }`}
+                      >
+                        {tacticalClip.action}
+                      </p>
+                      {tacticalClip.outcome && (
+                        <p
+                          className={`text-[0.875rem] transition-colors ${
+                            activeBeat === 3 ? "font-semibold text-[#d9eed0]" : "text-[#c3d2c6]"
+                          }`}
+                        >
+                          {tacticalClip.outcome}
+                        </p>
+                      )}
+                    </div>
+                  ) : (
+                    <p className="mt-1.5 text-[0.9375rem] font-semibold leading-snug text-white">
+                      {fact.text}
+                    </p>
+                  )}
+
+                  {/* Step 1: Dual-Polarity Verdict Pills (ZERO Pre-Selection!) */}
+                  {fact.subject && !marked && (
+                    <div className="mt-3.5 space-y-2.5 border-t border-[var(--border)] pt-3">
+                      <div>
+                        <p className="mb-1.5 text-[0.6875rem] font-bold uppercase tracking-[0.14em] text-[var(--muted-foreground)]">
+                          1 · Your Call
+                        </p>
+                        <div className="grid grid-cols-3 gap-1.5" role="group" aria-label="Call this moment">
                           <button
-                            key={trait.id}
                             type="button"
-                            aria-pressed={isActive}
-                            onClick={() => toggleTraitChip(trait.id)}
-                            className={`inline-flex min-h-9 items-center gap-1.5 rounded-full px-3 py-1 text-xs font-bold transition-all duration-150 ${
-                              isActive
-                                ? "atelier-pill-active"
-                                : "atelier-pill hover:border-[var(--border-strong)] hover:text-white"
+                            data-testid="verdict-strength"
+                            aria-pressed={selectedVerdict === "promising"}
+                            onClick={() => handleSelectVerdict("promising")}
+                            className={`inline-flex min-h-10 items-center justify-center gap-1.5 rounded-xl border px-2.5 text-xs font-extrabold transition ${
+                              selectedVerdict === "promising"
+                                ? "border-[var(--primary)] bg-[var(--primary)]/22 text-[#e7f8dc] shadow-[0_0_16px_rgba(184,220,159,0.28)]"
+                                : "border-[var(--border)] bg-black/25 text-[#c5d4c8] hover:border-[var(--primary)]/45 hover:text-white"
                             }`}
                           >
-                            {isActive && <Check size={12} strokeWidth={3} aria-hidden="true" />}
-                            <span>{trait.label}</span>
+                            <ThumbsUp size={13} aria-hidden="true" />
+                            <span>+ Strength</span>
                           </button>
-                        );
-                      })}
+                          <button
+                            type="button"
+                            data-testid="verdict-redflag"
+                            aria-pressed={selectedVerdict === "concerning"}
+                            onClick={() => handleSelectVerdict("concerning")}
+                            className={`inline-flex min-h-10 items-center justify-center gap-1.5 rounded-xl border px-2.5 text-xs font-extrabold transition ${
+                              selectedVerdict === "concerning"
+                                ? "border-rose-400 bg-rose-500/22 text-rose-100 shadow-[0_0_16px_rgba(244,114,132,0.28)]"
+                                : "border-[var(--border)] bg-black/25 text-[#c5d4c8] hover:border-rose-400/50 hover:text-white"
+                            }`}
+                          >
+                            <ThumbsDown size={13} aria-hidden="true" />
+                            <span>− Red Flag</span>
+                          </button>
+                          <button
+                            type="button"
+                            data-testid="verdict-retest"
+                            aria-pressed={selectedVerdict === "interesting"}
+                            onClick={() => handleSelectVerdict("interesting")}
+                            className={`inline-flex min-h-10 items-center justify-center gap-1.5 rounded-xl border px-2.5 text-xs font-extrabold transition ${
+                              selectedVerdict === "interesting"
+                                ? "border-[var(--accent)] bg-[var(--accent)]/22 text-[#faecc6] shadow-[0_0_16px_rgba(224,190,124,0.25)]"
+                                : "border-[var(--border)] bg-black/25 text-[#c5d4c8] hover:border-[var(--accent)]/50 hover:text-white"
+                            }`}
+                          >
+                            <HelpCircle size={13} aria-hidden="true" />
+                            <span>? Re-test</span>
+                          </button>
+                        </div>
+                      </div>
+
+                      {/* Step 2: Context-Matched Specific Football Skills + All-Skills Expander */}
+                      <div>
+                        <div className="mb-1.5 flex items-center justify-between gap-2">
+                          <p className="text-[0.6875rem] font-bold uppercase tracking-[0.14em] text-[var(--muted-foreground)]">
+                            2 · Skill Tested{" "}
+                            {tacticalClip && (
+                              <span className="font-semibold normal-case tracking-normal text-[#8fa495]">
+                                (• core for {tacticalClip.playingRole})
+                              </span>
+                            )}
+                          </p>
+                          <button
+                            type="button"
+                            onClick={() => setShowAllSkills((v) => !v)}
+                            className="inline-flex items-center gap-1 text-xs font-bold text-[var(--primary)] hover:underline"
+                          >
+                            <span>{showAllSkills ? "Fewer skills" : "All skills"}</span>
+                            {showAllSkills ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
+                          </button>
+                        </div>
+
+                        <div className="flex flex-wrap gap-1.5" role="group" aria-label="Tag specific football skill">
+                          {(tacticalClip?.contextSkills ?? ["passing", "firstTouch", "positioning", "composure", "pace"]).map((attr) => {
+                            const isActive = selectedSkill === attr;
+                            const isCore = isCoreAttributeForPosition(
+                              tacticalClip?.actorPosition ?? tacticalClip?.playingRole,
+                              attr,
+                            );
+                            const activeClass =
+                              selectedVerdict === "concerning"
+                                ? "border-rose-400 bg-rose-500/24 text-rose-100 shadow-[0_0_14px_rgba(244,114,132,0.26)]"
+                                : "atelier-pill-active";
+                            return (
+                              <button
+                                key={attr}
+                                type="button"
+                                data-testid={`skill-chip-${attr}`}
+                                aria-pressed={isActive}
+                                title={isCore && tacticalClip ? `Core skill for ${tacticalClip.positionRoleLabel}` : undefined}
+                                onClick={() => handleSelectSkill(attr)}
+                                className={`inline-flex min-h-9 items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-bold transition ${
+                                  isActive
+                                    ? activeClass
+                                    : "atelier-pill hover:border-[var(--border-strong)] hover:text-white"
+                                }`}
+                              >
+                                {isActive ? (
+                                  <Check size={12} strokeWidth={3} aria-hidden="true" />
+                                ) : isCore ? (
+                                  <span
+                                    className="h-1.5 w-1.5 rounded-full bg-[var(--accent)]"
+                                    aria-hidden="true"
+                                  />
+                                ) : null}
+                                <span>{skillLabel(attr)}</span>
+                              </button>
+                            );
+                          })}
+                        </div>
+
+                        {/* Expandable Full 25-Attribute Football Skill Matrix */}
+                        {showAllSkills && (
+                          <div className="mt-2.5 space-y-2 rounded-xl border border-[var(--border)] bg-black/30 p-3">
+                            {SKILL_DOMAINS.map((domain) => (
+                              <div key={domain}>
+                                <p className="mb-1 text-[0.6875rem] font-bold uppercase tracking-[0.12em] text-[var(--accent)]">
+                                  {domain}
+                                </p>
+                                <div className="flex flex-wrap gap-1">
+                                  {SCOUTABLE_SKILLS.filter((s) => s.domain === domain).map((skill) => {
+                                    const isActive = selectedSkill === skill.attribute;
+                                    return (
+                                      <button
+                                        key={skill.attribute}
+                                        type="button"
+                                        aria-pressed={isActive}
+                                        onClick={() => handleSelectSkill(skill.attribute)}
+                                        className={`min-h-8 rounded-full border px-2.5 text-xs font-semibold transition ${
+                                          isActive
+                                            ? selectedVerdict === "concerning"
+                                              ? "border-rose-400 bg-rose-500/24 text-rose-100"
+                                              : "atelier-pill-active"
+                                            : "border-white/10 bg-white/[0.03] text-[#c0cec3] hover:border-white/25 hover:text-white"
+                                        }`}
+                                      >
+                                        {skill.shortLabel}
+                                      </button>
+                                    );
+                                  })}
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </div>
                     </div>
                   )}
 
@@ -460,31 +1024,44 @@ export function FieldVisitReader({ session }: { session: ObservationSession }) {
                   )}
                 </div>
 
-                {/* Primary Thumb-Zone CTA (Always Visible Above the Fold!) */}
+                {/* Adaptive Primary Thumb-Zone CTA */}
                 {!encounter && (
                   <div className="space-y-2">
                     <button
                       ref={markButton}
                       type="button"
-                      data-testid={fact.subject && !marked ? "fieldwork-mark" : last ? "fieldwork-primary-finish" : "fieldwork-next"}
-                      data-tutorial-id={fact.subject && !marked ? "fieldwork-mark" : last ? "fieldwork-primary-finish" : "fieldwork-next"}
-                      onClick={handleTagAndContinue}
-                      className="atelier-cta flex min-h-[52px] w-full items-center justify-center gap-2 rounded-2xl px-6 text-sm font-extrabold uppercase tracking-[0.06em] text-[var(--primary-foreground)] transition"
-                    >
-                      <Star size={16} fill="currentColor" aria-hidden="true" />
-                      <span>
-                        {fact.subject && !marked
-                          ? last
-                            ? "Tag Moment & Finish Match"
-                            : "Tag Moment & Continue"
+                      data-testid={
+                        hasNewCallReady
+                          ? "fieldwork-mark"
                           : last
-                            ? "Finish Visit & Make Call"
-                            : "Continue to Next Passage"}
-                      </span>
+                            ? "fieldwork-primary-finish"
+                            : "fieldwork-next"
+                      }
+                      data-tutorial-id={
+                        hasNewCallReady
+                          ? "fieldwork-mark"
+                          : last
+                            ? "fieldwork-primary-finish"
+                            : "fieldwork-next"
+                      }
+                      onClick={handlePrimaryAction}
+                      className={`flex min-h-[52px] w-full items-center justify-center gap-2 rounded-2xl px-6 text-sm font-extrabold uppercase tracking-[0.05em] transition ${ctaStyles}`}
+                    >
+                      {hasNewCallReady ? (
+                        effectiveVerdict === "concerning" ? (
+                          <AlertTriangle size={16} aria-hidden="true" />
+                        ) : effectiveVerdict === "promising" ? (
+                          <Star size={16} fill="currentColor" aria-hidden="true" />
+                        ) : (
+                          <Sparkles size={16} aria-hidden="true" />
+                        )
+                      ) : null}
+                      <span>{ctaLabel}</span>
+                      {!hasNewCallReady && <ChevronRight size={17} aria-hidden="true" />}
                     </button>
 
                     <div className="flex flex-wrap items-center justify-between gap-2 px-1">
-                      {!last && Boolean(fact.subject && !marked) && (
+                      {!last && hasNewCallReady && (
                         <button
                           type="button"
                           data-testid="fieldwork-next"
@@ -495,7 +1072,7 @@ export function FieldVisitReader({ session }: { session: ObservationSession }) {
                           }}
                           className="min-h-10 text-xs font-semibold text-[var(--muted-foreground)] transition hover:text-white"
                         >
-                          Skip without tagging &rarr;
+                          Skip without logging &rarr;
                         </button>
                       )}
                       {marked && fact.subject && (
@@ -504,6 +1081,8 @@ export function FieldVisitReader({ session }: { session: ObservationSession }) {
                           onClick={(event) => {
                             moveFocusAfterMark.current = event.detail === 0;
                             if (store().undoFieldMark(fact.factId)) {
+                              setSelectedVerdict(null);
+                              setSelectedSkill(null);
                               setMessage("Tag removed from notebook.");
                             } else {
                               moveFocusAfterMark.current = false;
@@ -529,17 +1108,21 @@ export function FieldVisitReader({ session }: { session: ObservationSession }) {
                   </div>
                 )}
 
-                {/* Horizontal Player Focus Pills below CTA */}
+                {/* Clean Watch Next Spell Strip (Named Prospects First — Anonymous Bibs Tucked Away) */}
                 {!last && visit.participants.length > 0 && (
                   <div className="atelier-card p-3.5">
                     <div className="flex items-center justify-between gap-2">
                       <p className="text-[0.6875rem] font-bold uppercase tracking-[0.14em] text-[var(--muted-foreground)]">
                         Watch Next Spell
                       </p>
-                      {related.length > 0 && (
-                        <span className="truncate text-xs text-[var(--muted-foreground)]">
-                          {related.length} nearby
-                        </span>
+                      {bibParticipants.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => setShowAllShirts((v) => !v)}
+                          className="text-xs font-semibold text-[var(--muted-foreground)] hover:text-white"
+                        >
+                          {showAllShirts ? "Hide other shirts" : `+${bibParticipants.length} other shirts`}
+                        </button>
                       )}
                     </div>
                     <div className="mt-2 flex flex-wrap gap-1.5">
@@ -555,9 +1138,10 @@ export function FieldVisitReader({ session }: { session: ObservationSession }) {
                       >
                         Whole Pitch
                       </button>
-                      {visit.participants.map((p, idx) => {
+                      {(showAllShirts ? visit.participants : namedParticipants.slice(0, 6)).map((p, idx) => {
                         const active = visit.nextFocus === p.alias;
                         const shortLabel = p.label.split("·")[0]?.trim() || p.label;
+                        const pos = p.playerId ? allPlayersById[p.playerId]?.position : undefined;
                         return (
                           <button
                             key={p.alias}
@@ -575,7 +1159,9 @@ export function FieldVisitReader({ session }: { session: ObservationSession }) {
                                 : "atelier-pill hover:border-[var(--border-strong)]"
                             }`}
                           >
-                            #{extractShirtNumber(p.label, idx)} {shortLabel}
+                            {p.playerId
+                              ? `${shortLabel}${pos ? ` · ${pos}` : ""}`
+                              : `${p.side} #${p.shirt ?? extractShirtNumber(p.label, idx)}`}
                           </button>
                         );
                       })}
@@ -586,7 +1172,7 @@ export function FieldVisitReader({ session }: { session: ObservationSession }) {
                 {diagram && area && <FieldDiagram area={area} />}
                 <FieldTerms text={fact.text} />
 
-                {/* Power-User Advanced Controls Drawer (keeps select/notes 1 tap away without cluttering mobile) */}
+                {/* Power-User Advanced Controls Drawer */}
                 <details className="atelier-card group overflow-hidden">
                   <summary
                     ref={readingSummary}
@@ -632,116 +1218,61 @@ export function FieldVisitReader({ session }: { session: ObservationSession }) {
 
                     {session.fieldPitches?.length && ground ? (
                       <label className="block text-xs font-semibold text-[#c9d6cc]">
-                        Switch pitch
+                        Pitch location
                         <select
                           className="mt-1 block min-h-10 w-full rounded-xl border border-[var(--border)] bg-[#0f1712] px-3 text-xs text-white"
                           value={session.nextFieldPitchId ?? ground.pitchId}
                           onChange={(e) => store().chooseFieldPitch(e.target.value)}
                         >
-                          <option value={ground.pitchId}>{ground.pitchName} (stay)</option>
-                          {session.fieldPitches.map((p) => (
-                            <option key={p.id} value={p.id}>{p.ground.pitchName}</option>
+                          {[ground, ...session.fieldPitches.map((p) => p.ground)].map((item) => (
+                            <option key={item.pitchId} value={item.pitchId}>{item.pitchName}</option>
                           ))}
                         </select>
                       </label>
                     ) : null}
 
-                    {alternativeShirts.length > 0 && (
-                      <div className="flex flex-wrap gap-2">
-                        {alternativeShirts.map((person) => (
-                          <Button
-                            key={person.alias}
-                            size="sm"
-                            variant="outline"
-                            aria-pressed={visit.nextFocus === person.alias}
-                            onClick={() => store().chooseFieldFocus(person.alias)}
-                          >
-                            Follow {person.label}
-                          </Button>
-                        ))}
-                      </div>
-                    )}
-
-                    <div className="grid gap-3 sm:grid-cols-2">
-                      <label className="text-xs font-semibold text-[#c9d6cc]">
-                        Verdict lean
-                        <select
-                          value={opinion}
-                          onChange={(e) => editReading({ reaction: e.target.value as typeof opinion })}
-                          className="mt-1 block min-h-10 w-full rounded-xl border border-[var(--border)] bg-[#0f1712] px-2.5 text-xs text-white"
-                        >
-                          <option value="promising">Promising</option>
-                          <option value="interesting">Worth following</option>
-                          <option value="concerning">Concerning</option>
-                          <option value="needs_more_data">Insufficient evidence</option>
-                        </select>
-                      </label>
-                      <label className="text-xs font-semibold text-[#c9d6cc]">
-                        Evidence category
-                        <select
-                          className="mt-1 block min-h-10 w-full rounded-xl border border-[var(--border)] bg-[#0f1712] px-2.5 text-xs text-white"
-                          value={interpretation}
-                          onChange={(e) =>
-                            editReading({ interpretation: e.target.value as EvidenceClassificationId })
-                          }
-                        >
-                          <option value="decisionMaking">Decision making</option>
-                          <option value="pressureResponse">Response to pressure</option>
-                          <option value="technicalExecution">Technical execution</option>
-                          <option value="offBallMovement">Movement without the ball</option>
-                          <option value="physicalExecution">Physical execution</option>
-                          <option value="noConclusion">Keep question open</option>
-                        </select>
-                      </label>
-                    </div>
-
-                    <label className="block text-xs font-semibold text-[#c9d6cc]">
-                      Custom notebook note
-                      <textarea
-                        rows={2}
-                        className="mt-1 block w-full rounded-xl border border-[var(--border)] bg-[#0f1712] p-2.5 text-xs text-white"
-                        maxLength={500}
-                        placeholder="Optional freeform observation…"
-                        value={note}
-                        onChange={(e) => editReading({ note: e.target.value })}
-                      />
-                    </label>
-
-                    <label className="block text-xs font-semibold text-[#c9d6cc]">
-                      What to test next
-                      <input
-                        className="mt-1 block min-h-10 w-full rounded-xl border border-[var(--border)] bg-[#0f1712] px-3 text-xs text-white"
-                        maxLength={300}
-                        placeholder="Optional follow-up check…"
-                        value={nextTest}
-                        onChange={(e) => editReading({ nextTest: e.target.value })}
-                      />
-                    </label>
-
                     {canCompare && prediction && (
                       <label className="block text-xs font-semibold text-[#c9d6cc]">
-                        {WATCH_QUESTIONS[prediction.question]}
-                        <span className="mt-0.5 block font-normal text-[var(--muted-foreground)]">
-                          Earlier read: {prediction.prediction}
-                        </span>
+                        Against: {WATCH_QUESTIONS[prediction.question]}
                         <select
-                          className="mt-1 block min-h-10 w-full rounded-xl border border-[var(--border)] bg-[#0f1712] px-2.5 text-xs text-white"
+                          className="mt-1 block min-h-10 w-full rounded-xl border border-[var(--border)] bg-[#0f1712] px-3 text-xs text-white"
                           value={comparedPrediction ?? ""}
-                          onChange={(event) =>
+                          onChange={(e) =>
                             editReading({
-                              comparedPrediction: (event.target.value as typeof comparedPrediction) || undefined,
+                              comparedPrediction: (e.target.value || undefined) as typeof comparedPrediction,
                             })
                           }
                         >
-                          <option value="">Leave comparison open</option>
-                          <option value="held">My read held</option>
-                          <option value="changed">My read changed</option>
-                          <option value="uncertain">Could not tell</option>
+                          <option value="">Not judged here</option>
+                          <option value="held">Held as expected</option>
+                          <option value="changed">Changed here</option>
+                          <option value="uncertain">Uncertain</option>
                         </select>
                       </label>
                     )}
 
-                    {marked && (
+                    <label className="block text-xs font-semibold text-[#c9d6cc]">
+                      Private scout note (optional)
+                      <textarea
+                        rows={2}
+                        className="mt-1 block w-full rounded-xl border border-[var(--border)] bg-[#0f1712] px-3 py-2 text-xs text-white"
+                        value={note}
+                        onChange={(e) => editReading({ note: e.target.value })}
+                        placeholder="e.g., Silky touch on the turn, but struggled to track the overlap..."
+                      />
+                    </label>
+
+                    <label className="block text-xs font-semibold text-[#c9d6cc]">
+                      What to test next watch (optional)
+                      <input
+                        className="mt-1 block min-h-10 w-full rounded-xl border border-[var(--border)] bg-[#0f1712] px-3 text-xs text-white"
+                        value={nextTest}
+                        onChange={(e) => editReading({ nextTest: e.target.value })}
+                        placeholder="e.g., Watch recovery pace against a quicker winger"
+                      />
+                    </label>
+
+                    {marked && fact.subject && (
                       <Button
                         size="sm"
                         variant="outline"
@@ -749,13 +1280,18 @@ export function FieldVisitReader({ session }: { session: ObservationSession }) {
                           if (
                             store().addFieldReading(fact.factId, {
                               comparedPrediction,
-                              reaction: opinion,
-                              interpretation,
+                              reaction: selectedVerdict ?? opinion,
+                              interpretation: selectedSkill
+                                ? classificationForSkill(selectedSkill)
+                                : interpretation,
+                              taggedAttribute: selectedSkill ?? undefined,
+                              clipOutcome: tacticalClip?.actualResolution,
+                              clipTestedAttribute: tacticalClip?.testedAttribute,
                               note,
                               nextTest,
                             })
                           ) {
-                            setMessage("Detailed reading saved.");
+                            setMessage("Detailed note saved.");
                           }
                         }}
                       >
@@ -776,35 +1312,53 @@ export function FieldVisitReader({ session }: { session: ObservationSession }) {
                     </h2>
                   </div>
                   <span className="rounded-full border border-[var(--primary)]/40 bg-[var(--primary)]/14 px-2.5 py-0.5 text-xs font-bold text-[var(--primary)] tabular-nums">
-                    {marks.length} {marks.length === 1 ? "Tag" : "Tags"}
+                    {marks.length} {marks.length === 1 ? "Call" : "Calls"}
                   </span>
                 </div>
 
                 {marks.length > 0 ? (
-                  <ol className="mt-3.5 space-y-2.5 text-xs leading-relaxed">
+                  <ol className="mt-3.5 space-y-2 text-xs leading-relaxed">
                     {marks.map((mark, idx) => {
                       const isLatest = mark === latest;
+                      const isFlag = mark.reaction === "concerning";
+                      const isStrength = mark.reaction === "promising";
                       return (
                         <li
                           key={mark.id ?? `${mark.factId}-${idx}`}
                           className={`rounded-xl border px-3 py-2 ${
-                            isLatest
-                              ? "border-[var(--primary)]/50 bg-[var(--primary)]/10 text-white"
-                              : "border-[var(--border)] bg-black/20 text-[#b8c6bb]"
+                            isFlag
+                              ? "border-rose-400/40 bg-rose-500/10 text-rose-100"
+                              : isLatest || isStrength
+                                ? "border-[var(--primary)]/45 bg-[var(--primary)]/10 text-white"
+                                : "border-[var(--border)] bg-black/20 text-[#b8c6bb]"
                           }`}
                         >
-                          <span className="block text-[0.6875rem] font-bold uppercase tracking-[0.12em] text-[var(--accent)]">
-                            Passage {mark.phaseIndex + 1}
-                            {mark.witnessedMinute !== undefined ? ` · ${mark.witnessedMinute}′` : ""}
-                          </span>
-                          <span className="mt-0.5 block">{mark.note || mark.description}</span>
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-[0.6875rem] font-bold uppercase tracking-[0.1em] text-[var(--accent)]">
+                              P{mark.phaseIndex + 1}
+                              {mark.witnessedMinute !== undefined ? ` · ${mark.witnessedMinute}′` : ""}
+                            </span>
+                            <span
+                              className={`text-[0.6875rem] font-extrabold ${
+                                isFlag
+                                  ? "text-rose-300"
+                                  : isStrength
+                                    ? "text-[var(--primary)]"
+                                    : "text-[#f0d39a]"
+                              }`}
+                            >
+                              {isFlag ? "− Flag" : isStrength ? "+ Strength" : "? Re-test"}
+                              {mark.taggedAttribute ? ` · ${skillLabel(mark.taggedAttribute)}` : ""}
+                            </span>
+                          </div>
+                          <span className="mt-0.5 block text-[#d2dfd5]">{mark.note || mark.description}</span>
                         </li>
                       );
                     })}
                   </ol>
                 ) : (
                   <p className="mt-3 text-xs leading-relaxed text-[var(--muted-foreground)]">
-                    Tap traits on the passage card and tag standout moments to build your case.
+                    Watch each animated play and log genuine Strengths (+) or Red Flags (−) on specific skills.
                   </p>
                 )}
 

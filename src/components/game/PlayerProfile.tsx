@@ -47,6 +47,7 @@ import { hasObservableRecurringInjuryConcern } from "@/engine/scout/playerFacing
 import { Tooltip } from "@/components/ui/tooltip";
 import { YouthPortrait } from "@/components/game/YouthPortrait";
 import { PlayerAgeTimeline } from "./PlayerAgeTimeline";
+import { TouchlineFilmRoomPanel } from "./player-profile/TouchlineFilmRoomPanel";
 import { ClubCrest } from "@/components/game/ClubCrest";
 import { isGameScreenAllowedForBuild } from "@/stores/gameScreenScope";
 import { isTransferWindowOpen } from "@/engine/core/transferWindow";
@@ -767,6 +768,7 @@ export function PlayerProfile() {
           </section>
         </div>
         <div className="mb-5 space-y-3">
+          <TouchlineFilmRoomPanel playerId={canonicalPlayerId} />
           <NamedPlayerCase state={gameState} playerId={canonicalPlayerId} name={player.firstName + " " + player.lastName} report={latestReport} />
           <div id="player-backing-case"><ProspectBackingEntry key={"backing:" + canonicalPlayerId} state={gameState} playerId={canonicalPlayerId} /></div>
           {supportReviews.map(review => <p key={`${review.acceptedAt.season}-${review.acceptedAt.week}-${review.condition}`} className="mt-2 text-sm text-quiet">

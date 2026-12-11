@@ -10,6 +10,11 @@ import { Button } from "@/components/ui/button";
 import { TerritoryStatements } from "./TerritoryStatements";
 import { availableAccreditations, canAttendTerritoryEdition, hasTerritoryAccess, territoryContacts, territoryResults, trialIsOpen, trialStartReason } from "@/engine/finance/territoryTrials";
 import { availableFilmColleagues, ownsRecordingKit, recordedMarks } from "@/engine/finance/colleagueFilm";
+import {
+  VIDEOGRAPHER_HIRE_PRICE,
+  getScoutHindsightProfile,
+  hasAgencyVideographer,
+} from "@/engine/finance/tapeReview";
 import { FRAME_READ_LABELS } from "@/engine/observation/frameComparison";
 
 const money = (value: number) => `£${value.toLocaleString("en-GB")}`;
@@ -42,6 +47,7 @@ export function TerritoryCalendarNotice({ onSelect }: { onSelect?: (activity: Ac
 
 function FilmDesk({ state, locked }: { state: GameState; locked: boolean }) {
   const buy = useGameStore(s => s.buyTouchlineCamera);
+  const hireVideographer = useGameStore(s => s.hireAgencyVideographer);
   const review = useGameStore(s => s.askForFilmOpinion);
   const [selectedMark, setMark] = useState("");
   const [selectedColleague, setColleague] = useState("");
@@ -51,14 +57,27 @@ function FilmDesk({ state, locked }: { state: GameState; locked: boolean }) {
   const colleague = candidates.find(c => c.id === selectedColleague) ?? candidates[0];
   const opinion = selected?.entry.filmOpinions?.find(o => o.markId === selected.mark.id);
   const kit = ownsRecordingKit(state);
+  const videographer = hasAgencyVideographer(state);
+  const hindsight = getScoutHindsightProfile(state);
   return <details className="border-t border-zinc-800 py-2">
-    <summary className={summaryClass}>Recorded visits and second opinions</summary>
+    <summary className={summaryClass}>Recorded visits, Videographer &amp; Tape Review</summary>
     <div className="space-y-3 text-sm text-zinc-300">
+      <p className="text-xs text-zinc-400">
+        <strong className="text-zinc-200">{hindsight.label}:</strong> {hindsight.description}
+      </p>
       {!kit && <div className="space-y-2">
-        <p>A portable camera records the passages you mark on future visits. A colleague can examine the same action before you put it in a report.</p>
-        <Button size="sm" variant="outline" disabled={locked || (state.finances?.balance ?? 0) < 180} onClick={buy}>Buy touchline camera · £180</Button>
+        <p>Invest in recording capability so you can spend fatigue reviewing tagged moments on tape, spot misreads, tighten player attributes, and sharpen your Hindsight.</p>
+        <div className="flex flex-wrap gap-2">
+          <Button size="sm" variant="outline" disabled={locked || (state.finances?.balance ?? 0) < 180} onClick={buy}>Buy touchline camera · £180</Button>
+          <Button size="sm" disabled={locked || (state.finances?.balance ?? 0) < VIDEOGRAPHER_HIRE_PRICE} onClick={hireVideographer}>Hire Agency Videographer · £{VIDEOGRAPHER_HIRE_PRICE}</Button>
+        </div>
       </div>}
-      {kit && !marks.length && <p>Your camera is ready. Mark a named player during a visit and finish the observation to bring the dated passage here.</p>}
+      {kit && !videographer && <div className="space-y-1.5">
+        <p className="text-xs text-zinc-400">Upgrade to an Agency Videographer for multi-angle tape, lower fatigue per review (5 vs 8), and ±1 attribute precision.</p>
+        <Button size="sm" variant="outline" disabled={locked || (state.finances?.balance ?? 0) < VIDEOGRAPHER_HIRE_PRICE} onClick={hireVideographer}>Hire Agency Videographer · £{VIDEOGRAPHER_HIRE_PRICE}</Button>
+      </div>}
+      {videographer && <p className="text-xs text-emerald-300">Agency Videographer active — every attended visit captures multi-angle tape for your Film Room.</p>}
+      {kit && !marks.length && <p>Your recording setup is ready. Log Strength or Red Flag moments during a visit to review tape in any player&apos;s Dossier.</p>}
       {selected && <>
         <label className="block">Recorded passage
           <select className={fieldClass} value={selected.mark.id} onChange={e => setMark(e.currentTarget.value)}>

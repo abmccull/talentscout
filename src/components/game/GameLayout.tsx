@@ -583,7 +583,7 @@ export function GameLayout({
       </a>
 
       {watchChrome && (
-        <header className="fixed inset-x-0 top-0 z-30 flex min-h-[calc(3.25rem+var(--safe-top,env(safe-area-inset-top)))] items-center justify-between border-b border-[var(--border)] bg-[#0a100c]/88 px-3.5 pt-[var(--safe-top,env(safe-area-inset-top))] backdrop-blur-xl">
+        <header className="fixed inset-x-0 top-0 z-30 flex min-h-[calc(3.25rem+var(--safe-top,env(safe-area-inset-top)))] items-center justify-between border-b border-[var(--border)] bg-[#0a100c] px-3.5 pt-[var(--safe-top,env(safe-area-inset-top))]">
           <div className="flex items-center gap-2.5">
             <span className="inline-flex h-2 w-2 rounded-full bg-[var(--primary)] shadow-[0_0_10px_rgba(184,220,159,0.85)]" aria-hidden="true" />
             <p className="text-sm font-bold tracking-tight text-white">Live Touchline</p>
