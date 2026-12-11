@@ -73,6 +73,10 @@ const PersistenceRuntime = dynamic(
   () => import("@/components/game/PersistenceRuntime").then((module) => module.PersistenceRuntime),
   { ssr: false },
 );
+const MobileRuntime = dynamic(
+  () => import("@/components/game/MobileRuntime").then((module) => module.MobileRuntime),
+  { ssr: false },
+);
 const ScreenMusicRuntime = dynamic(
   () => import("@/components/game/ScreenMusicRuntime").then((module) => module.ScreenMusicRuntime),
   { ssr: false },
@@ -372,6 +376,7 @@ export default function Home() {
       {chooseSaveSlot && <QuickSaveManager isOpen onClose={() => setChooseSaveSlot(false)} />}
       <AuthRuntime />
       <PersistenceRuntime />
+      <MobileRuntime />
       <ScreenMusicRuntime />
       {/* SettingsApplier applies CSS classes to <html> for font size,
           colorblind filters, and reduced motion. Renders no visible UI. */}

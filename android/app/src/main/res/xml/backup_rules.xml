@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<full-backup-content>
+    <include domain="file" path="platform_cloud_saves/" />
+    <include domain="file" path="saves/" />
+    <include domain="sharedpref" path="talentscout_platform_achievements.xml" />
+    <include domain="sharedpref" path="CapacitorStorage.xml" />
+    <exclude domain="cache" path="." />
+</full-backup-content>
