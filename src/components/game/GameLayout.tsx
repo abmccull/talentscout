@@ -517,7 +517,12 @@ export function GameLayout({
 
   function handleNavClick(screen: GameScreen): void {
     if (isGuidedNavigationLocked(screen)) return;
-    if (screen !== currentScreen) playSFX("click");
+    if (screen !== currentScreen) {
+      playSFX("click");
+      void import("@/lib/mobile/haptics")
+        .then(({ triggerHaptic }) => triggerHaptic("selection"))
+        .catch(() => {});
+    }
     const isFirstVisit = !seenNav.has(screen);
     if (isFirstVisit) {
       const next = new Set(seenNav);

@@ -104,6 +104,13 @@ export function MobileRuntime() {
       await syncInsets();
       if (cancelled) return;
 
+      void import("@/lib/mobile/nativeSaveMirror")
+        .then(({ ensureMobileMirrorsRehydrated }) => ensureMobileMirrorsRehydrated())
+        .catch(() => {});
+      void import("@/lib/mobile/mobilePlatformServices")
+        .then(({ authenticateMobilePlatformPlayer }) => authenticateMobilePlatformPlayer())
+        .catch(() => {});
+
       // StatusBar & SplashScreen setup
       try {
         const { StatusBar, Style } = await import("@capacitor/status-bar");

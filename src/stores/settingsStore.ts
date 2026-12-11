@@ -7,6 +7,7 @@
  */
 
 import { create } from "zustand";
+import { setHapticsEnabled } from "@/lib/mobile/haptics";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -18,6 +19,8 @@ export interface AppSettings {
   backgroundIntensity: "low" | "medium" | "high";
   uiContrast: "standard" | "high";
   preferFullscreen: boolean;
+  /** Prefer 3D touchline film or 2D tactical pitch (ideal for battery saving on mobile). */
+  touchlineVisualMode: "auto" | "3d" | "2d";
 
   // Accessibility
   colorblindMode: "none" | "protanopia" | "deuteranopia" | "tritanopia";
@@ -28,6 +31,8 @@ export interface AppSettings {
   emotionalAudioCues: boolean;
   /** Whether career-defining moments may open automatically after weekly resolution. */
   autoOpenCareerDefiningMoments: boolean;
+  /** Subtle tactile feedback on iOS & Android devices. */
+  hapticsEnabled: boolean;
 
   // Gameplay
   autoPlayWeekSimulation: boolean;
@@ -52,11 +57,13 @@ export const DEFAULT_SETTINGS: AppSettings = {
   backgroundIntensity: "medium",
   uiContrast: "standard",
   preferFullscreen: false,
+  touchlineVisualMode: "auto",
   colorblindMode: "none",
   reducedMotion: false,
   cinematicMoments: "full",
   emotionalAudioCues: true,
   autoOpenCareerDefiningMoments: true,
+  hapticsEnabled: true,
   autoPlayWeekSimulation: false,
   autoRunRoutineDays: false,
   confirmBeforeAdvance: false,
@@ -97,6 +104,12 @@ function readPersisted(): AppSettings {
         typeof parsed.preferFullscreen === "boolean"
           ? parsed.preferFullscreen
           : DEFAULT_SETTINGS.preferFullscreen,
+      touchlineVisualMode:
+        parsed.touchlineVisualMode === "auto" ||
+        parsed.touchlineVisualMode === "3d" ||
+        parsed.touchlineVisualMode === "2d"
+          ? parsed.touchlineVisualMode
+          : DEFAULT_SETTINGS.touchlineVisualMode,
       colorblindMode:
         parsed.colorblindMode === "none" ||
         parsed.colorblindMode === "protanopia" ||
@@ -122,6 +135,10 @@ function readPersisted(): AppSettings {
         typeof parsed.autoOpenCareerDefiningMoments === "boolean"
           ? parsed.autoOpenCareerDefiningMoments
           : DEFAULT_SETTINGS.autoOpenCareerDefiningMoments,
+      hapticsEnabled:
+        typeof parsed.hapticsEnabled === "boolean"
+          ? parsed.hapticsEnabled
+          : DEFAULT_SETTINGS.hapticsEnabled,
       autoPlayWeekSimulation:
         typeof parsed.autoPlayWeekSimulation === "boolean"
           ? parsed.autoPlayWeekSimulation
@@ -156,6 +173,7 @@ function writePersisted(settings: AppSettings): void {
 // readPersisted() runs at module evaluation time — after hydration in the
 // browser, so localStorage is available at that point.
 const persisted = readPersisted();
+setHapticsEnabled(persisted.hapticsEnabled);
 
 export const useSettingsStore = create<SettingsState>((set, get) => ({
   ...persisted,
@@ -164,11 +182,15 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
     // Build new state and persist atomically
     const current = get();
     const next: AppSettings = { ...current, [key]: value };
+    if (key === "hapticsEnabled") {
+      setHapticsEnabled(Boolean(value));
+    }
     writePersisted(next);
     set({ [key]: value });
   },
 
   resetDefaults() {
+    setHapticsEnabled(DEFAULT_SETTINGS.hapticsEnabled);
     writePersisted({ ...DEFAULT_SETTINGS });
     set({ ...DEFAULT_SETTINGS });
   },

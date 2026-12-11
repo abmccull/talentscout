@@ -48,6 +48,8 @@ export function PlannerOpportunitySheet({
     ? document.getElementById("game-main")?.parentElement
     : null;
 
+  const dragStartY = useRef<number | null>(null);
+
   return (
     <>
       <button
@@ -81,24 +83,40 @@ export function PlannerOpportunitySheet({
             role="dialog"
             aria-modal="true"
             aria-labelledby="planner-mobile-opportunity-sheet-title"
-            className="fixed inset-x-[12px] bottom-[var(--game-mobile-nav-clearance,calc(5rem+env(safe-area-inset-bottom)))] z-50 flex max-h-[min(78dvh,calc(100dvh-var(--game-mobile-nav-clearance,calc(5rem+env(safe-area-inset-bottom)))-12px))] flex-col overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--surface-overlay)] shadow-[0_24px_70px_rgba(0,0,0,0.65)] lg:hidden"
+            className="fixed inset-x-[12px] bottom-[var(--game-mobile-nav-clearance,calc(5rem+var(--safe-bottom,env(safe-area-inset-bottom))))] z-50 flex max-h-[min(78dvh,calc(100dvh-var(--game-mobile-nav-clearance,calc(5rem+var(--safe-bottom,env(safe-area-inset-bottom))))-12px))] flex-col overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--surface-overlay)] shadow-[0_24px_70px_rgba(0,0,0,0.65)] lg:hidden"
           >
-            <div className="flex shrink-0 items-center justify-between gap-[12px] border-b border-white/10 px-[12px] py-2">
-              <div className="min-w-0 [overflow-wrap:anywhere]">
-                <h2 id="planner-mobile-opportunity-sheet-title" className="text-sm font-semibold text-white">
-                  Choose an opportunity
-                </h2>
-                <p className="text-meta text-quiet">{activityCount} available</p>
+            <div
+              className="shrink-0 border-b border-white/10 px-[12px] pb-2 pt-1.5"
+              onTouchStart={(event) => {
+                dragStartY.current = event.touches[0]?.clientY ?? null;
+              }}
+              onTouchEnd={(event) => {
+                const startY = dragStartY.current;
+                dragStartY.current = null;
+                const endY = event.changedTouches[0]?.clientY;
+                if (startY !== null && typeof endY === "number" && endY - startY >= 72) {
+                  onClose();
+                }
+              }}
+            >
+              <div aria-hidden="true" className="mx-auto mb-1.5 h-1 w-10 rounded-full bg-white/20" />
+              <div className="flex items-center justify-between gap-[12px]">
+                <div className="min-w-0 [overflow-wrap:anywhere]">
+                  <h2 id="planner-mobile-opportunity-sheet-title" className="text-sm font-semibold text-white">
+                    Choose an opportunity
+                  </h2>
+                  <p className="text-meta text-quiet">{activityCount} available</p>
+                </div>
+                <button
+                  type="button"
+                  ref={closeRef}
+                  onClick={onClose}
+                  className="flex size-[44px] shrink-0 items-center justify-center rounded-lg text-quiet transition hover:bg-[var(--surface-interactive)] hover:text-[var(--foreground)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--ring)]"
+                  aria-label="Close opportunity sheet"
+                >
+                  <X size={18} aria-hidden="true" />
+                </button>
               </div>
-              <button
-                type="button"
-                ref={closeRef}
-                onClick={onClose}
-                className="flex size-[44px] shrink-0 items-center justify-center rounded-lg text-quiet transition hover:bg-[var(--surface-interactive)] hover:text-[var(--foreground)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--ring)]"
-                aria-label="Close opportunity sheet"
-              >
-                <X size={18} aria-hidden="true" />
-              </button>
             </div>
             <div className="min-h-0 overflow-y-auto overscroll-contain px-[12px] pb-3 pt-2">
               {children}

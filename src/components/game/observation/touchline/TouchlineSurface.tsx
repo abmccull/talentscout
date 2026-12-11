@@ -4,6 +4,9 @@ import { useEffect, useRef, useState } from "react";
 import type { EyeTestPossession } from "@/engine/observation/eyeTestPossessions";
 import { clockSeconds, type PlaybackClock, type LensAngle } from "./filmCamera";
 import type { createTouchlineScene } from "./touchlineScene";
+import { useSettingsStore } from "@/stores/settingsStore";
+import { isCoarsePointerDevice } from "@/lib/mobile/nativeRuntime";
+import { triggerHaptic } from "@/lib/mobile/haptics";
 
 type FilmScene = Awaited<ReturnType<typeof createTouchlineScene>>;
 type RenderState = "loading" | "ready" | "unavailable";
@@ -20,11 +23,24 @@ interface Props {
   onRenderState: (state: RenderState) => void;
 }
 
+const TOUCH_PICK_OFFSETS: ReadonlyArray<readonly [number, number]> = [
+  [0, 0],
+  [16, 0],
+  [-16, 0],
+  [0, 16],
+  [0, -16],
+  [12, 12],
+  [-12, 12],
+  [12, -12],
+  [-12, -12],
+];
+
 export function TouchlineSurface(props: Props) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const scene = useRef<FilmScene | undefined>(undefined);
   const refresh = useRef<(() => void) | undefined>(undefined);
   const current = useRef(props);
+  const touchlineVisualMode = useSettingsStore((s) => s.touchlineVisualMode);
   const [state, setState] = useState<RenderState>("loading");
   const clipId = props.possession.clip.id;
   const lastFrame = props.possession.frames.length;
@@ -34,11 +50,20 @@ export function TouchlineSurface(props: Props) {
   }, [props]);
 
   useEffect(() => {
+    if (touchlineVisualMode === "2d") {
+      scene.current?.dispose(true);
+      scene.current = undefined;
+      setState("unavailable");
+      current.current.onRenderState("unavailable");
+      return;
+    }
+
     const element = canvas.current!;
     let stopped = false;
     let lost = false;
     let visible = false;
     let requested = false;
+    let mobileActive = true;
     let frame = 0;
     let lastDraw = "";
     let lastStatus: RenderState | undefined;
@@ -51,12 +76,12 @@ export function TouchlineSurface(props: Props) {
     }
     function suspend() { cancelAnimationFrame(frame); frame = 0; }
     function schedule() {
-      if (frame || stopped || lost || !scene.current || !visible || document.hidden) return;
+      if (frame || stopped || lost || !scene.current || !visible || document.hidden || !mobileActive) return;
       frame = requestAnimationFrame(draw);
     }
     function draw(time: number) {
       frame = 0;
-      if (!scene.current || lost || stopped || !visible || document.hidden) return;
+      if (!scene.current || lost || stopped || !visible || document.hidden || !mobileActive) return;
       const { clock, seconds, selectedId, cameraId, angle } = current.current;
       const at = clock ? clockSeconds(clock, time) : seconds;
       const key = `${at}:${selectedId}:${cameraId}:${angle}`;
@@ -113,11 +138,18 @@ export function TouchlineSurface(props: Props) {
       if (stopped) return;
       lost = false;
       requested = false;
-      if (visible && !document.hidden) void initialize();
+      if (visible && !document.hidden && mobileActive) void initialize();
     }
     function visibility() {
-      if (document.hidden) suspend();
+      if (document.hidden || !mobileActive) suspend();
       else if (visible && !requested) void initialize();
+      else schedule();
+    }
+    function handleMobileLifecycle(event: Event) {
+      const active = Boolean((event as CustomEvent<{ active?: boolean }>).detail?.active);
+      mobileActive = active;
+      if (!active) suspend();
+      else if (visible && !requested && !document.hidden) void initialize();
       else schedule();
     }
     const bounds = new ResizeObserver(resize);
@@ -125,7 +157,7 @@ export function TouchlineSurface(props: Props) {
     const intersection = new IntersectionObserver(([entry]) => {
       visible = entry.isIntersecting;
       if (!visible) suspend();
-      else if (!requested && !document.hidden) void initialize();
+      else if (!requested && !document.hidden && mobileActive) void initialize();
       else schedule();
     });
     intersection.observe(element);
@@ -133,6 +165,7 @@ export function TouchlineSurface(props: Props) {
     element.addEventListener("webglcontextlost", contextLost);
     element.addEventListener("webglcontextrestored", contextRestored);
     document.addEventListener("visibilitychange", visibility);
+    window.addEventListener("talentscout:mobile-lifecycle", handleMobileLifecycle);
     return () => {
       stopped = true;
       controller.abort();
@@ -143,17 +176,31 @@ export function TouchlineSurface(props: Props) {
       element.removeEventListener("webglcontextlost", contextLost);
       element.removeEventListener("webglcontextrestored", contextRestored);
       document.removeEventListener("visibilitychange", visibility);
+      window.removeEventListener("talentscout:mobile-lifecycle", handleMobileLifecycle);
       scene.current?.dispose(true);
       scene.current = undefined;
     };
-  }, [clipId, lastFrame]);
+  }, [clipId, lastFrame, touchlineVisualMode]);
 
   return <canvas ref={canvas} data-testid="touchline-film-canvas" data-render-state={state} aria-hidden="true"
     className={`absolute inset-0 size-full ${state === "ready" ? "opacity-100" : "pointer-events-none opacity-0"}`}
     onClick={event => {
       if (!props.onSelect || !scene.current || state !== "ready") return;
       const box = event.currentTarget.getBoundingClientRect();
-      const id = scene.current.pick(event.clientX - box.left, event.clientY - box.top);
-      if (id) props.onSelect(id);
+      const baseX = event.clientX - box.left;
+      const baseY = event.clientY - box.top;
+      const offsets = isCoarsePointerDevice() ? TOUCH_PICK_OFFSETS : ([[0, 0]] as const);
+      let picked: string | null = null;
+      for (const [dx, dy] of offsets) {
+        const candidate = scene.current.pick(baseX + dx, baseY + dy);
+        if (candidate) {
+          picked = candidate;
+          break;
+        }
+      }
+      if (picked) {
+        triggerHaptic("light");
+        props.onSelect(picked);
+      }
     }} />;
 }

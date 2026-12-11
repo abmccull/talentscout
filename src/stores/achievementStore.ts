@@ -171,8 +171,20 @@ export const useAchievementStore = create<AchievementState>((set, get) => ({
     writePersistedAchievements(next);
     writePersistedUnlocks(updatedUnlocks);
 
-    // Sync with Steam (no-op in web builds).
+    // Sync with Steam (no-op in web builds) and mobile Game Center / Android services.
     const steam = getSteam();
+    if (newlyUnlocked.length > 0) {
+      void import("@/lib/mobile/haptics")
+        .then(({ triggerHaptic }) => triggerHaptic("success"))
+        .catch(() => {});
+      void import("@/lib/mobile/mobilePlatformServices")
+        .then(({ unlockMobilePlatformAchievement }) => {
+          for (const id of newlyUnlocked) {
+            void unlockMobilePlatformAchievement(id);
+          }
+        })
+        .catch(() => {});
+    }
     for (const id of newlyUnlocked) {
       const steamName = getSteamAchievementName(id);
       if (steamName) {
