@@ -18,6 +18,14 @@ Steam Cloud synchronizes whole career saves between devices when available. A sy
 
 Steam stores separate files for save revisions. Its preview index contains slot names, scout names, career dates, save times and reputation. When you delete a slot, the game writes a small deletion record so other devices can remove it from their save lists. Steam can still hold the previous career file, a competing version from another device or a save from an older build. The game normally discards older revisions as you make further changes to that slot. Files retained after deletion can remain on Steam while the slot is unused. You can manage synchronization in Steam's settings for this game. Disabling sync leaves existing remote copies in place. Valve operates Steam and explains its handling of account, platform and payment information in the [Steam Privacy Policy Agreement](https://store.steampowered.com/privacy_agreement/).
 
+## Mobile apps (iOS and Android)
+
+TalentScout on iOS and Android is a paid offline game without advertising SDKs or cross-app tracking. Your career saves and settings are stored locally inside the app's private storage so they survive browser cache clears.
+
+On iOS, if you sign in to Apple Game Center, TalentScout reports unlocked achievements to Apple and can mirror encrypted career snapshots into your personal iCloud storage or iOS device backup according to your Apple ID settings. Apple operates Game Center and iCloud under the [Apple Privacy Policy](https://www.apple.com/legal/privacy/).
+
+On Android, TalentScout supports Google Android Auto Backup and device-to-device transfer for your local career saves and preferences according to your Android system backup settings, and can integrate with Google Play Games achievements. Google operates Android Backup and Google Play under the [Google Privacy Policy](https://policies.google.com/privacy).
+
 ## Error reports
 
 Builds configured with Sentry automatically send technical reports when the game interface encounters an error. We use them to diagnose crashes and fix faults. The report contains an event identifier, time, error type, game build, runtime environment and, where available, the location of the error in the game's compiled code.
