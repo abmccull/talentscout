@@ -2,6 +2,12 @@ import { expect, type Page } from "@playwright/test";
 
 type MarkOptions = { playerName?: string; interpretation?: string; note?: string; nextTest?: string };
 
+/** Empty passages render as "Passage Update"; real subjects are named shirts or players. */
+function isCallableSubjectLabel(label: string): boolean {
+  const trimmed = label.trim();
+  return Boolean(trimmed) && !/^Passage Update\b/i.test(trimmed);
+}
+
 /** Select only public lineup entries and wait for action the scout actually witnesses. */
 export async function findWitnessedSubject(page: Page, wanted?: string | RegExp) {
   const reader = page.getByTestId("fieldwork-reader");
@@ -10,13 +16,13 @@ export async function findWitnessedSubject(page: Page, wanted?: string | RegExp)
   if (await begin.isVisible().catch(() => false)) {
     await begin.click();
   }
-  const matches = (label: string) =>
-    wanted instanceof RegExp
-      ? wanted.test(label)
-      : wanted
-        ? label.split(" · ")[0]?.trim() === wanted
-        : label.includes(" · ");
-  for (let attempt = 0; attempt < 32; attempt++) {
+  const matches = (label: string) => {
+    if (!isCallableSubjectLabel(label)) return false;
+    if (wanted instanceof RegExp) return wanted.test(label);
+    if (wanted) return label.split(" · ")[0]?.trim() === wanted;
+    return true;
+  };
+  for (let attempt = 0; attempt < 48; attempt++) {
     const subjectHeading = reader.getByTestId("fieldwork-subject-heading");
     let rawSubject = "";
     if (await subjectHeading.count() > 0) {
@@ -24,8 +30,11 @@ export async function findWitnessedSubject(page: Page, wanted?: string | RegExp)
         (await subjectHeading.getAttribute("data-subject-label", { timeout: 2_000 }).catch(() => null))
         || (await subjectHeading.innerText({ timeout: 2_000 }).catch(() => "")).trim();
     }
+    // Strength and re-test are both valid witnessed calls; noConclusion journeys
+    // only expose the re-test control.
     const strengthVisible = await reader.getByTestId("verdict-strength").isVisible().catch(() => false);
-    if (rawSubject && matches(rawSubject) && strengthVisible) return reader;
+    const retestVisible = await reader.getByTestId("verdict-retest").isVisible().catch(() => false);
+    if (rawSubject && matches(rawSubject) && (strengthVisible || retestVisible)) return reader;
 
     // Expand advanced focus selector if looking for a specific player/shirt
     const details = reader.locator("details").filter({ has: page.getByTestId("fieldwork-focus") });
@@ -40,12 +49,26 @@ export async function findWitnessedSubject(page: Page, wanted?: string | RegExp)
           value: (node as HTMLOptionElement).value,
         })),
       );
-      const shirt = options.find((option) => option.value && matches(option.text));
-      if (shirt) await focus.selectOption(shirt.value);
+      const named = options.filter((option) => option.value && matches(option.text));
+      if (named.length > 0) {
+        const current = await focus.inputValue().catch(() => "");
+        const currentIdx = named.findIndex((option) => option.value === current);
+        // Prefer an explicit match; otherwise rotate shirts until a call appears.
+        const shirt = wanted
+          ? named.find((option) => matches(option.text)) ?? named[0]
+          : named[(Math.max(currentIdx, 0) + 1) % named.length];
+        if (shirt && shirt.value !== current) {
+          await focus.selectOption(shirt.value);
+          continue;
+        }
+      }
     }
 
     const stay = reader.getByRole("button", { name: "Stay and watch", exact: true });
-    if (await stay.isVisible().catch(() => false)) await stay.click();
+    if (await stay.isVisible().catch(() => false)) {
+      await stay.click();
+      continue;
+    }
     const next = reader.getByTestId("fieldwork-next");
     if (!(await next.isVisible().catch(() => false))) break;
     await next.click();
