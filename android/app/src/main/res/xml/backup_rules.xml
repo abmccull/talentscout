@@ -4,5 +4,4 @@
     <include domain="file" path="saves/" />
     <include domain="sharedpref" path="talentscout_platform_achievements.xml" />
     <include domain="sharedpref" path="CapacitorStorage.xml" />
-    <exclude domain="cache" path="." />
 </full-backup-content>
