@@ -13,6 +13,9 @@ import {
 import { gameWeeksBetween } from "@/engine/core/gameDate";
 import { selectScoutingSpecialEvent } from "./specialEventDeck";
 import { getPriorityConfidentialityObligation } from "./eventTemplates";
+import { narrativeEventCopyKey } from "./narrativeTruth";
+
+const MAX_FIRED_NARRATIVE_COPY_KEYS = 250;
 
 export interface EventDirectorState {
   version: 1;
@@ -24,6 +27,14 @@ export interface EventDirectorState {
   specialEventCounts: Record<string, number>;
   lastSpecialSeason?: number;
   totalEvents: number;
+  /** Bounded career-long LRU of fired narrative title::description keys (survives pruning). */
+  firedNarrativeCopyKeys?: string[];
+  /** Bounded career-long history of touchline encounter kinds (survives decision pruning). */
+  touchlineEncounterHistory?: {
+    lastDate?: { season: number; week: number };
+    kindCounts: Record<string, number>;
+    kindLastDate: Record<string, { season: number; week: number }>;
+  };
 }
 
 export interface DirectedWeeklyEventResult extends WeeklyEventResult {
@@ -45,6 +56,22 @@ export function createEventDirectorState(
     specialEventCounts: { ...(partial.specialEventCounts ?? {}) },
     lastSpecialSeason: partial.lastSpecialSeason,
     totalEvents: Math.max(0, Math.floor(partial.totalEvents ?? 0)),
+    ...(partial.firedNarrativeCopyKeys?.length
+      ? { firedNarrativeCopyKeys: [...new Set(partial.firedNarrativeCopyKeys)].slice(-MAX_FIRED_NARRATIVE_COPY_KEYS) }
+      : {}),
+    ...(partial.touchlineEncounterHistory
+      ? {
+          touchlineEncounterHistory: {
+            ...(partial.touchlineEncounterHistory.lastDate
+              ? { lastDate: { ...partial.touchlineEncounterHistory.lastDate } }
+              : {}),
+            kindCounts: { ...(partial.touchlineEncounterHistory.kindCounts ?? {}) },
+            kindLastDate: Object.fromEntries(
+              Object.entries(partial.touchlineEncounterHistory.kindLastDate ?? {}).map(([k, v]) => [k, { ...v }]),
+            ),
+          },
+        }
+      : {}),
   };
 }
 
@@ -79,6 +106,11 @@ function recordEvent(
       quietWeeks: director.quietWeeks + 1,
     };
   }
+  const copyKey = narrativeEventCopyKey(event);
+  const nextCopyKeys = [
+    ...(director.firedNarrativeCopyKeys ?? []).filter((key) => key !== copyKey),
+    copyKey,
+  ].slice(-MAX_FIRED_NARRATIVE_COPY_KEYS);
   return {
     ...director,
     tension: Math.max(0, director.tension - (special ? 48 : 24)),
@@ -100,6 +132,7 @@ function recordEvent(
       : director.specialEventCounts,
     lastSpecialSeason: special ? currentSeason : director.lastSpecialSeason,
     totalEvents: director.totalEvents + 1,
+    firedNarrativeCopyKeys: nextCopyKeys,
   };
 }
 

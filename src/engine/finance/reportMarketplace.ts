@@ -55,10 +55,31 @@ const BASE_PRICES: Record<ConvictionLevel, [number, number]> = {
   tablePound: [400, 650],
 };
 
+/** Institutional agency clout multiplier from hired staff and upgraded offices. */
+export function agencyInstitutionalScale(
+  finances: Pick<FinancialRecord, "employees" | "office" | "satelliteOffices"> | undefined,
+): number {
+  if (!finances) return 0;
+  const activeStaff = (finances.employees ?? []).filter((e) => !e.onLeave).length;
+  const officeTierRank = finances.office?.tier === "hq" ? 3
+    : finances.office?.tier === "professional" ? 2
+    : finances.office?.tier === "small" ? 1
+    : finances.office?.tier === "coworking" ? 0.5
+    : 0;
+  const satellites = (finances.satelliteOffices ?? []).length;
+  return Math.min(0.75, activeStaff * 0.16 + officeTierRank * 0.12 + satellites * 0.10);
+}
+
 /** Procurement ceilings for a newly offered dossier at each established agency tier. */
-function reportFeeLimit(tier: number | undefined, exclusive: boolean): number {
+function reportFeeLimit(
+  tier: number | undefined,
+  exclusive: boolean,
+  finances?: Pick<FinancialRecord, "employees" | "office" | "satelliteOffices">,
+): number {
   const base = [800, 1_000, 1_250, 1_500, 1_800][Math.max(0, Math.min(4, (tier ?? 1) - 1))] ?? 800;
-  return base * (exclusive ? 2 : 1);
+  const scale = agencyInstitutionalScale(finances);
+  const agencyBoost = exclusive ? 1 + scale : 1 + scale * 0.65;
+  return Math.round(base * (exclusive ? 2 : 1) * agencyBoost);
 }
 
 /** Maximum fallback age for legacy listings without an explicit deadline. */
@@ -70,7 +91,7 @@ function copyPrice(firstCopyAmount: number, previousBuyers: number): number {
 }
 
 /** Base probability per club per listing of generating a bid */
-const BASE_BID_PROBABILITY = 0.10;
+const BASE_BID_PROBABILITY = 0.065;
 
 /** Legacy clubs derive a ring-fenced procurement budget until saves persist one. */
 export function getClubScoutingBudget(club: Club): number {
@@ -489,6 +510,7 @@ function generateBidsForListing(
   } = { valueMultiplier: 1, demandMultiplier: 1 },
   marketTemperature: MarketTemperature = "normal",
   exclusiveAudience?: { targetClubId?: string; restriction?: string },
+  finances?: Pick<FinancialRecord, "employees" | "office" | "satelliteOffices">,
 ): { bids: MarketplaceBid[]; inboxMessages: InboxMessage[] } {
   const newBids: MarketplaceBid[] = [];
   const messages: InboxMessage[] = [];
@@ -562,6 +584,7 @@ function generateBidsForListing(
         ? 0.72
         : 1.0;
 
+    const agencyScale = agencyInstitutionalScale(finances);
     const probability =
       BASE_BID_PROBABILITY *
       (needMatchScore / 110) *
@@ -570,7 +593,8 @@ function generateBidsForListing(
       marketTemp *
       listingAgeFactor *
       saturationFactor *
-      marketContext.demandMultiplier;
+      marketContext.demandMultiplier *
+      (1 + agencyScale * 0.75);
 
     if (!isGuaranteedFirstBid && !rng.chance(Math.min(0.6, probability))) continue;
 
@@ -589,15 +613,16 @@ function generateBidsForListing(
 
     let amount = Math.round(
       negotiationBase * needMult * budgetMult * priorityMult * competitionMult
-      * repeatBuyerMult * accuracyMult * noise * marketContext.valueMultiplier,
+      * repeatBuyerMult * accuracyMult * noise * marketContext.valueMultiplier
+      * (1 + agencyScale * 0.55),
     );
     // Preserve the existing bargaining range, anchored to report quality,
     // reputation, club level and market demand rather than an arbitrary ask.
-    const reservationValue = Math.min(availableScoutingBudget, reportFeeLimit(scout.independentTier, listing.isExclusive),
-      Math.round(assessedValue * 2.5 * marketContext.valueMultiplier));
+    const reservationValue = Math.min(availableScoutingBudget, reportFeeLimit(scout.independentTier, listing.isExclusive, finances),
+      Math.round(assessedValue * 2.5 * (1 + agencyScale * 0.5) * marketContext.valueMultiplier));
     amount = Math.max(
       Math.round(negotiationBase * 0.6 * marketContext.valueMultiplier),
-      Math.min(reservationValue, Math.round(negotiationBase * 2.5 * marketContext.valueMultiplier), amount),
+      Math.min(reservationValue, Math.round(negotiationBase * 2.5 * (1 + agencyScale * 0.5) * marketContext.valueMultiplier), amount),
     );
     amount = Math.min(reservationValue, isGuaranteedFirstBid ? Math.max(50, amount) : amount);
     if (amount < 50) continue;
@@ -691,7 +716,7 @@ function generateBidsForListing(
         // nonexclusive value; raising the listing ask cannot raise this ceiling.
         const upgradeMult = 2.0 + rng.next(); // 2.0 - 3.0
         const assessedValue = calculateReportPrice(report, scout, club, false, marketTemperature);
-        const upgradeAmount = Math.min(getClubScoutingBudget(club), reportFeeLimit(scout.independentTier, true), Math.round(
+        const upgradeAmount = Math.min(getClubScoutingBudget(club), reportFeeLimit(scout.independentTier, true, finances), Math.round(
           Math.min(listing.price, assessedValue) * upgradeMult * marketContext.valueMultiplier,
         ));
         if (upgradeAmount < 50) continue;
@@ -816,6 +841,7 @@ export function processMarketplaceBids(
       { ...marketContext, valueMultiplier: marketContext.valueMultiplier * economicEventPriceFactor(updatedFinances) },
       updatedFinances.marketTemperature,
       exclusiveAudience,
+      updatedFinances,
     );
 
     if (newBids.length > 0) {

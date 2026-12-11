@@ -202,8 +202,14 @@ export function executeScoutingEquipmentTool(
     notes.push(`Character & Background Check: ${parts.join(" · ")}.`);
     summary = `Background Check complete: ${parts.join(" · ")}.`;
   } else if (toolId === "remote_film_crosscheck") {
-    const candidateAttrs: PlayerAttribute[] = ["passing", "firstTouch", "decisionMaking", "positioning", "pace", "vision"];
-    const picked = candidateAttrs.slice(0, 3);
+    const pos = player.position;
+    const picked: PlayerAttribute[] = pos === "GK"
+      ? ["positioning", "agility", "composure"]
+      : (pos === "CB" || pos === "LB" || pos === "RB")
+        ? ["tackling", "defensiveAwareness", "positioning"]
+        : (pos === "CDM" || pos === "CM" || pos === "CAM")
+          ? ["passing", "firstTouch", "decisionMaking"]
+          : ["finishing", "offTheBall", "pace"];
     const parts: string[] = [];
     for (const attr of picked) {
       const val = typeof player.attributes?.[attr] === "number" ? player.attributes[attr] : 10;
@@ -217,7 +223,7 @@ export function executeScoutingEquipmentTool(
       });
       parts.push(`${attr} ${val}`);
     }
-    notes.push(`Remote Film Cross-Check (desk review): ${parts.join(", ")}.`);
+    notes.push(`Remote Film Cross-Check (${pos} desk review): ${parts.join(", ")}.`);
     summary = `Remote Film Cross-Check logged without travelling (${parts.join(", ")}).`;
   }
 

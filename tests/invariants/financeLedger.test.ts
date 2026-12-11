@@ -151,6 +151,7 @@ describe("financial ledger invariants", () => {
         season: 1,
         amount: 300,
         description: "Starter scouting stipend",
+        category: "bonus",
       },
     ]);
     expect(after.balance - before.balance).toBe(

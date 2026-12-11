@@ -136,8 +136,16 @@ export function openContextualSeasonalDecision(state: GameState, event: SeasonEv
   const competingWork = Boolean(deadline && !fitsDeadline);
   const canGiveAvailabilityUpdate = event.type === "injuryCrisisPeriod" && filedAction === "monitor"
     && corroborated && !disposition && !competingWork;
-  const monthlyCashCosts = event.type === "midSeasonReview" || event.type === "springRevival"
+  const monthlyCashCosts = event.type === "injuryCrisisPeriod" || event.type === "midSeasonReview" || event.type === "springRevival"
     ? readSeasonalMonthlyCashCosts(state) : undefined;
+  const careerTier = state.scout.careerTier ?? 1;
+  const tierCostMultiplier: Record<number, number> = { 1: 1, 2: 1.15, 3: 1.3, 4: 2.2, 5: 3.5 };
+  const scaleCost = (base: number) => Math.round((base * (tierCostMultiplier[careerTier] ?? 1)) / 10) * 10;
+  const balance = state.finances?.balance;
+  const cashRunwayMonths = monthlyCashCosts && monthlyCashCosts > 0 && balance !== undefined
+    ? balance / monthlyCashCosts : undefined;
+  const tightCashRunway = cashRunwayMonths !== undefined && cashRunwayMonths < 3;
+  const seniorCareerStage = careerTier >= 3;
   const namedCheck = Boolean(contact && (!corroborated || competingWork || caseExhausted));
   const repeatCredit = caseExhausted ? 3 : disposition === "shared" ? 2 : 0;
   const presentationStanding = Number(fitsDeadline) - Number(competingWork);
@@ -152,6 +160,14 @@ export function openContextualSeasonalDecision(state: GameState, event: SeasonEv
         ? `Live squad check: ${liveInjuries.count} active ${liveInjuries.count === 1 ? "injury is" : "injuries are"} currently logged${liveInjuries.sampleNames.length ? ` (${liveInjuries.sampleNames.join(", ")})` : ""}.`
         : "Live squad check: active injury counts are currently light across your immediate clubs, keeping replacement pressure measured."
     : undefined;
+  const budgetNote = event.type === "injuryCrisisPeriod" && acuteInjuryLoad && monthlyCashCosts !== undefined && balance !== undefined
+    ? tightCashRunway
+      ? `Cash reserve check: £${balance.toLocaleString("en-GB")} against £${monthlyCashCosts.toLocaleString("en-GB")}/mo costs leaves under 3 months of runway; paid emergency audits risk solvency.`
+      : `Cash reserve check: £${balance.toLocaleString("en-GB")} gives room to commission external cover work without straining £${monthlyCashCosts.toLocaleString("en-GB")}/mo operating costs.`
+    : undefined;
+  const stageNote = event.type === "injuryCrisisPeriod" && acuteInjuryLoad && seniorCareerStage
+    ? `Career stage: at Tier ${careerTier}, clubs expect either direct cover leadership or a delegated senior triage desk.`
+    : undefined;
   const notes = [
     evidence
       ? evidence.name + "'s latest filed report cites " + (evidence.independentWatches > 2 ? "3+" : evidence.independentWatches)
@@ -159,6 +175,8 @@ export function openContextualSeasonalDecision(state: GameState, event: SeasonEv
         + (held ? " Your filed call was to pass." : "")
       : "You have no recent filed case to bring to this decision.",
     ...(injuryNote ? [injuryNote] : []),
+    ...(budgetNote ? [budgetNote] : []),
+    ...(stageNote ? [stageNote] : []),
     ...(openChallenge ? ["The report records counterevidence you left unresolved. Presenting it takes more preparation."] : []),
     ...(canGiveAvailabilityUpdate ? ["Your filed call is to keep watching. You can share the confirmed observations without endorsing a replacement."] : []),
     ...(caseExhausted ? ["This case has closed. Defending it still explains your judgment, with less credit for a new lead."]
@@ -239,7 +257,29 @@ export function openContextualSeasonalDecision(state: GameState, event: SeasonEv
         ] : []),
         ...(acuteInjuryLoad && trusted && !namedCheck ? [
           choice("Co-brief with " + contact.name, "Split the emergency cover shortlist with a trusted contact to cut fatigue at a small relationship cost.", "share",
-            2, -2, -1, 60),
+            2, -2, -1, scaleCost(60)),
+        ] : []),
+        ...(acuteInjuryLoad && seniorCareerStage ? [
+          choice(
+            "Mobilize senior recruitment desk",
+            `Use your Tier ${careerTier} standing to coordinate emergency cover through external analysts without burning touchline energy.`,
+            "share",
+            Math.max(2, (corroborated && recruitmentReady ? 3 : 2) + crisisUrgencyBonus - repeatCredit + presentationStanding),
+            -2,
+            contact ? -1 : 0,
+            scaleCost(120),
+          ),
+        ] : []),
+        ...(acuteInjuryLoad ? [
+          choice(
+            "Commission an external shortlist audit",
+            "Pay specialist analysts to assemble an urgent replacement dossier, trading cash runway for standing and recovery.",
+            "share",
+            Math.max(2, (corroborated ? 3 : 2) + crisisUrgencyBonus - repeatCredit),
+            -2,
+            contact ? 1 : 0,
+            scaleCost(180),
+          ),
         ] : []),
       ];
       break;
@@ -251,7 +291,7 @@ export function openContextualSeasonalDecision(state: GameState, event: SeasonEv
         choice("Send a short written handover", "Keep the handover to the evidence you can defend and save time for other cases.", "reserve",
           Math.min(personalReviewCredit - 1, 2 + reserveStanding - Number(fitsDeadline)), -3 - recovery),
         choice("Hire a second reader", trusted ? contact.name + " can review the evidence at a lower rate and take on part of the work." : "Pay for a second reading and keep energy for other casework.", "share",
-          readerCredit, corroborated ? -2 : -1, trusted ? -1 : 0, trusted ? 90 : 140),
+          readerCredit, corroborated ? -2 : -1, trusted ? -1 : 0, scaleCost(trusted ? 90 : 140)),
       ];
       break;
     case "springRevival":
@@ -262,7 +302,7 @@ export function openContextualSeasonalDecision(state: GameState, event: SeasonEv
         choice("Set aside time for the run-in", "Keep the late briefing off your schedule and accept a smaller public contribution.", "reserve",
           -1 + reserveStanding + Number(competingWork) - Number(fitsDeadline), -4 - recovery),
         choice("Share the briefing workload", trusted ? contact.name + " can prepare part of the background brief at a lower rate." : "Pay for help with the background work.", "share",
-          Math.max(1, (corroborated ? 2 : 1) - Number(caseExhausted) + Number(fitsDeadline)), -2, trusted ? -1 : 0, trusted ? 60 : 90),
+          Math.max(1, (corroborated ? 2 : 1) - Number(caseExhausted) + Number(fitsDeadline)), -2, trusted ? -1 : 0, scaleCost(trusted ? 60 : 90)),
       ];
       break;
   }

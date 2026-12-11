@@ -417,6 +417,9 @@ function optionEffects(input: {
           frontId: front.id,
           alumniRecordId: front.alumniRecordId,
           detail: input.detail,
+          summary: input.detail,
+          reputationDelta: input.reputationDelta,
+          trustDelta: input.clubTrustDelta,
           routeEffectVersion: 1,
           routeEffectKind: optionId === "back-pathway"
             ? "stability"

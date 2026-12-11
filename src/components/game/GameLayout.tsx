@@ -599,10 +599,12 @@ export function GameLayout({
           </button>
         </div>
         <div className="min-w-0 text-center">
-          <p className="text-sm font-semibold leading-tight text-white [overflow-wrap:anywhere]">{activeWorkspaceLabel}</p>
-          <p className="flex flex-wrap items-center justify-center gap-x-1.5 text-eyebrow font-medium text-quiet">
-            <span className="whitespace-nowrap">Week {currentWeek}</span>
-            <span className="whitespace-nowrap">Season {currentSeason}</span>
+          <p className="truncate whitespace-nowrap text-sm font-semibold leading-tight text-white">{activeWorkspaceLabel}</p>
+          <p
+            className="truncate whitespace-nowrap text-eyebrow font-medium text-quiet"
+            aria-label={`Season ${currentSeason}, Week ${currentWeek}`}
+          >
+            S{currentSeason} · W{currentWeek}
           </p>
         </div>
         <div className="flex items-center justify-end">
@@ -816,36 +818,42 @@ export function GameLayout({
 
       {/* Main Content — extra top padding on mobile for hamburger button */}
       {useYouthEarlyAccessNav && (
-        <nav
-          ref={mobileNavRef}
-          aria-label="Youth Scout workspace"
-          className="fixed inset-x-0 bottom-0 z-30 flex min-h-[calc(64px+env(safe-area-inset-bottom))] flex-nowrap items-stretch gap-0.5 overflow-x-auto border-t border-white/10 bg-[#0b0e12]/98 px-1 pb-[env(safe-area-inset-bottom)] text-xs backdrop-blur md:hidden"
-        >
-          {youthWorkspaceItems.map(({ screen, label, icon: Icon }) => {
-            const isActive = activeNavScreen === screen;
-            const isTutorialLocked = isGuidedNavigationLocked(screen);
-            return (
-              <button
-                key={screen}
-                data-tutorial-id={`mobile-nav-${screen}`}
-                onClick={() => handleNavClick(screen)}
-                disabled={isTutorialLocked}
-                title={isTutorialLocked ? "Finish the highlighted tutorial step first" : undefined}
-                aria-current={isActive ? "page" : undefined}
-                className={`flex min-h-[44px] min-w-max grow shrink-0 flex-col items-center justify-center gap-0.5 rounded-md px-2.5 py-1 text-xs font-semibold transition focus-visible:outline focus-visible:outline-2 ${firstHourFocus} ${
-                  isTutorialLocked
-                    ? "cursor-not-allowed text-zinc-600 opacity-40"
-                    : isActive
-                      ? firstHourMobileActive
-                      : "text-zinc-400 hover:bg-white/5 hover:text-white"
-                }`}
-              >
-                <Icon size={18} className="shrink-0" aria-hidden="true" />
-                <span className="whitespace-nowrap text-center leading-tight">{label}</span>
-              </button>
-            );
-          })}
-        </nav>
+        <div className="fixed inset-x-0 bottom-0 z-30 border-t border-white/10 bg-[#0b0e12]/98 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden">
+          <nav
+            ref={mobileNavRef}
+            aria-label="Youth Scout workspace"
+            className="flex min-h-[64px] flex-nowrap items-stretch gap-0.5 overflow-x-auto px-1 text-[0.6875rem] sm:text-xs"
+          >
+            {youthWorkspaceItems.map(({ screen, label, icon: Icon }) => {
+              const isActive = activeNavScreen === screen;
+              const isTutorialLocked = isGuidedNavigationLocked(screen);
+              return (
+                <button
+                  key={screen}
+                  data-tutorial-id={`mobile-nav-${screen}`}
+                  onClick={() => handleNavClick(screen)}
+                  disabled={isTutorialLocked}
+                  title={isTutorialLocked ? "Finish the highlighted tutorial step first" : undefined}
+                  aria-current={isActive ? "page" : undefined}
+                  className={`flex min-h-[44px] min-w-max flex-1 shrink-0 flex-col items-center justify-center gap-0.5 rounded-md px-1.5 py-1 font-semibold transition focus-visible:outline focus-visible:outline-2 sm:px-2.5 ${firstHourFocus} ${
+                    isTutorialLocked
+                      ? "cursor-not-allowed text-zinc-600 opacity-40"
+                      : isActive
+                        ? firstHourMobileActive
+                        : "text-zinc-400 hover:bg-white/5 hover:text-white"
+                  }`}
+                >
+                  <Icon size={18} className="shrink-0" aria-hidden="true" />
+                  <span className="whitespace-nowrap text-center leading-tight">{label}</span>
+                </button>
+              );
+            })}
+          </nav>
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-y-0 right-0 w-4 bg-gradient-to-l from-[#0b0e12]/90 to-transparent sm:hidden"
+          />
+        </div>
       )}
       </>
       )}

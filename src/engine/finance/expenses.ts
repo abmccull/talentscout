@@ -128,11 +128,41 @@ const TIER_RENT: Record<CareerTier, number> = {
  */
 const TIER_TRAVEL_BASE: Record<CareerTier, number> = {
   1: 50,
-  2: 175,
-  3: 250,
-  4: 325,
-  5: 400,
+  2: 220,
+  3: 420,
+  4: 650,
+  5: 950,
 };
+
+/**
+ * Baseline professional indemnity & compliance insurance for independent scouts.
+ * Tier 1 solo beginners pay £0; higher independent tiers carry real compliance costs.
+ */
+const INDEPENDENT_INSURANCE_BASE: Record<CareerTier, number> = {
+  1: 0,
+  2: 180,
+  3: 450,
+  4: 580,
+  5: 850,
+};
+
+/**
+ * Progressive monthly profit tax on net surplus after deductible agency
+ * reinvestments (staff payroll, offices, travel, data feeds, courses).
+ * Tier 1 and lean months under £1,000 net profit pay £0; hoarded passive profits
+ * are taxed while reinvested growth capital is shielded.
+ */
+export function calculateMonthlyProfitTax(
+  tier: CareerTier,
+  netTaxableProfit: number,
+): number {
+  if (tier < 2 || !Number.isFinite(netTaxableProfit) || netTaxableProfit <= 1_000) {
+    return 0;
+  }
+  const midBand = Math.min(2_500, netTaxableProfit - 1_000);
+  const topBand = Math.max(0, netTaxableProfit - 3_500);
+  return Math.round(midBand * 0.20 + topBand * 0.35);
+}
 
 /**
  * Monthly subscription cost per equipment level.
@@ -293,9 +323,13 @@ export function processStarterStipend(
     week,
     season,
     "Starter scouting stipend",
+    undefined,
+    undefined,
+    "bonus",
   );
   return {
     ...paid,
+    bonusRevenue: (paid.bonusRevenue ?? 0) + stipend,
     starterBonus: {
       ...paid.starterBonus,
       starterStipendWeeksRemaining: weeksRemaining - 1,
@@ -345,10 +379,10 @@ export function applyDifficultyFinancialAdjustments(
 function defaultLifestyleForTier(tier: CareerTier): LifestyleConfig {
   const configs: Record<CareerTier, LifestyleConfig> = {
     1: { level: 1, monthlyCost: 200, networkingBonus: 0, salaryOfferBonus: 0 },
-    2: { level: 2, monthlyCost: 500, networkingBonus: 0.05, salaryOfferBonus: 0 },
-    3: { level: 3, monthlyCost: 1000, networkingBonus: 0.10, salaryOfferBonus: 0.05 },
-    4: { level: 4, monthlyCost: 2000, networkingBonus: 0.15, salaryOfferBonus: 0.10 },
-    5: { level: 5, monthlyCost: 5000, networkingBonus: 0.20, salaryOfferBonus: 0.15 },
+    2: { level: 2, monthlyCost: 600, networkingBonus: 0.05, salaryOfferBonus: 0 },
+    3: { level: 3, monthlyCost: 1250, networkingBonus: 0.10, salaryOfferBonus: 0.05 },
+    4: { level: 4, monthlyCost: 1650, networkingBonus: 0.15, salaryOfferBonus: 0.10 },
+    5: { level: 5, monthlyCost: 3000, networkingBonus: 0.20, salaryOfferBonus: 0.15 },
   };
   return configs[tier];
 }
@@ -366,6 +400,7 @@ export function calculateMonthlyExpenses(
 ): Record<ExpenseType, number> {
   if ((finances.bankruptcyRecoveryCooldown ?? 0) > 0) return emptyExpenses();
   const tier = scout.careerTier;
+  const isIndependent = (finances.careerPath ?? scout.careerPath) === "independent";
 
   // --- Rent ---
   const rent = finances.lifestyle ? 0 : TIER_RENT[tier];
@@ -398,8 +433,10 @@ export function calculateMonthlyExpenses(
   // --- Other ---
   const other = tier === 1 ? TIER_1_OTHER_EXPENSE : FLAT_OTHER_EXPENSE;
 
-  // --- Lifestyle (overrides rent for revamped saves) ---
-  const lifestyle = finances.lifestyle ? finances.lifestyle.monthlyCost : 0;
+  // --- Lifestyle (overrides rent for revamped saves; enforces tier professional floor) ---
+  const lifestyle = finances.lifestyle
+    ? Math.max(finances.lifestyle.monthlyCost, defaultLifestyleForTier(tier).monthlyCost)
+    : 0;
 
   // --- Office cost (independent path) ---
   const officeCost = (finances.office ? finances.office.monthlyCost : 0)
@@ -422,10 +459,12 @@ export function calculateMonthlyExpenses(
   // --- Course fees ---
   const courseFees = 0; // One-time deduction at enrollment, not recurring
 
-  // --- Insurance (scales with agency size) ---
-  const insurance = finances.employees && finances.employees.length > 0
-    ? Math.round(finances.employees.length * 50)
+  // --- Insurance (independent professional indemnity + per-employee liability) ---
+  const independentIndemnity = isIndependent ? (INDEPENDENT_INSURANCE_BASE[tier] ?? 0) : 0;
+  const staffInsurance = finances.employees && finances.employees.length > 0
+    ? Math.round(finances.employees.length * 75)
     : 0;
+  const insurance = independentIndemnity + staffInsurance;
 
   return {
     rent,
@@ -441,6 +480,57 @@ export function calculateMonthlyExpenses(
     loanPayment,
     courseFees,
     insurance,
+  };
+}
+
+/**
+ * Institutional agency client billings generated when a leased office deploys
+ * active staff to service active retainer clients. Returns £0 for solo scouts,
+ * home offices, idle staff, or over-leveraged agencies with zero active retainers.
+ */
+export function calculateAgencySyndicateBillings(
+  scout: Pick<Scout, "careerPath">,
+  finances: Pick<
+    FinancialRecord,
+    "employees" | "office" | "retainerContracts" | "bankruptcyRecoveryCooldown" | "distressLevel"
+  >,
+): { amount: number; deployedStaff: number; activeRetainers: number } {
+  if (
+    scout.careerPath !== "independent"
+    || (finances.bankruptcyRecoveryCooldown ?? 0) > 0
+    || finances.distressLevel === "bankruptcy"
+  ) {
+    return { amount: 0, deployedStaff: 0, activeRetainers: 0 };
+  }
+  const officeTier = finances.office?.tier;
+  if (!officeTier || officeTier === "home") {
+    return { amount: 0, deployedStaff: 0, activeRetainers: 0 };
+  }
+  const activeRetainers = (finances.retainerContracts ?? []).filter(
+    (contract) => contract.status === "active",
+  ).length;
+  if (activeRetainers === 0) {
+    return { amount: 0, deployedStaff: 0, activeRetainers: 0 };
+  }
+  const deployedStaff = (finances.employees ?? []).filter(
+    (emp) => !emp.onLeave && !emp.activeTraining && Boolean(emp.currentAssignment),
+  );
+  if (deployedStaff.length === 0) {
+    return { amount: 0, deployedStaff: 0, activeRetainers };
+  }
+  const retainerFactor = Math.min(2.25, 0.70 + activeRetainers * 0.50);
+  const officeFactor = officeTier === "hq" ? 1.48
+    : officeTier === "professional" ? 1.28
+    : officeTier === "small" ? 1.12
+    : 1.0;
+  const total = deployedStaff.reduce((sum, emp) => {
+    const staffBase = 1150 + Math.round((emp.quality ?? 65) * 12);
+    return sum + Math.round(staffBase * retainerFactor * officeFactor);
+  }, 0);
+  return {
+    amount: total,
+    deployedStaff: deployedStaff.length,
+    activeRetainers,
   };
 }
 
@@ -520,6 +610,7 @@ export function processWeeklyFinances(
   const advisoryIncome = calculateSpecMonthlyBonus(
     scout, canonicalFinances, work, currentWeek, currentSeason, seasonLength,
   );
+  const agencySyndicateBillings = calculateAgencySyndicateBillings(scout, normalizedFinances);
 
   const transactions: FinancialRecord["transactions"] = [];
 
@@ -538,7 +629,19 @@ export function processWeeklyFinances(
       season: currentSeason,
       amount: advisoryIncome,
       description: "Specialist advisory work",
+      category: "clientRevenue",
       referenceId: `${payrollReference}:specialization-income`,
+    });
+  }
+
+  if (agencySyndicateBillings.amount > 0) {
+    transactions.push({
+      week: currentWeek,
+      season: currentSeason,
+      amount: agencySyndicateBillings.amount,
+      description: `Institutional agency billings (${agencySyndicateBillings.deployedStaff} staff · ${agencySyndicateBillings.activeRetainers} retainers)`,
+      category: "clientRevenue",
+      referenceId: `${payrollReference}:agency-syndicate-billings`,
     });
   }
 
@@ -565,6 +668,53 @@ export function processWeeklyFinances(
     });
   }
 
+  // Compute progressive profit tax on this financial period's net surplus after
+  // deductible business reinvestments (staff payroll, offices, travel, data
+  // subscriptions, insurance, courses, hiring/lease outlays). Reinvesting into
+  // agency growth shields profit tax; hoarding passive solo surplus pays it.
+  let periodStartWeek = currentWeek;
+  while (periodStartWeek > 1 && !isFinancialPeriodClose(periodStartWeek - 1, seasonLength)) {
+    periodStartWeek -= 1;
+  }
+  const periodTransactions = normalizedFinances.transactions.filter(
+    (transaction) => transaction.season === currentSeason
+      && transaction.week >= periodStartWeek
+      && transaction.week <= currentWeek
+      && transaction.kind !== "openingBalance"
+      && transaction.category !== "opening"
+      && transaction.category !== "debt",
+  );
+  const periodPositiveCash = periodTransactions.reduce(
+    (sum, transaction) => sum + (transaction.amount > 0 ? transaction.amount : 0),
+    0,
+  );
+  const periodBusinessOutlays = periodTransactions.reduce(
+    (sum, transaction) => sum + (transaction.amount < 0 ? Math.abs(transaction.amount) : 0),
+    0,
+  );
+  const periodDeductibleOperating = currentExpenses.employeeSalaries
+    + currentExpenses.officeCost
+    + currentExpenses.travel
+    + currentExpenses.subscriptions
+    + currentExpenses.insurance
+    + currentExpenses.npcSalaries;
+  const periodTaxableProfit = (monthlyIncome + advisoryIncome + agencySyndicateBillings.amount + periodPositiveCash)
+    - (periodDeductibleOperating + periodBusinessOutlays);
+  const profitTax = (normalizedFinances.bankruptcyRecoveryCooldown ?? 0) > 0
+    ? 0
+    : calculateMonthlyProfitTax(scout.careerTier, periodTaxableProfit);
+
+  if (profitTax > 0) {
+    transactions.push({
+      week: currentWeek,
+      season: currentSeason,
+      amount: -profitTax,
+      description: "Monthly profit tax & statutory deductions",
+      category: "operatingCost",
+      referenceId: `${payrollReference}:profit-tax`,
+    });
+  }
+
   return {
     ...normalizedFinances,
     employees: normalizedFinances.employees.map(employee => ({
@@ -573,8 +723,10 @@ export function processWeeklyFinances(
     balance: normalizedFinances.balance
       + monthlyIncome
       + advisoryIncome
+      + agencySyndicateBillings.amount
       - operatingExpenses
-      - currentExpenses.employeeSalaries,
+      - currentExpenses.employeeSalaries
+      - profitTax,
     monthlyIncome,
     expenses: currentExpenses,
     specUniqueIncome: advisoryIncome,

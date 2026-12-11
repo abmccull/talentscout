@@ -61,19 +61,24 @@ export function agencyPlacementLiability(state: GameState, clubId: string) {
   return { owed, contingent, reserve: owed + Math.ceil(performanceReserve * 0.5) };
 }
 
-function resaleTerms(club: Club): AgencyPlacementClauseTerms {
-  const cap = club.reputation >= 80 ? 60_000 : club.reputation >= 60 ? 30_000 : 15_000;
-  return { id: "firstResale", kind: "firstResale", amount: cap, cap, rate: 0.005, threshold: 1, windowSeasons: 4 };
+function resaleTerms(club: Club, agencyScale = 0): AgencyPlacementClauseTerms {
+  const baseCap = club.reputation >= 80 ? 60_000 : club.reputation >= 60 ? 30_000 : 15_000;
+  const isStaffedAgency = agencyScale > 0;
+  const cap = isStaffedAgency
+    ? Math.round((club.reputation >= 80 ? 125_000 : club.reputation >= 60 ? 60_000 : 25_000) * (1 + agencyScale * 0.25))
+    : baseCap;
+  const rate = isStaffedAgency ? 0.0125 : 0.005;
+  return { id: "firstResale", kind: "firstResale", amount: cap, cap, rate, threshold: 1, windowSeasons: 4 };
 }
 
 function offeredMilestone(state: GameState, club: Club, position: Position | undefined,
-  pathway: PlacementInstruction["pathway"], amount: number): AgencyPlacementClauseTerms {
+  pathway: PlacementInstruction["pathway"], amount: number, agencyScale = 0): AgencyPlacementClauseTerms {
   const league = state.leagues?.[club.leagueId];
   const term = (kind: AgencyPlacementClauseKind, threshold: number, windowSeasons: number) =>
     ({ id: kind, kind, threshold, amount, windowSeasons });
   const division = league && Object.values(state.leagues).filter(item => item.country === league.country);
   if (club.scoutingPhilosophy === "marketSmart") {
-    return resaleTerms(club);
+    return resaleTerms(club, agencyScale);
   }
   if (pathway === "academy") {
     if (club.scoutingPhilosophy === "academyFirst") return term("debut", 1, 3);
@@ -120,13 +125,22 @@ export function quoteAgencyPlacement(state: GameState, instruction: PlacementIns
     : club.reputation >= 55 ? 6_000 : club.reputation >= 40 ? 4_000 : 2_500;
   const tierFactor = (league?.tier ?? 2) > 2 ? 0.85 : 1;
   const routeFactor = instruction.pathway === "academy" && club.scoutingPhilosophy !== "academyFirst" ? 0.8 : 1;
+  const activeStaff = (finances.employees ?? []).filter(emp => !emp.onLeave).length;
+  const officeRank = finances.office?.tier === "hq" ? 3
+    : finances.office?.tier === "professional" ? 2
+    : finances.office?.tier === "small" ? 1
+    : finances.office?.tier === "coworking" ? 0.5
+    : 0;
+  const satellites = (finances.satelliteOffices ?? []).length;
+  const agencyScale = Math.min(0.45, activeStaff * 0.10 + officeRank * 0.10 + satellites * 0.08);
+  const institutionalFactor = 1 + agencyScale * 0.5;
   const obligations = (club.financialObligations ?? []).filter(item => item.status === "active");
   const triggered = obligations.filter(item => item.triggeredSeason !== undefined);
   const existingClubCommitments = triggered.reduce((sum, item) => sum + Math.max(0, item.amount ?? 0), 0)
     + getTransferContingentReserve(obligations.filter(item => item.triggeredSeason === undefined));
   const headroom = Math.min(club.budget - existingClubCommitments, getClubScoutingBudget(club))
     - agencyPlacementLiability(state, club.id).reserve;
-  const baseFee = calibreFee * tierFactor * routeFactor;
+  const baseFee = calibreFee * tierFactor * routeFactor * institutionalFactor;
   const evidence = placementValueEvidence(state, player.id);
   // One published value can add a quarter of a percent, up to half the normal fee for this placement.
   const valuePremium = Math.min(baseFee / 2, (evidence?.value ?? 0) * 0.0025);
@@ -136,18 +150,21 @@ export function quoteAgencyPlacement(state: GameState, instruction: PlacementIns
   const valuationBasis = evidence && { ...evidence, guaranteeIncrease: guarantee - fundedFee(baseFee) };
   const quoted = { season: state.currentSeason, week: state.currentWeek };
   if (!dated(quoted)) return [];
+  const isReinvestingAgency = agencyScale > 0;
   return (["guaranteed", "upside"] as const).map(choice => {
+    const upfrontRatio = isReinvestingAgency ? 0.65 : 0.75;
+    const milestoneRatio = isReinvestingAgency ? 0.80 : 0.50;
     const clauses: AgencyPlacementClauseTerms[] = [{
-      id: "registration", kind: "registration", amount: choice === "guaranteed" ? guarantee : Math.round(guarantee * 0.75),
+      id: "registration", kind: "registration", amount: choice === "guaranteed" ? guarantee : Math.round(guarantee * upfrontRatio),
       threshold: 1, windowSeasons: 1,
     }];
     if (choice === "upside") {
-      const milestone = offeredMilestone(state, club, player.position, instruction.pathway, Math.round(guarantee / 2));
+      const milestone = offeredMilestone(state, club, player.position, instruction.pathway, Math.round(guarantee * milestoneRatio), agencyScale);
       clauses.push(milestone);
       if (hasContinentalRoute(state, club)) clauses.push({ id: "continentalSquad", kind: "continentalSquad",
-        amount: Math.round(guarantee * 0.35), threshold: 1, windowSeasons: 3 });
+        amount: Math.round(guarantee * (isReinvestingAgency ? 0.45 : 0.35)), threshold: 1, windowSeasons: 3 });
       if (milestone.kind !== "firstResale" && instruction.pathway === "academy"
-        && (club.scoutingPhilosophy === "academyFirst" || club.youthAcademyRating >= 14)) clauses.push(resaleTerms(club));
+        && (club.scoutingPhilosophy === "academyFirst" || club.youthAcademyRating >= 14)) clauses.push(resaleTerms(club, agencyScale));
     }
     const terms = { ...instruction, playerId: player.id, quoted, choice, clauses, ...(valuationBasis && { valuationBasis }) };
     return {

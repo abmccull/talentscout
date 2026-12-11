@@ -118,9 +118,12 @@ export function deriveYouthSeasonCaseReview(
   const money = deriveYouthFileMoney(state);
   const moneyLine = `Career totals: ${money.label}`;
 
+  const isCurrentSeason = season === state.currentSeason;
   const headline = namedThisSeason.size > 0
     ? `Season ${season} lived on ${namedThisSeason.size} name${namedThisSeason.size === 1 ? "" : "s"}.`
-    : `Season ${season} did not leave a named case.`;
+    : isCurrentSeason
+      ? `Season ${season} has no named cases yet.`
+      : `Season ${season} did not leave a named case.`;
 
   return {
     season,

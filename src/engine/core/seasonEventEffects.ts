@@ -362,6 +362,10 @@ export function resolveSeasonEventChoice(
   const decisionId = `season-event:${event.id}`;
   const nowDate = { season: state.currentSeason, week: state.currentWeek };
   const factId = `fact:${decisionId}:resolved`;
+  const supportedSelectedEffects = getSupportedSeasonEventEffects(selected.effects);
+  const reputationDelta = supportedSelectedEffects.find((eff) => eff.type === "reputationBonus")?.value;
+  const fatigueModifier = supportedSelectedEffects.find((eff) => eff.type === "fatigueModifier")?.value;
+  const fatigueDelta = fatigueModifier !== undefined ? Math.round(fatigueModifier * 10) : undefined;
   const updatedConsequenceState = state.consequenceState
     ? {
         ...state.consequenceState,
@@ -415,6 +419,8 @@ export function resolveSeasonEventChoice(
               posture: selected.posture ?? null,
               cost,
               trustChange,
+              ...(reputationDelta !== undefined ? { reputationDelta } : {}),
+              ...(fatigueDelta !== undefined ? { fatigueDelta } : {}),
             },
             observedAt: nowDate,
             visibility: "stakeholders" as const,

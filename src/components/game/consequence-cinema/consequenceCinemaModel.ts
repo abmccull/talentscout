@@ -373,7 +373,7 @@ function safeBoolean(record: Record<string, JsonValue> | undefined, key: string)
   return typeof value === "boolean" ? value : undefined;
 }
 
-type OutcomeFact = Pick<WorldFact, "id" | "kind" | "value" | "observedAt">;
+type OutcomeFact = Pick<WorldFact, "id" | "kind" | "value" | "observedAt" | "metadata">;
 
 interface OutcomePresentation {
   headline: string;
@@ -421,8 +421,9 @@ const RIVAL_CAMPAIGN_OUTCOMES: Readonly<Record<string, OutcomePresentation>> = {
 };
 
 /** Decode only authored, player-facing values. Selection and internal-effect facts are not outcomes. */
-function outcomeFromFact({ kind, value: payload }: OutcomeFact): OutcomePresentation | undefined {
+function outcomeFromFact({ kind, value: payload, metadata }: OutcomeFact): OutcomePresentation | undefined {
   const value = safeRecord(payload);
+  const meta = metadata ? safeRecord(metadata) : undefined;
   switch (kind) {
     case "TouchlineEncounterOutcome": {
       const title = safeString(value, "title")?.trim();
@@ -434,6 +435,24 @@ function outcomeFromFact({ kind, value: payload }: OutcomeFact): OutcomePresenta
         body: summary,
         details: optionLabel ? [`Choice made: ${optionLabel}`] : undefined,
         tone: "neutral",
+      };
+    }
+    case "TouchlineEncounterCallback": {
+      const title = safeString(value, "title")?.trim();
+      const summary = safeString(value, "summary")?.trim();
+      const optionLabel = safeString(value, "optionLabel")?.trim();
+      const repDelta = safeNumber(value, "reputationDelta");
+      const trustDelta = safeNumber(value, "trustDelta");
+      if (!summary) return undefined;
+      return {
+        headline: title ? `${title} — later ripple` : "Touchline follow-up arrived",
+        body: summary,
+        details: [
+          ...(optionLabel ? [`Original touchline call: ${optionLabel}`] : []),
+          ...recordedDelta("Reputation impact", repDelta),
+          ...recordedDelta("Contact trust impact", trustDelta),
+        ],
+        tone: repDelta !== undefined ? (repDelta > 0 ? "positive" : repDelta < 0 ? "negative" : "neutral") : "neutral",
       };
     }
     case "ScoutingSpecialEventOutcome": {
@@ -515,52 +534,82 @@ function outcomeFromFact({ kind, value: payload }: OutcomeFact): OutcomePresenta
       const dilemmaId = safeString(value, "dilemmaId");
       const optionId = safeString(value, "optionId");
       const stage = safeString(value, "stage");
+      const summary = safeString(value, "summary")?.trim();
+      const repDelta = safeNumber(value, "reputationDelta");
+      const cashDelta = safeNumber(value, "cashDelta");
       if (stage && stage !== "reckoning") return undefined;
       return {
         headline: dilemmaId ? `${humanize(dilemmaId)} reviewed` : "Agency choice reviewed",
-        body: optionId
-          ? `Your ${humanize(optionId).toLowerCase()} stance produced its first recorded agency reckoning.`
-          : "The first follow-up on this agency choice was recorded.",
-        details: recordedDelta("Reputation impact", safeNumber(value, "reputationDelta")),
-        tone: "neutral",
+        body: summary
+          || (optionId
+            ? `Your ${humanize(optionId).toLowerCase()} stance produced its first recorded agency reckoning.`
+            : "The first follow-up on this agency choice was recorded."),
+        details: [
+          ...recordedDelta("Reputation impact", repDelta),
+          ...(cashDelta !== undefined ? [`Cash impact: ${cashDelta >= 0 ? "+" : "-"}£${Math.abs(Math.round(cashDelta)).toLocaleString("en-GB")}`] : []),
+        ],
+        tone: repDelta !== undefined ? (repDelta > 0 ? "positive" : repDelta < 0 ? "negative" : "neutral") : "neutral",
       };
     }
     case "AgencyDilemmaCallback": {
       const dilemmaId = safeString(value, "dilemmaId");
       const optionId = safeString(value, "optionId");
       const stage = safeString(value, "stage");
+      const summary = safeString(value, "summary")?.trim();
+      const repDelta = safeNumber(value, "reputationDelta");
       if (stage && stage !== "callback") return undefined;
       return {
         headline: dilemmaId ? `${humanize(dilemmaId)} callback` : "Agency choice revisited",
-        body: optionId
-          ? `Stakeholders revisited the downstream fallout of your ${humanize(optionId).toLowerCase()} call.`
-          : "The later follow-up on this agency choice was recorded.",
-        details: recordedDelta("Reputation impact", safeNumber(value, "reputationDelta")),
-        tone: "neutral",
+        body: summary
+          || (optionId
+            ? `Stakeholders revisited the downstream fallout of your ${humanize(optionId).toLowerCase()} call.`
+            : "The later follow-up on this agency choice was recorded."),
+        details: recordedDelta("Reputation impact", repDelta),
+        tone: repDelta !== undefined ? (repDelta > 0 ? "positive" : repDelta < 0 ? "negative" : "neutral") : "neutral",
       };
     }
     case "activeCareerFrontResponse": {
+      const summary = safeString(value, "summary")?.trim()
+        ?? safeString(meta, "summary")?.trim()
+        ?? safeString(meta, "detail")?.trim();
       const posture = safeString(value, "posture") ?? safeString(value, "response") ?? (typeof payload === "string" ? payload : undefined);
-      const front = safeString(value, "front") ?? safeString(value, "frontId");
+      const front = safeString(value, "front") ?? safeString(value, "frontId") ?? safeString(meta, "frontId");
+      const repDelta = safeNumber(value, "reputationDelta") ?? safeNumber(meta, "reputationDelta");
+      const trustDelta = safeNumber(value, "trustDelta") ?? safeNumber(meta, "trustDelta");
       return {
         headline: front ? `${humanize(front)} response recorded` : "Career front response recorded",
-        body: posture
-          ? `You answered this career front with a ${humanize(posture).toLowerCase()} posture, shifting how key stakeholders read your priorities.`
-          : "Your response to this active career front was recorded in your permanent ledger.",
-        details: recordedDelta("Reputation impact", safeNumber(value, "reputationDelta")),
-        tone: "neutral",
+        body: summary
+          || (posture
+            ? `You answered this career front with a ${humanize(posture).toLowerCase()} posture, shifting how key stakeholders read your priorities.`
+            : "Your response to this active career front was recorded in your permanent ledger."),
+        details: [
+          ...recordedDelta("Reputation impact", repDelta),
+          ...recordedDelta("Club trust impact", trustDelta),
+        ],
+        tone: repDelta !== undefined ? (repDelta > 0 ? "positive" : repDelta < 0 ? "negative" : "neutral") : "neutral",
       };
     }
     case "LateCareerDilemmaOutcome": {
-      const choice = safeString(value, "choice") ?? safeString(value, "optionId") ?? (typeof payload === "string" ? payload : undefined);
+      const summary = safeString(value, "summary")?.trim();
+      const choice = safeString(value, "optionLabel") ?? safeString(value, "choice") ?? safeString(value, "optionId") ?? (typeof payload === "string" ? payload : undefined);
       const repDelta = safeNumber(value, "reputationDelta");
+      const branch = safeString(value, "branch");
       return {
-        headline: "Late-career turning point resolved",
-        body: choice
-          ? `Your ${humanize(choice).toLowerCase()} call reshaped the closing chapter of your scouting record.`
-          : "Your late-career decision settled and left a lasting mark on your legacy.",
+        headline: branch === "favorable"
+          ? "Late-career call vindicated"
+          : branch === "costly"
+            ? "Late-career trade-off came due"
+            : "Late-career turning point resolved",
+        body: summary
+          || (choice
+            ? `Your ${humanize(choice).toLowerCase()} call reshaped the closing chapter of your scouting record.`
+            : "Your late-career decision settled and left a lasting mark on your legacy."),
         details: recordedDelta("Reputation impact", repDelta),
-        tone: repDelta !== undefined ? (repDelta > 0 ? "positive" : repDelta < 0 ? "negative" : "neutral") : "neutral",
+        tone: branch === "favorable" || (repDelta !== undefined && repDelta > 0)
+          ? "positive"
+          : branch === "costly" || (repDelta !== undefined && repDelta < 0)
+            ? "negative"
+            : "neutral",
       };
     }
     case "SeasonalEventResolution": {
@@ -568,16 +617,24 @@ function outcomeFromFact({ kind, value: payload }: OutcomeFact): OutcomePresenta
       const choiceLabel = safeString(value, "choiceLabel");
       const cost = safeNumber(value, "cost");
       const trustChange = safeNumber(value, "trustChange");
+      const repDelta = safeNumber(value, "reputationDelta");
+      const fatigueDelta = safeNumber(value, "fatigueDelta");
       return {
         headline: `${eventName} settled`,
         body: choiceLabel
           ? `You backed “${choiceLabel}”, locking in its seasonal reputation, workload, and relationship consequences.`
           : "Your seasonal decision was recorded and carried into the weekly cycle.",
         details: [
+          ...recordedDelta("Reputation impact", repDelta),
+          ...recordedDelta("Workload impact", fatigueDelta),
           ...(cost && cost > 0 ? [`Commitment cost: £${Math.round(cost).toLocaleString("en-GB")}`] : []),
           ...recordedDelta("Contact trust impact", trustChange),
         ],
-        tone: trustChange !== undefined && trustChange < 0 ? "mixed" : "neutral",
+        tone: repDelta !== undefined && repDelta > 0 && (trustChange === undefined || trustChange >= 0)
+          ? "positive"
+          : trustChange !== undefined && trustChange < 0
+            ? "mixed"
+            : "neutral",
       };
     }
     case "RelationshipConflictOutcome":

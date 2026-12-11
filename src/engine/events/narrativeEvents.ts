@@ -40,6 +40,7 @@ import { gameWeeksBetween } from "@/engine/core/gameDate";
 import {
   getNarrativeCallbackSignals,
   narrativeCallbackEventId,
+  narrativeEventCopyKey,
   resolveNarrativeTruth,
   type NarrativeCallbackSignal,
   type NarrativeTruthResolution,
@@ -324,6 +325,14 @@ function templateIsEligible(template: EventTemplate, state: GameState): boolean 
     && resolveTemplateTruth(template, state) !== null;
 }
 
+function collectPriorNarrativeCopyKeys(state: GameState): Set<string> {
+  const keys = new Set<string>(state.eventDirector?.firedNarrativeCopyKeys ?? []);
+  for (const event of state.narrativeEvents ?? []) {
+    keys.add(narrativeEventCopyKey(event));
+  }
+  return keys;
+}
+
 /** Build a specific eligible authored beat for state-driven director duties. */
 export function generateNarrativeEventOfType(
   rng: RNG,
@@ -335,7 +344,10 @@ export function generateNarrativeEventOfType(
   );
   if (!template) return null;
   const truth = resolveTemplateTruth(template, state);
-  return truth === null ? null : buildTemplateEvent(template, rng, state, truth);
+  if (truth === null) return null;
+  const built = buildTemplateEvent(template, rng, state, truth);
+  if (collectPriorNarrativeCopyKeys(state).has(narrativeEventCopyKey(built))) return null;
+  return built;
 }
 
 // =============================================================================
@@ -434,16 +446,14 @@ export function generateWeeklyEvent(
   }
 
   // Step 4 — filter to eligible templates, preferring types not fired recently
-  // and rejecting verbatim repeats of prior narrative events in the career.
+  // and rejecting verbatim repeats of prior narrative events in the career (even after pruning).
   const rawEligible = EVENT_TEMPLATES.filter((template) =>
     templateIsEligible(template, state)
   );
   if (rawEligible.length === 0) {
     return { event: generateQuietNarrativeCallback(state) };
   }
-  const priorCopyKeys = new Set(
-    (state.narrativeEvents ?? []).map((ev) => `${ev.title}::${ev.description}`),
-  );
+  const priorCopyKeys = collectPriorNarrativeCopyKeys(state);
   const recentTypeSet = new Set(
     (state.narrativeEvents ?? [])
       .filter((ev) => state.currentSeason - ev.season <= 1)
@@ -467,7 +477,7 @@ export function generateWeeklyEvent(
     const truth = resolveTemplateTruth(template, state);
     if (truth === null) continue;
     const built = buildTemplateEvent(template, rng, state, truth);
-    if (priorCopyKeys.has(`${built.title}::${built.description}`)) continue;
+    if (priorCopyKeys.has(narrativeEventCopyKey(built))) continue;
     return { event: built };
   }
 

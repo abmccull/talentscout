@@ -284,8 +284,9 @@ export function deriveContractObjectivesForRole(input: {
   currentObjectives?: ScoutContractObjectives;
   reviewOutcome?: PerformanceReview["outcome"];
 }): ScoutContractObjectives {
+  const isYouthSpec = input.specialization === "youth";
   const baseline: ScoutContractObjectives = {
-    reportsPerSeason: 10 + input.tier * 5,
+    reportsPerSeason: isYouthSpec ? 4 + input.tier * 2 : 10 + input.tier * 5,
     minimumAverageQuality: 42 + input.tier * 7,
     successfulRecommendations: Math.max(1, input.tier - 1),
   };
@@ -329,7 +330,7 @@ export function deriveContractObjectivesForRole(input: {
   return {
     reportsPerSeason: clamp(
       renewalBlend.reportsPerSeason + reviewAdjustment.reports,
-      8,
+      isYouthSpec ? 6 : 8,
       40,
     ),
     minimumAverageQuality: clamp(

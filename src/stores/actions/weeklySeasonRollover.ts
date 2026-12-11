@@ -612,6 +612,35 @@ export function processWeeklySeasonRollover(
       // Every path uses the same tier authority. Club scouts advance through
       // performance review; independent scouts advance through business
       // milestones, and neither route can bypass course qualifications.
+      if (
+        effectiveReview.outcome === "retained"
+        && hasActiveEmployer
+        && newState.scout.primarySpecialization === "youth"
+        && newState.scout.careerTier < 5
+        && newState.scout.clubTrust >= 55
+      ) {
+        const portfolioCheck = attemptCareerTierAdvancement(
+          newState.scout,
+          newState.finances,
+          "performanceReview",
+          newState,
+        );
+        if (portfolioCheck.decision.eligible) {
+          effectiveReview = {
+            ...effectiveReview,
+            outcome: "promoted",
+            reputationChange: getPerformanceReviewReputationChange("promoted"),
+          };
+          newState = {
+            ...newState,
+            performanceReviews: [
+              ...newState.performanceReviews.slice(0, -1),
+              effectiveReview,
+            ],
+          };
+        }
+      }
+
       if (effectiveReview.outcome === "promoted" && newState.scout.careerTier < 5) {
         const advancement = attemptCareerTierAdvancement(
           newState.scout,

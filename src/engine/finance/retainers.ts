@@ -121,7 +121,17 @@ export function generateRetainerOffers(
     const tier = Math.min(retainerTier, indTier) as 1 | 2 | 3 | 4 | 5;
     const config = RETAINER_TIERS[tier];
 
-    const monthlyFee = Math.round(rng.nextInt(...config.monthlyFeeRange) * economicEventPriceFactor(finances));
+    const activeStaff = (finances.employees ?? []).filter((e) => !e.onLeave).length;
+    const officeRank = finances.office?.tier === "hq" ? 3
+      : finances.office?.tier === "professional" ? 2
+      : finances.office?.tier === "small" ? 1
+      : finances.office?.tier === "coworking" ? 0.5
+      : 0;
+    const satellites = (finances.satelliteOffices ?? []).length;
+    const institutionalMultiplier = 1 + Math.min(0.85, activeStaff * 0.18 + officeRank * 0.14 + satellites * 0.10);
+    const monthlyFee = Math.round(
+      rng.nextInt(...config.monthlyFeeRange) * economicEventPriceFactor(finances) * institutionalMultiplier,
+    );
     const offerExpiry = addGameWeeksWithSeasonLength(
       { week, season },
       3,
@@ -411,9 +421,14 @@ export function closeRetainerPeriod(
         (candidate) => candidate.id === currentContract.id,
       );
       const outcome: RetainerCloseOutcome = contractSurvived ? "missed" : "terminated";
+      const breachClawback = outcome === "terminated" && (updated.independentTier ?? 1) >= 3
+        ? Math.round(currentContract.monthlyFee * 0.30)
+        : 0;
+      const breachAmount = breachClawback > 0 ? -breachClawback : 0;
 
       updated = {
         ...updated,
+        balance: updated.balance - breachClawback,
         retainerContracts: updated.retainerContracts.map((candidate) =>
           candidate.id === currentContract.id
             ? {
@@ -433,12 +448,14 @@ export function closeRetainerPeriod(
           {
             week,
             season,
-            amount: 0,
-            description: outcome === "terminated"
-              ? "Retainer terminated after missed quota"
-              : "Retainer suspended after missed quota",
+            amount: breachAmount,
+            description: breachClawback > 0
+              ? "Retainer breach clawback after missed quota"
+              : outcome === "terminated"
+                ? "Retainer terminated after missed quota"
+                : "Retainer suspended after missed quota",
             referenceId,
-            category: "clientRevenue",
+            category: breachClawback > 0 ? "operatingCost" : "clientRevenue",
             counterpartyId: currentContract.clubId,
           },
         ],
@@ -448,14 +465,16 @@ export function closeRetainerPeriod(
       const message = failure.messages[0] ?? {
         title: outcome === "terminated" ? "Contract Terminated" : "Missed Deliverable",
         body: outcome === "terminated"
-          ? "Your retainer contract was terminated after a missed monthly quota."
+          ? breachClawback > 0
+            ? `Your retainer contract was terminated after a missed monthly quota with a £${breachClawback.toLocaleString()} breach clawback.`
+            : "Your retainer contract was terminated after a missed monthly quota."
           : "You missed the monthly report quota and the retainer has been suspended.",
       };
       events.push({
         contractId: currentContract.id,
         clubId: currentContract.clubId,
         outcome,
-        amount: 0,
+        amount: breachAmount,
         title: message.title,
         body: failure.messages.length > 1
           ? failure.messages.map((item) => item.body).join(" ")

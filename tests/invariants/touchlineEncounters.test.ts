@@ -67,18 +67,19 @@ describe("High-Stakes Touchline Encounters & Auto-Run Routine Days", () => {
     ).toBeUndefined();
   });
 
-  it("deterministically generates all 8 distinct encounter kinds across weeks and activities", async () => {
+  it("deterministically generates all 12 distinct encounter kinds across weeks and activities", async () => {
     const seen = new Set<TouchlineEncounterKind>();
     const activities: Activity[] = [
       { type: "schoolMatch", slots: 1, description: "School fixture" },
       { type: "grassrootsTournament", slots: 1, description: "Grassroots cup" },
       { type: "youthTournament", slots: 1, description: "Showcase tournament" },
       { type: "attendMatch", slots: 1, description: "League fixture" },
+      { type: "academyTrialDay", slots: 1, description: "Trial day" },
     ];
 
     const state = await makeBaseState("touchline-variety-seed");
     if (state.finances) state.finances.balance = 1500;
-    for (let week = 1; week <= 80; week++) {
+    for (let week = 1; week <= 220; week++) {
       const weekState = { ...state, currentWeek: week };
       for (let day = 1; day <= 6; day++) {
         const activity = activities[(week + day) % activities.length]!;
@@ -90,19 +91,19 @@ describe("High-Stakes Touchline Encounters & Auto-Run Routine Days", () => {
           expect(rolledAgain?.kind).toBe(rolled.kind);
         }
       }
-      if (seen.size === 8) break;
+      if (seen.size === 12) break;
     }
 
-    expect(seen.size).toBe(8);
+    expect(seen.size).toBe(12);
   });
 
-  it("applies real permanent state mutations (hidden trait reveal, cash, trust, exposure, discovery, consequence ledger)", async () => {
+  it("applies real permanent state mutations, enforces 3-week spacing, and schedules delayed callbacks", async () => {
     const baseState = await makeBaseState("touchline-mutations-seed");
     if (baseState.finances) baseState.finances.balance = 1200;
 
     let medicalEncounter;
     let medicalState = baseState;
-    for (let week = 1; week <= 60 && !medicalEncounter; week++) {
+    for (let week = 1; week <= 160 && !medicalEncounter; week++) {
       const s = { ...baseState, currentWeek: week };
       for (let day = 1; day <= 6; day++) {
         const enc = rollTouchlineEncounterForDay({
@@ -127,7 +128,7 @@ describe("High-Stakes Touchline Encounters & Auto-Run Routine Days", () => {
     const blocked = applyTouchlineEncounterChoice(brokeState, medicalEncounter!, "private_screen");
     expect(blocked.encounter.selectedOptionId).toBeUndefined();
 
-    // Funded choice deducts £250, records observation reading for injuryProneness, and writes consequence fact
+    // Funded choice deducts £250, records observation reading for injuryProneness, writes consequence fact, and schedules a delayed callback
     const applied = applyTouchlineEncounterChoice(medicalState, medicalEncounter!, "private_screen");
     expect(applied.encounter.selectedOptionId).toBe("private_screen");
     expect(applied.encounter.outcomeSummary).toContain("-£250");
@@ -140,6 +141,21 @@ describe("High-Stakes Touchline Encounters & Auto-Run Routine Days", () => {
     expect(applied.state.consequenceState.facts[`fact:touchline:${medicalEncounter!.id}`]?.kind).toBe(
       "TouchlineEncounterOutcome",
     );
+    const decision = applied.state.consequenceState.decisions[`touchline:${medicalEncounter!.id}`];
+    expect(decision?.consequenceIds.length).toBe(1);
+    expect(applied.state.consequenceState.consequences[decision!.consequenceIds[0]!]?.tags).toContain("touchline-callback");
+
+    // Global 3-week spacing prevents another encounter 1 week later
+    const nextWeekState = { ...applied.state, currentWeek: medicalState.currentWeek + 1 };
+    for (let day = 1; day <= 6; day++) {
+      expect(
+        rollTouchlineEncounterForDay({
+          state: nextWeekState,
+          activity: { type: "youthTournament", slots: 1, description: "Tournament" },
+          dayIndex: day,
+        }),
+      ).toBeUndefined();
+    }
 
     const unresolvedDay: DayResult = {
       dayIndex: 3,

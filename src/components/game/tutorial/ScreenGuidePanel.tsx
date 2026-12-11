@@ -6,6 +6,7 @@ import { useTutorialStore } from "@/stores/tutorialStore";
 import { useGameStore } from "@/stores/gameStore";
 import { getScreenGuide } from "./screenGuides";
 import { parseConceptText } from "@/components/ui/GameTerm";
+import { CastPortrait, getMentorPortraitId } from "@/components/game/CastPortrait";
 
 // ---------------------------------------------------------------------------
 // Component
@@ -87,21 +88,6 @@ export function ScreenGuidePanel() {
     }
   }, [activeScreenGuide, currentScreen, step, closeScreenGuide]);
 
-  // ---------------------------------------------------------------------------
-  // Mentor initials
-  // ---------------------------------------------------------------------------
-
-  const initials = mentorName
-    .split(" ")
-    .map((word) => word[0])
-    .join("")
-    .slice(0, 2)
-    .toUpperCase();
-
-  // ---------------------------------------------------------------------------
-  // Render
-  // ---------------------------------------------------------------------------
-
   if (!step || activeScreenGuide !== currentScreen) return null;
 
   return (
@@ -123,12 +109,13 @@ export function ScreenGuidePanel() {
       <div className="flex items-start justify-between border-b border-zinc-800 p-4">
         <div className="flex items-center gap-3">
           {/* Mentor avatar */}
-          <div
-            aria-hidden="true"
-            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-emerald-700 text-xs font-bold text-white"
-          >
-            {initials}
-          </div>
+          <CastPortrait
+            entityId={getMentorPortraitId(mentorName)}
+            name={mentorName}
+            role="director"
+            size={36}
+            className="rounded-full"
+          />
           <div className="min-w-0">
             <p className="truncate text-xs font-semibold text-white">
               {mentorName}

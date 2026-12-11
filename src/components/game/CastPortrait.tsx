@@ -9,16 +9,20 @@ const MALE_CAST_INDICES = [2, 4, 5, 7, 9, 11, 13] as const;
 const FEMALE_CAST_INDICES = [1, 3, 6, 8, 10, 12, 14] as const;
 
 const FEMALE_FIRST_NAMES = new Set([
-  "aisha", "alice", "amara", "amina", "amira", "ana", "ananya", "anna", "beatriz", "camila",
-  "carmen", "catherine", "charlotte", "chloe", "claire", "clara", "deepa", "elena", "elisa",
-  "emily", "emma", "esther", "eva", "fatima", "fiona", "freya", "gabriela", "grace", "hannah",
-  "helen", "ines", "ingrid", "irene", "isabel", "isabella", "jessica", "julia", "karen",
-  "kate", "katrin", "kavita", "keiko", "laila", "laura", "layla", "leah", "lena", "lily",
-  "lisa", "louise", "lucia", "lucy", "lydia", "maria", "marie", "marta", "maya", "mei",
-  "melanie", "mia", "mina", "miriam", "nadia", "naomi", "natalie", "nina", "nora", "olivia",
-  "paula", "priya", "rachel", "rania", "rebecca", "rosa", "ruth", "samira", "sara", "sarah",
-  "sofia", "sophia", "sophie", "stella", "sunita", "susan", "tara", "tessa", "valeria",
-  "vanessa", "victoria", "yasmin", "yuki", "zara", "zoe",
+  "aisha", "alice", "amara", "amina", "amira", "ana", "ananya", "ann", "anna", "anne", "barbara",
+  "beatriz", "camila", "carmen", "carol", "caroline", "catherine", "charlotte", "chloe", "claire",
+  "clara", "deepa", "diana", "diane", "eleanor", "elena", "elisa", "elizabeth", "emily", "emma",
+  "esther", "eva", "evelyn", "fatima", "fiona", "frances", "freya", "gabriela", "georgia", "grace",
+  "hannah", "harriet", "helen", "helena", "imogen", "ines", "ingrid", "irene", "isabel", "isabella",
+  "jane", "janet", "jennifer", "jessica", "joanne", "josephine", "judith", "julia", "karen", "kate",
+  "katherine", "kathleen", "katrin", "kavita", "keiko", "laila", "laura", "lauren", "layla", "leah",
+  "lena", "lily", "linda", "lisa", "louise", "lucia", "lucy", "lydia", "maggie", "margaret",
+  "maria", "marie", "marta", "martha", "mary", "maya", "megan", "mei", "melanie", "mia", "mina",
+  "miriam", "molly", "nadia", "naomi", "natalie", "nicola", "nina", "nora", "olivia", "patricia",
+  "paula", "pauline", "penelope", "priya", "rachel", "rania", "rebecca", "rosa", "rose", "ruth",
+  "sally", "samantha", "samira", "sara", "sarah", "sharon", "simone", "sofia", "sophia", "sophie",
+  "stella", "stephanie", "sunita", "susan", "sylvia", "tara", "tessa", "theresa", "valeria",
+  "valerie", "vanessa", "veronica", "victoria", "wendy", "yasmin", "yuki", "zara", "zoe",
 ]);
 
 const NEUTRAL_FIRST_NAMES = new Set([
@@ -26,6 +30,17 @@ const NEUTRAL_FIRST_NAMES = new Set([
   "jordan", "jules", "kelly", "kim", "morgan", "quinn", "reese", "riley", "robin", "rowan",
   "sage", "sam", "sasha", "taylor",
 ]);
+
+/** Canonical portrait pins for recurring story mentors so they always match gender & identity. */
+const PINNED_CAST_PORTRAIT_INDICES: Readonly<Record<string, number>> = {
+  "mentor:tommy-reyes": 5,
+  "mentor:margaret-chen": 6,
+};
+
+export function getMentorPortraitId(mentorName: string): string {
+  const slug = mentorName.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+  return `mentor:${slug || "guide"}`;
+}
 
 export type CastPortraitRole = "contact" | "rival" | "director";
 
@@ -51,6 +66,10 @@ export function getCastPortraitPath(
   role: CastPortraitRole = "contact",
   name?: string,
 ): string {
+  const pinned = PINNED_CAST_PORTRAIT_INDICES[entityId];
+  if (pinned) {
+    return `/images/portraits/cast/cast-${String(pinned).padStart(2, "0")}.webp`;
+  }
   const hash = stableHash(`${role}:${entityId}`);
   const first = name?.trim().split(/\s+/)[0]?.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
   let index: number;

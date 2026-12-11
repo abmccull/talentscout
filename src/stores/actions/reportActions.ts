@@ -755,6 +755,33 @@ export function createReportActions(get: GetState, set: SetState) {
             relatedEntityType: "player" as const,
           };
         }
+      } else if (
+        isFirstProfessionalReport &&
+        gameState.scout.primarySpecialization === "youth" &&
+        gameState.scout.careerPath === "club" &&
+        gameState.scout.currentClubId &&
+        !isPass &&
+        scoredReport.conviction !== "note" &&
+        scoredReport.qualityScore >= 55 &&
+        scoredReport.caseId
+      ) {
+        const clubId = gameState.scout.currentClubId;
+        employerDelivery = {
+          id: `employer-recommendation:${clubId}:${scoredReport.id}`,
+          caseId: scoredReport.caseId,
+          reportId: scoredReport.id,
+          clubId,
+          channel: "employerRecommendation",
+          status: "delivered",
+          deliveredSeason: gameState.currentSeason,
+          deliveredWeek: gameState.currentWeek,
+        };
+        if (scoredReport.qualityScore >= 65) {
+          updatedScoutAfterResponse = {
+            ...updatedScoutAfterResponse,
+            clubTrust: Math.min(100, updatedScoutAfterResponse.clubTrust + 1),
+          };
+        }
       }
 
       // Data scout: auto-generate prediction when submitting strong-conviction reports

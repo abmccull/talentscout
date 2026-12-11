@@ -25,6 +25,7 @@ import {
 import { getCareerSeasonOrdinal } from "@/engine/career/legacy";
 import { createStakeholderProfileRegistry } from "@/engine/consequences/stakeholderProfiles";
 import { reconcileInboxActionRequirements } from "@/engine/world/inboxActionAuthority";
+import { narrativeEventCopyKey } from "@/engine/events/narrativeTruth";
 import { clearTerminalNarrativeInboxActions } from "./narrativeInboxState";
 
 /** Return narrative age for the bounded ten-week retention window. */
@@ -82,16 +83,30 @@ function pruneAcknowledgedNarratives(state: GameState): GameState {
     state.fixtures,
     Math.max(1, state.currentSeason - 1),
   );
-  return {
-    ...state,
-    narrativeEvents: state.narrativeEvents.filter((event) =>
-      !event.acknowledged
+  const kept: NarrativeEvent[] = [];
+  const prunedKeys: string[] = [];
+  for (const event of state.narrativeEvents) {
+    const retain = !event.acknowledged
       || getNarrativeRetentionAge(
         event,
         { season: state.currentSeason, week: state.currentWeek },
         previousSeasonLength,
-      ) < 10
-    ),
+      ) < 10;
+    if (retain) {
+      kept.push(event);
+    } else {
+      prunedKeys.push(narrativeEventCopyKey(event));
+    }
+  }
+  if (prunedKeys.length === 0) return state;
+  const existingKeys = state.eventDirector?.firedNarrativeCopyKeys ?? [];
+  const mergedKeys = [...new Set([...existingKeys, ...prunedKeys])].slice(-250);
+  return {
+    ...state,
+    narrativeEvents: kept,
+    eventDirector: state.eventDirector
+      ? { ...state.eventDirector, firedNarrativeCopyKeys: mergedKeys }
+      : state.eventDirector,
   };
 }
 

@@ -285,7 +285,15 @@ function factEffect(input: {
   at: GameDate;
   stage: "opening" | "reckoning" | "callback";
   branch?: "favorable" | "costly";
+  reputationDelta?: number;
 }): ConsequenceEffect {
+  const summary = input.stage === "opening"
+    ? `${input.definition.title}: you committed to “${input.option.label}”, setting the terms of the closing chapter of your career.`
+    : input.stage === "reckoning"
+      ? `${input.definition.title}: initial fallout from “${input.option.label}” surfaced across your stakeholders.`
+      : input.branch === "favorable"
+        ? `${input.definition.title}: “${input.option.label}” was vindicated in the long run and elevated your legacy.`
+        : `${input.definition.title}: “${input.option.label}” carried a lasting reputational cost that settled on your record.`;
   return {
     id: `effect:${input.prefix}:fact`,
     type: "recordFact",
@@ -295,8 +303,11 @@ function factEffect(input: {
       subject: { kind: "lateCareerDilemma", id: input.definition.id },
       value: {
         optionId: input.option.id,
+        optionLabel: input.option.label,
         stage: input.stage,
         branch: input.branch ?? null,
+        summary,
+        ...(input.reputationDelta !== undefined ? { reputationDelta: input.reputationDelta } : {}),
         immediateOutcomeTags: [...input.option.immediateOutcomeTags],
         delayedOutcomeTags: [...input.option.delayedOutcomeTags],
         recoveryTags: [...input.option.recoveryTags],
@@ -365,13 +376,22 @@ function buildDecisionOption(input: {
       stage: "callback",
     }),
   );
+  const callbackMetric = branch === "favorable" ? profile.favorable : profile.costly;
 
   return {
     id: option.id,
     label: option.label,
     knownTradeoffs: [...option.knownTradeoffs],
     immediateEffects: [
-      factEffect({ prefix: immediatePrefix, decisionId, definition, option, at: offeredAt, stage: "opening" }),
+      factEffect({
+        prefix: immediatePrefix,
+        decisionId,
+        definition,
+        option,
+        at: offeredAt,
+        stage: "opening",
+        reputationDelta: profile.immediate.reputation,
+      }),
       ...metricEffects(immediatePrefix, profile.immediate),
       ...immediateStakeholderEffects,
       {
@@ -396,7 +416,15 @@ function buildDecisionOption(input: {
         id: "reckoning",
         dueAt: reckoningAt,
         effects: [
-          factEffect({ prefix: `${decisionId}:${option.id}:reckoning`, decisionId, definition, option, at: reckoningAt, stage: "reckoning" }),
+          factEffect({
+            prefix: `${decisionId}:${option.id}:reckoning`,
+            decisionId,
+            definition,
+            option,
+            at: reckoningAt,
+            stage: "reckoning",
+            reputationDelta: profile.reckoning.reputation,
+          }),
           ...metricEffects(`${decisionId}:${option.id}:reckoning`, profile.reckoning),
         ],
         tags: ["lateCareerDilemma", definition.id, option.id, "reckoning"],
@@ -405,8 +433,17 @@ function buildDecisionOption(input: {
         id: "callback",
         dueAt: callbackAt,
         effects: [
-          factEffect({ prefix: callbackPrefix, decisionId, definition, option, at: callbackAt, stage: "callback", branch }),
-          ...metricEffects(callbackPrefix, branch === "favorable" ? profile.favorable : profile.costly),
+          factEffect({
+            prefix: callbackPrefix,
+            decisionId,
+            definition,
+            option,
+            at: callbackAt,
+            stage: "callback",
+            branch,
+            reputationDelta: callbackMetric.reputation,
+          }),
+          ...metricEffects(callbackPrefix, callbackMetric),
           ...callbackStakeholderEffects,
           {
             id: `effect:${callbackPrefix}:obligation`,
