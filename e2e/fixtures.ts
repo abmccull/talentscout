@@ -75,6 +75,20 @@ export class GamePage {
   }
 
   private async resolveWeekSimulationInteraction(): Promise<boolean> {
+    const storyRegion = this.page.getByRole("region", { name: /Today.s story and decision/i });
+    const touchlineEncounter = storyRegion
+      .getByRole("region")
+      .filter({ hasText: /Touchline Encounter/i })
+      .first();
+    if (await touchlineEncounter.isVisible().catch(() => false)) {
+      const encounterChoice = touchlineEncounter.locator("button:not(:disabled)").first();
+      if (await encounterChoice.isVisible().catch(() => false)) {
+        await encounterChoice.click();
+        await this.page.waitForTimeout(150);
+        return false;
+      }
+    }
+
     const choiceRegion = this.page.getByRole("region", { name: "Your call", exact: true });
     if (!(await choiceRegion.isVisible({ timeout: 1_000 }).catch(() => false))) {
       return true;
@@ -270,9 +284,52 @@ export class GamePage {
       expectedScreen = "dashboard",
     } = config;
 
+    const skipSplash = this.page.getByRole("button", { name: /Skip intro|Skip/i });
+    if (await skipSplash.isVisible({ timeout: 500 }).catch(() => false)) {
+      await skipSplash.click();
+    }
+
     if ((await this.getCurrentScreen()) === "mainMenu") {
-      await this.page.locator(SELECTORS.newGameButton).first().click();
+      const customSetup = this.page.getByRole("button", { name: "Custom Setup", exact: true });
+      if (await customSetup.isVisible({ timeout: 1_000 }).catch(() => false)) {
+        await customSetup.click();
+      } else {
+        await this.page.locator(SELECTORS.newGameButton).first().click();
+      }
       await this.page.waitForTimeout(500);
+    }
+
+    const customizeFirst = this.page.getByRole("button", { name: /Customize scout first/i });
+    if (await customizeFirst.isVisible({ timeout: 500 }).catch(() => false)) {
+      await customizeFirst.click();
+      await this.page.waitForTimeout(300);
+    }
+
+    const scoutNameInput = this.page.getByRole("textbox", { name: "Scout Name" });
+    if (await scoutNameInput.isVisible({ timeout: 2_000 }).catch(() => false)) {
+      await scoutNameInput.fill(`${firstName} ${lastName}`.trim());
+      const advancedSummary = this.page.locator("summary").filter({ hasText: /Advanced & Veteran Options/i });
+      if (await advancedSummary.isVisible({ timeout: 1_000 }).catch(() => false)) {
+        await advancedSummary.click();
+        if (expectedScreen === "dashboard") {
+          const deskRadio = this.page.getByRole("radio", { name: /Plan the week yourself/i });
+          const skipMatchCheckbox = this.page.getByLabel(/Skip opening match and start at the Desk/i);
+          if (await deskRadio.isVisible({ timeout: 500 }).catch(() => false)) {
+            await deskRadio.evaluate((input: HTMLInputElement) => input.click());
+          } else if (await skipMatchCheckbox.isVisible({ timeout: 500 }).catch(() => false)) {
+            await skipMatchCheckbox.check();
+          }
+        }
+        if (worldSeed) {
+          await this.page.locator("#custom-seed").fill(worldSeed);
+        }
+      }
+      await this.page
+        .getByRole("button", { name: /Open Scouting Desk|Follow the New Lead|Start My Career/i })
+        .click();
+      await this.waitForScreen(expectedScreen, 30_000);
+      await dismissTutorials(this.page);
+      return;
     }
 
     await this.page
@@ -525,7 +582,7 @@ export class GamePage {
       strongRecommend: "Strong Recommend",
       tablePound: "Table Pound",
     };
-    await this.page.getByRole("heading", { name: "Write Scouting Report" }).waitFor({
+    await this.page.getByRole("heading", { name: /Write Scouting Report|File Your First Report/i }).waitFor({
       state: "visible",
       timeout: 15_000,
     });
@@ -666,13 +723,22 @@ export class GamePage {
     if (await field.isVisible()) {
       const begin = field.getByTestId("fieldwork-begin");
       if (await begin.isVisible()) await begin.click();
-      const mark = field.getByTestId("fieldwork-mark");
-      if (await mark.isVisible() && await mark.isEnabled()) await mark.click();
-      else if (await field.getByTestId("fieldwork-focus").isVisible()) {
-        const publiclyNamed = await field.getByTestId("fieldwork-focus").locator("option").allTextContents();
-        if (publiclyNamed.some(name => name.includes(" · "))) await markNamedFieldAccount(this.page);
+      const strength = field.getByTestId("verdict-strength");
+      if (await strength.isVisible().catch(() => false)) {
+        await strength.click();
+        const skill = field.locator('[data-testid^="skill-chip-"]').first();
+        if (await skill.isVisible().catch(() => false)) await skill.click();
+        const mark = field.getByTestId("fieldwork-mark");
+        if (await mark.isVisible().catch(() => false)) await mark.click();
       }
-      await field.getByTestId("fieldwork-finish").click();
+      const finish = field.getByTestId("fieldwork-finish");
+      if (await finish.waitFor({ state: "visible", timeout: 2_000 }).then(() => true).catch(() => false)) {
+        await finish.click();
+      }
+      const debriefConfirm = this.page.getByTestId("fieldwork-debrief-confirm");
+      if (await debriefConfirm.waitFor({ state: "visible", timeout: 2_000 }).then(() => true).catch(() => false)) {
+        await debriefConfirm.click();
+      }
       return;
     }
     await beginObservation.click();

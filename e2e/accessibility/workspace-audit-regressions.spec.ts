@@ -72,14 +72,27 @@ test("expanded opening mentor occupies a separate row from the evidence", async 
   await page.setViewportSize({ width: 1280, height: 720 });
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/play");
-  await page.getByRole("button", { name: "Start Youth Scout Career", exact: true }).click();
-  await page.locator("#scout-first-name").fill("Casey");
-  await page.locator("#scout-last-name").fill("Morgan");
-  await page.getByRole("button", { name: /Projection Specialist/ }).click();
-  await page.getByRole("button", { name: "Take the call", exact: true }).click();
-  await page.getByTestId("fieldwork-begin").click();
+  const skip = page.getByRole("button", { name: /Skip intro|Skip/i });
+  if (await skip.isVisible({ timeout: 1_500 }).catch(() => false)) {
+    await skip.click();
+  }
+  await page.getByRole("button", { name: "Custom Setup", exact: true }).click();
+  await page.getByRole("textbox", { name: "Scout Name" }).fill("Casey Morgan");
+  await page.getByRole("button", { name: /Follow the New Lead|Start My Career/i }).click();
+  await gamePage.waitForScreen("observation", 60_000);
+  const begin = page.getByTestId("fieldwork-begin");
+  if (await begin.isVisible({ timeout: 2_000 }).catch(() => false)) {
+    await begin.click();
+  }
   await markNamedFieldAccount(page);
-  await page.getByTestId("fieldwork-finish").click();
+  const finish = page.getByTestId("fieldwork-finish");
+  if (await finish.isVisible({ timeout: 2_000 }).catch(() => false)) {
+    await finish.click();
+  }
+  const debriefConfirm = page.getByTestId("fieldwork-debrief-confirm");
+  if (await debriefConfirm.isVisible({ timeout: 2_000 }).catch(() => false)) {
+    await debriefConfirm.click();
+  }
   await gamePage.waitForScreen("openingDiscovery");
   const evidence = page.getByTestId("opening-discovery");
   const panel = page.getByRole("complementary", { name: /^Mentor:/ });

@@ -25,6 +25,7 @@ import type { ObservationSession } from "@/engine/observation/types";
 import { isOpeningDiscoverySession } from "@/engine/youth/openingCase";
 import { findTouchlineEncounter } from "@/engine/rivals/touchlineEncounter";
 import { fieldAreaLabels, isFieldArea, openingFieldArea } from "@/engine/fieldwork/areas";
+import { interpretationsForFieldFact } from "@/engine/fieldwork/account";
 import { witnessedReturnQuestion } from "@/engine/fieldwork/returnQuestion";
 import { WATCH_QUESTIONS } from "@/engine/observation/footballCase";
 import {
@@ -318,7 +319,14 @@ export function FieldVisitReader({ session }: { session: ObservationSession }) {
       if (filed) {
         const verdictToSave: EyeTestMark["reaction"] = selectedVerdict ?? "interesting";
         const skillToSave = selectedSkill ?? undefined;
-        const chosenInterp = classificationForSkill(skillToSave);
+        const supportedInterps = interpretationsForFieldFact(fact);
+        const skillInterp = classificationForSkill(skillToSave);
+        const chosenInterp =
+          verdictToSave === "interesting"
+            ? "noConclusion"
+            : skillToSave && supportedInterps.includes(skillInterp)
+              ? skillInterp
+              : supportedInterps[0] ?? skillInterp;
         const verdictPrefix =
           verdictToSave === "promising"
             ? "+ Strength"
@@ -328,27 +336,36 @@ export function FieldVisitReader({ session }: { session: ObservationSession }) {
         const autoNote =
           note.trim()
           || (skillToSave ? `${verdictPrefix}: ${skillLabel(skillToSave)}` : verdictPrefix);
-        store().addFieldReading(fact.factId, {
-          comparedPrediction,
-          reaction: verdictToSave,
-          interpretation: chosenInterp,
-          taggedAttribute: skillToSave,
-          clipOutcome: tacticalClip?.actualResolution,
-          clipTestedAttribute: tacticalClip?.testedAttribute,
-          clipSummary: tacticalClip
-            ? [tacticalClip.action, tacticalClip.outcome].filter(Boolean).join(" ")
-            : undefined,
-          note: autoNote,
-          nextTest,
-        });
+        if (
+          store().addFieldReading(fact.factId, {
+            comparedPrediction,
+            reaction: verdictToSave,
+            interpretation: chosenInterp,
+            taggedAttribute: skillToSave,
+            clipOutcome: tacticalClip?.actualResolution,
+            clipTestedAttribute: tacticalClip?.testedAttribute,
+            clipSummary: tacticalClip
+              ? [tacticalClip.action, tacticalClip.outcome].filter(Boolean).join(" ")
+              : undefined,
+            note: autoNote,
+            nextTest,
+          })
+        ) {
+          setMessage("Call saved to notebook.");
+        }
       } else {
         moveFocusAfterMark.current = false;
       }
     }
 
-    if (encounter) return;
+    const liveState = store().gameState;
+    const liveSession = store().activeSession;
+    const liveEncounter =
+      liveState && liveSession
+        ? findTouchlineEncounter(liveState, liveSession)
+        : encounter;
+    if (liveEncounter) return;
     if (!last) {
-      setMessage("");
       store().advanceSessionPhase();
     } else {
       leave();
@@ -371,7 +388,7 @@ export function FieldVisitReader({ session }: { session: ObservationSession }) {
     </div>
   ) : null;
 
-  const venueName = (ground?.groundName ?? "Meadow Park").toUpperCase();
+  const venueName = ground?.groundName ?? "Meadow Park";
   const totalPassages = Math.max(1, session.phases.length);
   const clockLabel = fact ? `${String(fact.minute).padStart(2, "0")}:00` : "KICK-OFF";
 
@@ -466,7 +483,7 @@ export function FieldVisitReader({ session }: { session: ObservationSession }) {
         <div className="relative z-10 mx-auto w-full max-w-2xl space-y-4 px-4 sm:px-6">
           <div className="text-center">
             <p className="dossier-eyebrow">Full-Time Touchline Debrief</p>
-            <h1 className="mt-1 text-2xl font-extrabold tracking-tight text-white sm:text-3xl">
+            <h1 className="mt-1 text-2xl font-extrabold uppercase tracking-tight text-white sm:text-3xl">
               {venueName}
             </h1>
             <p className="mt-1 text-xs text-[var(--muted-foreground)]">
@@ -655,9 +672,16 @@ export function FieldVisitReader({ session }: { session: ObservationSession }) {
         {/* Non-Truncating Venue + Passage Pill + Clock Header */}
         <header data-testid="fieldwork-ground" className="mb-2.5">
           <div className="flex items-center justify-between gap-2">
-            <h1 className="min-w-0 truncate text-sm font-extrabold tracking-tight text-white sm:text-xl">
-              {venueName}
-            </h1>
+            <div className="min-w-0">
+              <h1 className="truncate text-sm font-extrabold uppercase tracking-tight text-white sm:text-xl">
+                {venueName}
+              </h1>
+              {ground?.pitchName && (
+                <p className="truncate text-[0.6875rem] font-medium text-[#9eb2a4]">
+                  {ground.pitchName}
+                </p>
+              )}
+            </div>
             <div className="flex shrink-0 items-center gap-2">
               {!setup && (
                 <span className="whitespace-nowrap rounded-full border border-[var(--accent)]/40 bg-[var(--accent)]/12 px-2.5 py-0.5 text-xs font-extrabold tracking-[0.06em] text-[#f0d39a] tabular-nums">
@@ -771,7 +795,11 @@ export function FieldVisitReader({ session }: { session: ObservationSession }) {
                 <div className="atelier-card p-3 sm:p-5">
                   <div className="flex flex-wrap items-center justify-between gap-1.5">
                     <div className="min-w-0 flex flex-wrap items-center gap-1.5">
-                      <p className="text-xs font-extrabold uppercase tracking-[0.1em] text-[var(--accent)]">
+                      <p
+                        data-testid="fieldwork-subject-heading"
+                        data-subject-label={fact.subject?.label ?? ""}
+                        className="text-xs font-extrabold uppercase tracking-[0.1em] text-[var(--accent)]"
+                      >
                         {tacticalClip
                           ? `${tacticalClip.actorName} · ${tacticalClip.playingRole} · ${fact.minute}′`
                           : `${fact.subject?.label ?? "Passage Update"} · ${fact.minute}′`}
@@ -819,7 +847,7 @@ export function FieldVisitReader({ session }: { session: ObservationSession }) {
 
                   {/* Named 3-Beat Play Breakdown (Setup -> Action -> Outcome) */}
                   {tacticalClip ? (
-                    <div className="mt-2.5 space-y-1.5 text-sm leading-snug">
+                    <div className="mt-2.5 space-y-1.5 text-sm leading-snug" data-testid="fieldwork-clip-body">
                       <p
                         className={`transition-colors ${
                           activeBeat === 1 ? "text-white" : "text-[#b6c5b9]"
@@ -828,6 +856,7 @@ export function FieldVisitReader({ session }: { session: ObservationSession }) {
                         {tacticalClip.setup}
                       </p>
                       <p
+                        data-testid="fieldwork-clip-action"
                         className={`font-semibold transition-colors ${
                           activeBeat === 2 ? "text-[#f5e1b3]" : "text-white"
                         }`}
@@ -1045,7 +1074,7 @@ export function FieldVisitReader({ session }: { session: ObservationSession }) {
                             : "fieldwork-next"
                       }
                       onClick={handlePrimaryAction}
-                      className={`flex min-h-[52px] w-full items-center justify-center gap-2 rounded-2xl px-6 text-sm font-extrabold uppercase tracking-[0.05em] transition ${ctaStyles}`}
+                      className={`scroll-my-4 flex min-h-[52px] w-full items-center justify-center gap-2 rounded-2xl px-6 text-sm font-extrabold uppercase tracking-[0.05em] transition ${ctaStyles}`}
                     >
                       {hasNewCallReady ? (
                         effectiveVerdict === "concerning" ? (
@@ -1381,7 +1410,7 @@ export function FieldVisitReader({ session }: { session: ObservationSession }) {
                 )}
 
                 <Button
-                  className="mt-4 w-full"
+                  className="scroll-my-4 mt-4 w-full"
                   data-testid="fieldwork-finish"
                   data-tutorial-id="fieldwork-finish"
                   variant={last ? "default" : "outline"}

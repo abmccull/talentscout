@@ -611,17 +611,18 @@ export function GameLayout({
           >
             <Menu size={19} aria-hidden="true" />
           </button>
+          {!guidedSessionActive && <ScreenHelpButton placement="mobileHeader" />}
         </div>
-        <div className="min-w-0 text-center">
+        <div className="min-w-0 overflow-hidden text-center">
           <p className="truncate text-[0.6875rem] font-bold uppercase tracking-[0.16em] text-[var(--accent)]">
             TalentScout
           </p>
-          <div className="mt-0.5 flex items-center justify-center gap-1.5">
+          <div className="mt-0.5 flex min-w-0 items-center justify-center gap-1.5">
             <p className="truncate whitespace-nowrap text-sm font-extrabold tracking-tight text-white">
               {activeWorkspaceLabel}
             </p>
             <span
-              className="shrink-0 rounded-full border border-[var(--accent)]/35 bg-[var(--accent)]/12 px-2 py-0.5 text-[0.6875rem] font-bold text-[#f0d39a] tabular-nums"
+              className="hidden shrink-0 rounded-full border border-[var(--accent)]/35 bg-[var(--accent)]/12 px-2 py-0.5 text-[0.6875rem] font-bold text-[#f0d39a] tabular-nums min-[350px]:inline-block"
               aria-label={`Season ${currentSeason}, Week ${currentWeek}`}
             >
               S{currentSeason} · W{currentWeek}
@@ -646,7 +647,6 @@ export function GameLayout({
               <ScoutAvatar avatarId={scoutAvatarId} size={32} />
             </button>
           )}
-          {!guidedSessionActive && !showMobileCareerAvatar && <ScreenHelpButton placement="mobileHeader" />}
           {showInboxChrome && (
           <button
             onClick={() => handleNavClick("inbox")}
@@ -917,7 +917,7 @@ export function GameLayout({
         id="game-main"
         ref={mainRef}
         tabIndex={-1}
-        className={`relative z-10 min-w-0 flex-1 overflow-x-clip bg-transparent focus:outline-none lg:overflow-auto ${
+        className={`relative min-w-0 flex-1 overflow-x-clip bg-transparent focus:outline-none lg:overflow-auto ${
           watchChrome
             ? "pt-[calc(3.25rem+var(--safe-top,env(safe-area-inset-top)))]"
             : `game-mobile-safe-scroll ${useYouthEarlyAccessNav ? "pb-[var(--game-mobile-nav-clearance,calc(78px+var(--safe-bottom,env(safe-area-inset-bottom))))] md:pb-0" : ""}`

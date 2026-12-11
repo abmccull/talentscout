@@ -105,7 +105,7 @@ test("standing instructions settle the same fixture that a personal visit interr
     await page.screenshot({ path: testInfo.outputPath("player-review-evidence.png") });
 
     await player.getByRole("region", { name: "Current scouting judgment" })
-      .getByRole("button", { name: "Write the report", exact: true }).click();
+      .getByRole("button", { name: /^(File Report|Write the report)$/i }).click();
     const writer = page.locator('[data-game-screen="reportWriter"]');
     await expect(writer.getByRole("heading", { name: "Write Scouting Report", exact: true })).toBeVisible();
     await expect(writer.locator("header").getByText(subject, { exact: true })).toBeVisible();

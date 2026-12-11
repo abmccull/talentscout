@@ -294,7 +294,7 @@ test.describe("World archive comparisons", () => {
     // Reopen from the narrow, short layout. A clipped map can otherwise hide
     // overlapping actions without ever growing the document scroll width.
     await gamePage.page.setViewportSize({ width: 320, height: 568 });
-    const outlook = gamePage.page.getByRole("button", { name: "World outlook", exact: true });
+    const outlook = gamePage.page.getByRole("button", { name: /^World outlook$/i });
     const destination = gamePage.page.getByRole("button", { name: /^Choose a scouting destination/ });
     for (const trigger of [outlook, archiveTrigger, destination]) {
       await expect.poll(() => trigger.evaluate((element) => {

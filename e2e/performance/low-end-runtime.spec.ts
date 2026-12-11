@@ -103,11 +103,12 @@ async function measureSettledWeekAdvance(page: Page): Promise<{
       const renderedScreen = document.querySelector(
         `[data-game-screen="${rootState.currentScreen}"]`,
       );
-      const headerCommitted = state && [...document.querySelectorAll("header p, aside p")]
+      const headerCommitted = state && [...document.querySelectorAll("header p, header span, aside p")]
         .some((element) => {
           const label = element.textContent ?? "";
-          return label.includes(`Week ${state.currentWeek}`)
-            && label.includes(`Season ${state.currentSeason}`);
+          const hasWeek = label.includes(`Week ${state.currentWeek}`) || label.includes(`W${state.currentWeek}`);
+          const hasSeason = label.includes(`Season ${state.currentSeason}`) || label.includes(`S${state.currentSeason}`);
+          return hasWeek && hasSeason;
         });
       const loading = [...document.querySelectorAll<HTMLElement>('[role="status"]')]
         .some((element) => element.textContent?.startsWith("Loading workspace"));

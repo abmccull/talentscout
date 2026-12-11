@@ -15,7 +15,7 @@ async function createSubmittedYouthReport(gamePage: GamePage) {
   await gamePage.scheduleActivityByLabel("School Match", "Mon");
   await gamePage.advanceCanonicalWeek({ launchLiveSession: true });
   await gamePage.openFirstYouthPlayerProfile();
-  await gamePage.page.getByRole("button", { name: "Write the report", exact: true }).click();
+  await gamePage.page.getByRole("button", { name: /^(File Report|Write the report)$/i }).click();
   await gamePage.waitForScreen("reportWriter");
   await gamePage.submitCurrentReportViaUI("recommend");
   await gamePage.waitForScreen("reportHistory");

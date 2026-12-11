@@ -42,16 +42,26 @@ async function openAssessmentStep(page: Page, step: string) {
 test("a real observed Pass for now survives autosave and reload without recruitment or rewards", async ({ page, gamePage }, testInfo) => {
   test.setTimeout(180_000);
   await page.goto("/play", { waitUntil: "domcontentloaded" });
-  await page.getByRole("button", { name: "Start Youth Scout Career", exact: true }).click();
-  await page.locator("#scout-first-name").fill("Casey");
-  await page.locator("#scout-last-name").fill("Pass");
-  await page.getByRole("radio", { name: /^Start without the guide/ }).locator("..").click();
-  await page.getByRole("button", { name: /Projection Specialist/ }).click();
-  await page.getByRole("button", { name: "Take the call", exact: true }).click();
+  const skip = page.getByRole("button", { name: /Skip intro|Skip/i });
+  if (await skip.waitFor({ state: "visible", timeout: 1_500 }).then(() => true).catch(() => false)) {
+    await skip.click();
+  }
+  await page.getByRole("button", { name: "Custom Setup", exact: true }).click();
+  await page.getByRole("textbox", { name: "Scout Name" }).fill("Casey Pass");
+  const advanced = page.locator("summary").filter({ hasText: /Advanced & Veteran Options/i });
+  await advanced.click();
+  const noGuide = page.getByRole("radio", { name: /^Start without the guide/ });
+  if (await noGuide.waitFor({ state: "visible", timeout: 1_500 }).then(() => true).catch(() => false)) {
+    await noGuide.locator("..").click();
+  }
+  await page.getByRole("button", { name: /Follow the New Lead|Start My Career/i }).click();
   await gamePage.waitForScreen("observation", 60_000);
 
-  // Earn the evidence through the existing opening UI, without modifying the session.
-  await page.getByRole("button", { name: "Watch the match", exact: true }).click();
+  // Earn the evidence through the live touchline UI, without modifying the session.
+  const beginBtn = page.getByTestId("fieldwork-begin");
+  if (await beginBtn.waitFor({ state: "visible", timeout: 5_000 }).then(() => true).catch(() => false)) {
+    await beginBtn.click();
+  }
   await saveFilmMark(page);
   await finishFilmWatch(page, "challenge");
   await fileFilmReflection(page);
@@ -72,7 +82,7 @@ test("a real observed Pass for now survives autosave and reload without recruitm
   await page.getByRole("group", { name: "Recommended action" }).getByRole("radio", { name: /^Pass for now/ }).locator("..").click();
   await openAssessmentStep(page, "Confidence");
   await page.getByRole("group", { name: "Confidence", exact: true }).getByRole("radio", { name: /^Tentative/ }).locator("..").click();
-  await expect(page.getByText("5 / 5 decisions", { exact: true })).toBeVisible();
+  await expect(page.getByText(/^5\s*\/\s*5\s*(Ready|decisions)$/i)).toBeVisible();
   const file = page.getByRole("button", { name: "File initial assessment", exact: true });
   await expect(file).toBeEnabled();
   await file.click();

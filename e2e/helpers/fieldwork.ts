@@ -1,33 +1,44 @@
-import { expect, type Page } from "@playwright/test";
+import { type Page } from "@playwright/test";
 
 /** Use the public lineup and observed account, without reading the unrevealed fixture from the test bridge. */
 export async function markNamedFieldAccount(page: Page, nextTest?: string) {
   const reader = page.getByTestId("fieldwork-reader");
-  const mark = reader.getByTestId("fieldwork-mark");
   for (let step = 0; step < 32; step++) {
-    const title = (await reader.locator("article h2").innerText()).trim();
-    if (await mark.isVisible() && !/^(Home|Away) \d+$/.test(title)) {
-      const account = (await reader.locator("article > p").nth(1).innerText()).trim();
-      await mark.focus();
-      await page.keyboard.press("Enter");
-      await expect(mark).toBeDisabled();
-      if (nextTest) {
-        await reader.getByText("Add your reading", { exact:true }).click();
-        await reader.getByLabel("What would you test next?").fill(nextTest);
-        await reader.getByRole("button",{name:"Save reading"}).click();
+    const subjectHeading = reader.getByTestId("fieldwork-subject-heading");
+    const rawSubject =
+      (await subjectHeading.getAttribute("data-subject-label").catch(() => null))
+      || (await subjectHeading.innerText().catch(() => "")).trim();
+    const isUnnamed = /^(Home|Away)\s+#?\d+$/i.test(rawSubject.split("·")[0]?.trim() ?? "");
+    const strengthBtn = reader.getByTestId("verdict-strength");
+
+    if (rawSubject && !isUnnamed && await strengthBtn.isVisible().catch(() => false)) {
+      const account = (
+        await reader.getByTestId("fieldwork-clip-action").innerText().catch(() => "")
+      ).trim();
+      await strengthBtn.click();
+      const firstSkill = reader.locator('[data-testid^="skill-chip-"]').first();
+      if (await firstSkill.isVisible().catch(() => false)) {
+        await firstSkill.click();
       }
-      return { name:title.split(" · ")[0], account };
+      if (nextTest) {
+        const detailsSummary = reader.locator("summary").filter({ hasText: /Detailed Note/i });
+        if (await detailsSummary.isVisible().catch(() => false)) {
+          await detailsSummary.click();
+          const testInput = reader.getByLabel(/What to test next watch/i);
+          if (await testInput.isVisible().catch(() => false)) {
+            await testInput.fill(nextTest);
+          }
+        }
+      }
+      const mark = reader.getByTestId("fieldwork-mark");
+      await mark.click();
+      return { name: rawSubject.split("·")[0]!.trim(), account };
     }
-    const focus = reader.getByTestId("fieldwork-focus");
-    if (await focus.isVisible()) {
-      const options = await focus.locator("option").evaluateAll(nodes => nodes.map(n => ({value:(n as HTMLOptionElement).value,text:n.textContent ?? ""})));
-      const known = options.find(o => /^\d+$/.test(o.value) && !/^(Home|Away) \d+$/.test(o.text));
-      if (known) await focus.selectOption(known.value);
-    }
-    const stay = reader.getByRole("button",{name:"Stay and watch",exact:true});
-    if (await stay.isVisible()) await stay.click();
+
+    const stay = reader.getByRole("button", { name: "Stay and watch", exact: true });
+    if (await stay.isVisible().catch(() => false)) await stay.click();
     const next = reader.getByTestId("fieldwork-next");
-    if (!await next.isVisible()) break;
+    if (!await next.isVisible().catch(() => false)) break;
     await next.click();
   }
   throw new Error("No named firsthand account was available in the opening assignment");

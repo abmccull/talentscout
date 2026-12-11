@@ -3,7 +3,6 @@ import type { Page } from "@playwright/test";
 import { test, expect } from "../fixtures";
 import type { GamePage } from "../fixtures";
 import { SELECTORS } from "../helpers/selectors";
-import { getDefaultSkillAllocations } from "../helpers/state-injection";
 import { seedStructuredEvidenceForPlayer } from "../helpers/structured-evidence";
 
 async function expectNoBlockingViolations(page: Page, state: string) {
@@ -125,7 +124,7 @@ test.describe("Youth Early Access accessibility", () => {
 
   test("a dirty report draft keeps edits and restores keyboard focus until discard is confirmed", async ({ gamePage, page }) => {
     await prepareAcademyCase(gamePage);
-    await page.getByRole("button", { name: "Write the report", exact: true }).click();
+    await page.getByRole("button", { name: /^(File Report|Write the report)$/i }).click();
     await page.getByRole("tab", { name: /^Build the case\b/ }).click();
     const audience = page.getByRole("combobox", { name: "Intended audience" });
     await audience.selectOption("client");
@@ -175,7 +174,7 @@ test.describe("Youth Early Access accessibility", () => {
 
     await page.keyboard.press("Escape");
     await gamePage.waitForScreen("dashboard");
-    await expect(page.getByRole("heading", { name: "The scouting desk" })).toBeVisible();
+    await expect(page.locator('[data-tutorial-id="dashboard-overview"]')).toBeVisible();
     await page.keyboard.press("Meta+,");
     await gamePage.waitForScreen("settings");
     await page.getByRole("tab", { name: "Accessibility" }).click();
@@ -223,43 +222,26 @@ test.describe("Youth Early Access accessibility", () => {
     gamePage.expectNoConsoleErrors();
   });
 
-  test("mobile main menu and all four creation steps have no blocking axe violations", async ({ gamePage }) => {
+  test("mobile main menu and creation surfaces have no blocking axe violations", async ({ gamePage }) => {
     await gamePage.page.setViewportSize({ width: 390, height: 844 });
     await gamePage.goto();
     await gamePage.page.locator(SELECTORS.newGameButton).first().waitFor({ state: "visible" });
 
     await expectNoBlockingViolations(gamePage.page, "mobile main menu");
 
-    await gamePage.page.locator(SELECTORS.newGameButton).first().click();
-    await expect(
-      gamePage.page.getByRole("heading", { name: "Your Identity" }),
-    ).toBeVisible();
-    await expectNoBlockingViolations(gamePage.page, "mobile identity step");
-
-    await gamePage.page.locator("#scout-first-name").fill("Access");
-    await gamePage.page.locator("#scout-last-name").fill("Scout");
-    await gamePage.page.getByRole("button", { name: "Continue" }).click();
-    await expect(
-      gamePage.page.getByRole("heading", { name: "Customize Your Skills" }),
-    ).toBeVisible();
-    await expectNoBlockingViolations(gamePage.page, "mobile skills step");
-
-    for (const [skill, points] of Object.entries(getDefaultSkillAllocations("youth"))) {
-      for (let index = 0; index < points; index++) {
-        await gamePage.page.getByRole("button", { name: `Increase ${skill}` }).click();
-      }
+    const custom = gamePage.page.getByRole("button", { name: "Custom Setup", exact: true });
+    if (await custom.isVisible({ timeout: 1_000 }).catch(() => false)) {
+      await custom.click();
+    } else {
+      await gamePage.page.locator(SELECTORS.newGameButton).first().click();
     }
-    await gamePage.page.getByRole("button", { name: "Continue" }).click();
     await expect(
-      gamePage.page.getByRole("heading", { name: "Build Your World" }),
+      gamePage.page.getByRole("heading", { name: "Sign Your Scout Card" }),
     ).toBeVisible();
-    await expectNoBlockingViolations(gamePage.page, "mobile world step");
+    await expectNoBlockingViolations(gamePage.page, "mobile scout card");
 
-    await gamePage.page.getByRole("button", { name: "Continue" }).click();
-    await expect(
-      gamePage.page.getByRole("heading", { name: "Review & Begin" }),
-    ).toBeVisible();
-    await expectNoBlockingViolations(gamePage.page, "mobile review step");
+    await gamePage.page.locator("summary").filter({ hasText: /Advanced & Veteran Options/i }).click();
+    await expectNoBlockingViolations(gamePage.page, "mobile scout card advanced options");
   });
 
   test("mobile dashboard and calendar have no blocking axe violations", async ({ gamePage }) => {
@@ -270,7 +252,7 @@ test.describe("Youth Early Access accessibility", () => {
       lastName: "Scout",
       specialization: "youth",
     });
-    await expect(gamePage.page.getByRole("heading", { name: "The scouting desk" })).toBeVisible();
+    await expect(gamePage.page.locator('[data-tutorial-id="dashboard-overview"]')).toBeVisible();
     await gamePage.page.waitForTimeout(1_000);
     const achievementDismiss = gamePage.page.getByRole("button", {
       name: "Dismiss achievement notification",
@@ -353,7 +335,7 @@ test.describe("Youth Early Access accessibility", () => {
       await expect(gamePage.page.getByRole("heading", { name: "Recruitment fit" })).toBeVisible();
       await expectNoBlockingViolations(gamePage.page, `${viewport.name} academy dossier`);
 
-      await gamePage.page.getByRole("button", { name: "Write the report", exact: true }).click();
+      await gamePage.page.getByRole("button", { name: /^(File Report|Write the report)$/i }).click();
       await gamePage.waitForScreen("reportWriter");
       await expect(gamePage.page.getByRole("heading", { name: "Write Scouting Report" })).toBeVisible();
       await expect(gamePage.page.getByRole("heading", { name: "Answer a real club need" })).toBeVisible();

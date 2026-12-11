@@ -79,7 +79,7 @@ test("three known prospects can be tagged, filtered and compared before a report
   await archive.getByRole("button", { name: names[0], exact: true }).click();
   await expect(page.getByRole("heading", { name: names[0], exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Add to watchlist", exact: true }).click();
-  await page.getByRole("button", { name: "View watchlist", exact: true }).click();
+  await page.getByRole("button", { name: /View watchlist|On Watchlist/i }).click();
   const board = page.getByRole("region", { name: "Watchlist workspace" });
   const watchedRow = board.getByRole("row").filter({ has: page.getByRole("button", { name: names[0], exact: true }) });
   await expect(watchedRow).toContainText("1 observation");

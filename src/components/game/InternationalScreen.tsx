@@ -69,10 +69,11 @@ function getCountryMeta(key: string): { name: string; leagueCount: number; clubC
 function LocationHUD({ location, week }: { location: string; week: number }) {
   return (
     <header className="min-w-0 text-white">
-      <p className="dossier-eyebrow">World Network · W{week}</p>
-      <h1 className="mt-0.5 flex items-center gap-1.5 text-base font-extrabold tracking-tight text-white sm:text-lg">
+      <p className="dossier-eyebrow hidden sm:block">World Network · W{week}</p>
+      <h1 className="flex items-center gap-1.5 text-sm font-extrabold tracking-tight text-white sm:mt-0.5 sm:text-lg">
         <MapPin size={15} className="shrink-0 text-[var(--accent)]" aria-hidden="true" />
         <span className="truncate">{location}</span>
+        <span className="shrink-0 text-xs font-semibold text-[#b9c7bc] sm:hidden">· W{week}</span>
       </h1>
     </header>
   );
@@ -91,8 +92,8 @@ function BudgetHUD({ balance }: { balance: number }) {
         : "text-[#f0d39a]";
 
   return (
-    <div className="atelier-pill flex min-h-10 items-center gap-2 px-3.5 py-1.5 backdrop-blur-md">
-      <Wallet size={14} className="text-[var(--accent)]" aria-hidden="true" />
+    <div className="atelier-pill flex items-center gap-1.5 px-2.5 py-1 backdrop-blur-md sm:min-h-10 sm:gap-2 sm:px-3.5 sm:py-1.5">
+      <Wallet size={14} className="shrink-0 text-[var(--accent)]" aria-hidden="true" />
       <span className={`text-xs font-extrabold tabular-nums sm:text-sm ${color}`} aria-label={`Available funds: £${balance.toLocaleString()}`}>
         £{balance.toLocaleString()}
       </span>
@@ -1033,21 +1034,21 @@ export function InternationalScreen() {
           }
         }}
       >
-        <div className="relative z-30 border-b border-[var(--border)] bg-[#0a100c]/82 px-3 py-2.5 backdrop-blur-xl sm:absolute sm:inset-x-3 sm:top-[10px] sm:border-0 sm:bg-transparent sm:p-0 sm:backdrop-blur-none">
+        <div className="relative border-b border-[var(--border)] bg-[#0a100c]/95 px-3 py-2.5 sm:absolute sm:inset-x-3 sm:top-[10px] sm:z-30 sm:border-0 sm:bg-transparent sm:p-0">
           <div className="flex flex-wrap items-center justify-between gap-[6px] sm:flex-nowrap sm:items-start">
             <div className="min-w-0" data-tutorial-id="travel-location-hud">
               <LocationHUD location={locationName} week={currentWeek} />
             </div>
             <BudgetHUD balance={scoutBalance} />
           </div>
-          <div role="group" aria-label="World actions" className="mt-2.5 flex flex-wrap gap-2 md:justify-end">
+          <div role="group" aria-label="World actions" className="mt-1.5 flex flex-wrap gap-1.5 sm:mt-2.5 sm:gap-2 md:justify-end">
             <button
               ref={worldOutlookTriggerRef}
               type="button"
               aria-expanded={worldOutlookOpen}
               aria-controls="world-outlook-drawer"
               onClick={() => setWorldOutlookOpen(true)}
-              className="atelier-pill flex min-h-[42px] min-w-[7.5rem] flex-1 items-center justify-center gap-2 px-3.5 py-2 text-center text-xs font-bold text-[#e6efe7] backdrop-blur-md transition hover:border-[var(--primary)]/55 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--accent)] md:flex-none"
+              className="flex min-h-[44px]! min-w-0 flex-1 items-center justify-center gap-2 rounded-lg border border-[var(--border-strong)] bg-[rgba(18,28,22,0.88)] px-2 py-2 text-center text-xs font-semibold text-[#e6efe7] transition hover:border-[var(--primary)]/55 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--accent)] md:flex-none md:px-3.5"
               data-testid="open-world-outlook"
             >
               <Globe2 size={15} className="hidden shrink-0 text-[var(--primary)] md:block" aria-hidden="true" />

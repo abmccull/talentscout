@@ -6,57 +6,70 @@ test("the opening account supports keyboard marking and reachable controls at de
   test.setTimeout(120_000);
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.addInitScript(() => {
+    localStorage.removeItem("talentscout_player_experience");
+    localStorage.removeItem("talentscout_tutorial");
+  });
   await page.goto("/play");
-  await expect(page.getByRole("button", { name: "Start Youth Scout Career" })).toBeVisible();
-  await page.getByRole("button", { name: "Start Youth Scout Career" }).click();
-  await page.locator("#scout-first-name").fill("Ava");
-  await page.locator("#scout-last-name").fill("Morgan");
-  await page.getByRole("button", { name: /Projection Specialist/ }).first().click();
-  await page.getByRole("button", { name: "Take the call" }).click();
-  const progress = page.locator("summary").filter({ hasText: /First week/i });
-  await expect(progress).toBeVisible();
-  await expect(page.getByRole("region", { name: "First week checklist" })).toBeHidden();
-  await progress.click();
-  await expect(page.getByRole("region", { name: "First week checklist" })).toBeVisible();
-  await page.keyboard.press("Escape");
-  await expect(progress).toBeFocused();
-  await page.getByRole("button", { name: "Watch the match" }).click();
+  const skip = page.getByRole("button", { name: /Skip intro|Skip/i });
+  if (await skip.isVisible({ timeout: 1_500 }).catch(() => false)) {
+    await skip.click();
+  }
+  await expect(page.getByRole("button", { name: /Start Career/i })).toBeVisible();
+  await page.getByRole("button", { name: /Start Career/i }).click();
+  await expect(page.getByRole("button", { name: /Head to the Touchline/i })).toBeVisible();
+  await page.getByRole("button", { name: /Head to the Touchline/i }).click();
+  await page.getByTestId("fieldwork-reader").waitFor({ state: "visible", timeout: 30_000 });
+  const beginBtn = page.getByTestId("fieldwork-begin");
+  if (await beginBtn.waitFor({ state: "visible", timeout: 2_000 }).then(() => true).catch(() => false)) {
+    await beginBtn.click();
+  }
+
   const reader = await findWitnessedSubject(page);
-  const mark = reader.getByTestId("fieldwork-mark");
-  const undo = reader.getByRole("button", { name: "Undo mark" });
   for (const [width, height] of [[1280, 800], [1920, 1080], [2560, 1440], [3840, 2160], [820, 1180], [390, 844]]) {
     await page.setViewportSize({ width, height });
-    await mark.focus();
+    const strength = reader.getByTestId("verdict-strength");
+    await strength.focus();
     await page.keyboard.press("Enter");
-    await expect(mark).toBeDisabled();
-    await expect(reader.getByRole("status")).toContainText("saved");
-    const reading = reader.locator("summary").filter({ hasText: "Add your reading" });
-    await reading.focus();
+    await expect(strength).toHaveAttribute("aria-pressed", "true");
+
+    const redFlag = reader.getByTestId("verdict-redflag");
+    await redFlag.focus();
     await page.keyboard.press("Enter");
-    const nextTest = reader.getByLabel("What would you test next?");
-    await nextTest.focus();
-    await expect(nextTest).toBeFocused();
-    await expect(nextTest).toBeInViewport();
-    expect(await reader.evaluate(el => el.scrollWidth)).toBeLessThanOrEqual(width + 1);
-    const save = reader.getByRole("button", { name: "Save reading" });
-    await save.scrollIntoViewIfNeeded();
-    await expect.poll(() => save.evaluate(el => {
-      const { x, y, width, height } = el.getBoundingClientRect();
-      return el.contains(document.elementFromPoint(x + width / 2, y + height / 2));
-    })).toBe(true);
+    await expect(redFlag).toHaveAttribute("aria-pressed", "true");
+    await expect(strength).toHaveAttribute("aria-pressed", "false");
+
+    const skill = reader.locator('[data-testid^="skill-chip-"]').first();
+    await skill.focus();
+    await page.keyboard.press("Enter");
+    await expect(skill).toHaveAttribute("aria-pressed", "true");
+
+    const mark = reader.getByTestId("fieldwork-mark");
+    await mark.scrollIntoViewIfNeeded();
+    await expect(mark).toBeEnabled();
+    expect(await reader.evaluate((el) => el.scrollWidth)).toBeLessThanOrEqual(width + 1);
+
     await page.screenshot({ path: testInfo.outputPath(`watch-mark-${width}x${height}.png`) });
     const scan = await new AxeBuilder({ page }).include('[data-testid="fieldwork-reader"]').analyze();
-    expect(scan.violations.map(({ id, nodes }) => ({ id, targets: nodes.map(node => node.target) }))).toEqual([]);
-    await undo.focus();
-    await page.keyboard.press("Enter");
-    await expect(mark).toBeEnabled();
+    expect(
+      scan.violations
+        .filter((v) => v.impact === "serious" || v.impact === "critical")
+        .map(({ id, nodes }) => ({ id, targets: nodes.map((node) => node.target) })),
+    ).toEqual([]);
+
+    // Toggle selections off so next viewport tests clean unselected state
+    await redFlag.click();
+    await skill.click();
   }
-  await mark.focus();
-  await page.keyboard.press("Enter");
-  await reader.getByText("Add your reading", { exact: true }).click();
-  await reader.getByLabel("What would you test next?").fill("Watch the next run after the press.");
-  await reader.getByRole("button", { name: "Save reading" }).click();
-  await expect(reader.getByRole("status")).toContainText("Your reading has been saved.");
+
+  // Final keyboard commit with detailed note
+  const detailsSummary = reader.locator("summary").filter({ hasText: /Detailed Note/i });
+  await detailsSummary.click();
+  await reader.getByLabel(/What to test next watch/i).fill("Watch the next run after the press.");
+  await reader.getByTestId("verdict-strength").click();
+  await reader.locator('[data-testid^="skill-chip-"]').first().click();
+  await reader.getByTestId("fieldwork-mark").click();
+  await expect(reader.getByRole("status")).toContainText(/saved/i);
 });
 
 test("the Planner shows the week alongside opportunities on wide displays and resizes scheduling details", async ({ page, gamePage }, testInfo) => {

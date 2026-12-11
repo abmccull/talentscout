@@ -235,6 +235,10 @@ export async function navigateToGame(page: Page): Promise<void> {
   await page.waitForFunction(() => (window as any).__GAME_STORE__ !== undefined, {
     timeout: 60_000,
   });
+  const skip = page.getByRole("button", { name: /Skip intro|Skip/i });
+  if (await skip.isVisible().catch(() => false)) {
+    await skip.click({ timeout: 1_500 }).catch(() => {});
+  }
 }
 
 export async function getCurrentScreen(page: Page): Promise<string> {

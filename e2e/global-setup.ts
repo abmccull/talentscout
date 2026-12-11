@@ -5,7 +5,8 @@
 import { chromium, type FullConfig } from "@playwright/test";
 
 async function globalSetup(config: FullConfig) {
-  const browser = await chromium.launch();
+  const executablePath = process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH || undefined;
+  const browser = await chromium.launch(executablePath ? { executablePath } : undefined);
   const page = await browser.newPage();
   const baseURL = config.projects[0]?.use.baseURL ?? "http://127.0.0.1:3000";
 
@@ -14,7 +15,11 @@ async function globalSetup(config: FullConfig) {
       timeout: 120_000,
       waitUntil: "domcontentloaded",
     });
-    await page.getByRole("button", { name: /Start Youth Scout Career|New Game/ }).waitFor({
+    const skip = page.getByRole("button", { name: /Skip intro|Skip/i });
+    if (await skip.isVisible({ timeout: 3_000 }).catch(() => false)) {
+      await skip.click();
+    }
+    await page.getByRole("button", { name: /Start Career|New Career|Start Youth Scout Career|New Game/ }).waitFor({
       state: "visible",
       timeout: 120_000,
     });

@@ -111,7 +111,7 @@ test.describe("Academy placement case", () => {
     await gamePage.waitForScreen("playerProfile");
     await expect(gamePage.page.getByRole("heading", { name: "Recruitment fit" })).toBeVisible();
     await expect(gamePage.page.getByRole("heading", { name: "What to test next" })).toBeVisible();
-    await gamePage.page.getByRole("button", { name: "Write the report", exact: true }).click();
+    await gamePage.page.getByRole("button", { name: /^(File Report|Write the report)$/i }).click();
     await gamePage.waitForScreen("reportWriter");
 
     await gamePage.page.getByRole("tab", { name: /^Brief\b/ }).click();
