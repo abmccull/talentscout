@@ -1006,16 +1006,16 @@ function pitchForServiceableRetainer(telemetry: AutonomousCareerTelemetry): void
     || state.scout.careerTier < 2 || (finances.pendingRetainerOffers?.length ?? 0)
     || isForcedRestRequired(state.scout.fatigue)
     || finances.balance < chooserProfile(telemetry.chooserProfile).highTierCourseReserve + CLIENT_PITCH_COST) return;
-  const activeRetainers = finances.retainerContracts.filter(contract => contract.status !== "cancelled").length;
+  const activeRetainers = (finances.retainerContracts ?? []).filter(contract => contract.status !== "cancelled").length;
   const desiredPitchRetainers = telemetry.chooserProfile === "aggressive" && state.scout.careerTier >= 3 ? 2 : 1;
   if (activeRetainers >= desiredPitchRetainers) return;
   const date = { season: state.currentSeason, week: state.currentWeek };
   if (finances.clientPitchHistory?.some(pitch => !isGameDateAtOrAfter(date, pitch.eligibleAt))) return;
-  const contacts = Object.values(state.contacts);
-  const shareable = Object.values(state.reports).filter(report => report.scoutId === state.scout.id && !report.retainerDelivery
+  const contacts = Object.values(state.contacts ?? {});
+  const shareable = Object.values(state.reports ?? {}).filter(report => report.scoutId === state.scout.id && !report.retainerDelivery
     && !report.creditedClientClubId && !report.staffVacancySource && report.qualityScore >= 60);
   if (!shareable.length) return;
-  const clubs = Object.values(state.clubs).filter(club => !isClubBlacklisted(finances, club.id))
+  const clubs = Object.values(state.clubs ?? {}).filter(club => !isClubBlacklisted(finances, club.id))
     .map(club => ({ club, referral: contacts.some(contact => canIntroduceAtClub(contact, club, date)) }))
     .sort((a, b) => Number(b.referral) - Number(a.referral) || a.club.id.localeCompare(b.club.id));
   for (const { club, referral } of clubs) {
