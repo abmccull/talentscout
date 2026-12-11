@@ -94,58 +94,70 @@ export function YouthDeskDashboard({
         className="game-workspace relative min-h-screen overflow-hidden"
         data-tutorial-id="dashboard-overview"
       >
-        <div className="relative z-10 mx-auto max-w-[1480px]">
-          <header className="mb-4 flex flex-col gap-3 sm:mb-5 sm:gap-4 lg:flex-row lg:items-end lg:justify-between">
-            <div className="flex flex-row items-center gap-3" data-tutorial-id="dashboard-club-header">
-              <div className="flex items-center gap-2.5 shrink-0">
-                <ScoutAvatar avatarId={scout.avatarId ?? 1} age={scout.age} size={48} />
+        <div className="relative z-10 mx-auto max-w-[1440px]">
+          {/* Compact Frosted Scout Header Card */}
+          <header
+            className="atelier-card mb-5 flex flex-col gap-3.5 p-4 sm:p-5 lg:flex-row lg:items-center lg:justify-between"
+            data-tutorial-id="dashboard-club-header"
+          >
+            <button
+              type="button"
+              onClick={() => setScreen("career")}
+              className="flex min-w-0 items-center gap-3.5 text-left transition hover:opacity-95 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--ring)] rounded-xl"
+            >
+              <div className="flex shrink-0 items-center gap-2.5">
+                <ScoutAvatar avatarId={scout.avatarId ?? 1} age={scout.age} size={64} />
                 {club && <ClubCrest clubId={club.id} clubName={club.name} size={48} />}
               </div>
               <div className="min-w-0 flex-1 [overflow-wrap:anywhere]">
-                <p className="dossier-eyebrow mb-1">
-                  Youth recruitment room
-                </p>
-                <h1 className="dossier-title">
-                  The scouting desk
+                <p className="dossier-eyebrow">Scouting Desk</p>
+                <h1 className="mt-0.5 truncate text-xl font-extrabold tracking-tight text-white sm:text-2xl">
+                  {scout.firstName} {scout.lastName}
                 </h1>
-                <p className="mt-1 text-sm text-zinc-300">
-                  {club?.name ?? "Independent assignment"} · Week {currentWeek}, Season {currentSeason}
+                <p className="mt-0.5 text-xs font-semibold text-[#f0d39a]">
+                  Tier {scout.careerTier} Scout · {club?.name ?? "Independent"}
                 </p>
               </div>
-            </div>
+            </button>
+
             <div className="flex flex-wrap items-center gap-2" data-testid="desk-week-status">
-              <span className={`inline-flex min-h-9 items-center rounded border-0 px-3 text-xs font-semibold ${phaseBadgeClassName}`}>
+              <span className={`inline-flex min-h-8 items-center rounded-full border border-[var(--border-strong)] bg-[rgba(18,29,22,0.85)] px-3 text-xs font-bold text-[#dce7de] ${phaseBadgeClassName}`}>
                 {phaseLabel}
               </span>
-              <span className="inline-flex min-h-9 items-center rounded bg-transparent px-3 text-xs font-semibold text-zinc-200">
-                Week {currentWeek} of {seasonLength}
+              <span className="inline-flex min-h-8 items-center rounded-full border border-[var(--primary)]/35 bg-[var(--primary)]/12 px-3 text-xs font-bold text-[var(--primary)] tabular-nums">
+                Wk {currentWeek}/{seasonLength}
               </span>
               <span
                 aria-label={`${Math.round(scout.fatigue)} percent fatigue`}
-                className={`inline-flex min-h-9 items-center rounded border-0 px-3 text-xs font-semibold ${
+                className={`inline-flex min-h-8 items-center rounded-full border px-3 text-xs font-bold tabular-nums ${
                   scout.fatigue >= 70
-                    ? "border-red-400/30 bg-red-400/10 text-red-200"
+                    ? "border-rose-400/40 bg-rose-500/15 text-rose-200"
                     : scout.fatigue >= 40
-                      ? "border-amber-400/30 bg-amber-400/10 text-amber-200"
-                      : "border-emerald-400/25 bg-emerald-400/10 text-emerald-200"
+                      ? "border-[var(--accent)]/45 bg-[var(--accent)]/15 text-[#f0d39a]"
+                      : "border-[var(--accent)]/35 bg-[var(--accent)]/10 text-[#e7cf98]"
                 }`}
               >
-                {Math.round(scout.fatigue)}% fatigue
+                {Math.round(scout.fatigue)}% Fatigue
               </span>
             </div>
           </header>
 
-          <MandateDeskNotice state={gameState} open={() => setScreen("calendar")} />
-          <ReserveDeadlineEntry state={gameState} />
-
-          <section aria-labelledby="dashboard-active-case-title" className="mt-4 sm:mt-5">
-            <div className="mb-3 flex flex-wrap items-center justify-between gap-x-3">
-
+          {/* Hero Active Case Spotlight */}
+          <section aria-labelledby="dashboard-active-case-title" className="mt-4">
+            <div className="mb-2.5 flex flex-wrap items-center justify-between gap-x-3 px-0.5">
               <h2 id="dashboard-active-case-title" className="dossier-eyebrow">
-                Active case
+                Active Case
               </h2>
-              {casePlayer && <Button variant="link" className="max-w-full whitespace-normal text-left" onClick={() => onDashboardAction({ screen: "playerProfile", playerId: casePlayer.id })}>Open {casePlayer.name}’s case</Button>}
-
+              {casePlayer && (
+                <Button
+                  variant="link"
+                  size="sm"
+                  className="min-h-9 px-0 text-xs font-bold text-[var(--primary)]"
+                  onClick={() => onDashboardAction({ screen: "playerProfile", playerId: casePlayer.id })}
+                >
+                  Open {casePlayer.name}&rsquo;s dossier &rarr;
+                </Button>
+              )}
             </div>
             <YouthActiveCaseBoard
               model={activeCaseModel}
@@ -177,8 +189,12 @@ export function YouthDeskDashboard({
             />
           </section>
 
+          {/* Urgent Leads & Mandates */}
+          <MandateDeskNotice state={gameState} open={() => setScreen("calendar")} />
+          <ReserveDeadlineEntry state={gameState} />
+
           {!firstHour && (
-            <div className="mt-5">
+            <div className="mt-4">
               <WorldShockBanner
                 worldShocks={gameState.worldShocks}
                 currentSeason={currentSeason}
@@ -225,23 +241,21 @@ export function YouthDeskDashboard({
           )}
 
           {stakes?.visible && (
-            <section aria-labelledby="dashboard-stakes-title" className="mt-6" data-testid="youth-desk-stakes">
+            <section aria-labelledby="dashboard-stakes-title" className="atelier-card mt-6 p-5" data-testid="youth-desk-stakes">
               <div className="mb-3">
-                <p className="text-xs font-semibold uppercase tracking-[0.18em] text-zinc-400">
-                  Live with it
-                </p>
-                <h2 id="dashboard-stakes-title" className="mt-1 text-xl font-semibold text-white">
+                <p className="dossier-eyebrow">Your Reputation</p>
+                <h2 id="dashboard-stakes-title" className="mt-1 text-lg font-extrabold text-white">
                   Your people, your files
                 </h2>
-                <p className="mt-1 max-w-3xl text-sm leading-6 text-zinc-400">
+                <p className="mt-1 max-w-3xl text-xs leading-relaxed text-[var(--muted-foreground)]">
                   {stakes.reputationLine}
                 </p>
               </div>
               <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_16rem]">
                 <div className="space-y-2">
                   {stakes.alumni.length === 0 ? (
-                    <p className="rounded-md border border-white/10 bg-black/20 px-4 py-3 text-sm text-zinc-400">
-                      No alumni on the board yet. The first accepted placement becomes a name you live with.
+                    <p className="rounded-xl border border-[var(--border)] bg-black/20 px-4 py-3 text-xs text-[var(--muted-foreground)]">
+                      No alumni on the board yet. Your first accepted placement becomes a name you live with.
                     </p>
                   ) : stakes.alumni.map((item) => (
                     <button
@@ -251,21 +265,21 @@ export function YouthDeskDashboard({
                         selectPlayer(item.playerId);
                         setScreen("playerProfile");
                       }}
-                      className="flex min-h-11 w-full items-start justify-between gap-3 rounded-md border border-white/10 bg-black/20 px-4 py-3 text-left transition hover:border-amber-400/30"
+                      className="flex min-h-11 w-full items-start justify-between gap-3 rounded-xl border border-[var(--border)] bg-black/20 px-4 py-3 text-left transition hover:border-[var(--primary)]/50 hover:bg-white/[0.04]"
                     >
                       <span>
-                        <span className="block text-sm font-semibold text-white">{item.name}</span>
-                        <span className="mt-0.5 block text-xs leading-5 text-zinc-400">{item.lastLine}</span>
+                        <span className="block text-sm font-bold text-white">{item.name}</span>
+                        <span className="mt-0.5 block text-xs leading-5 text-[var(--muted-foreground)]">{item.lastLine}</span>
                       </span>
-                      <span className="shrink-0 text-xs font-semibold uppercase tracking-[0.14em] text-amber-200">
+                      <span className="shrink-0 rounded-full border border-[var(--accent)]/40 bg-[var(--accent)]/12 px-2.5 py-0.5 text-xs font-bold uppercase tracking-[0.12em] text-[#f0d39a]">
                         {item.statusLabel}
                       </span>
                     </button>
                   ))}
                 </div>
-                <div className="rounded-md border border-white/10 bg-black/20 px-4 py-3">
-                  <p className="text-xs font-semibold uppercase tracking-[0.18em] text-zinc-400">This file</p>
-                  <p className="mt-2 text-sm leading-6 text-zinc-200">{stakes.fileMoneyLabel}</p>
+                <div className="rounded-xl border border-[var(--border)] bg-black/20 px-4 py-3">
+                  <p className="dossier-eyebrow">This File</p>
+                  <p className="mt-2 text-xs leading-6 text-[#dce7de]">{stakes.fileMoneyLabel}</p>
                 </div>
               </div>
             </section>

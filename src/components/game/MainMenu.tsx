@@ -9,10 +9,12 @@ import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
 import {
   AlertTriangle,
+  ChevronRight,
   Cloud,
+  FolderOpen,
   Loader2,
   LogOut,
-  Map,
+  Plus,
   Settings,
   ShieldCheck,
   Trash2,
@@ -20,8 +22,9 @@ import {
   VolumeX,
 } from "lucide-react";
 import { ScreenBackground } from "@/components/ui/screen-background";
+import { TacticalAmbientBackdrop, TalentScoutCrest } from "@/components/game/TacticalAmbientBackdrop";
+import { CUSTOM_SETUP_REQUEST_KEY } from "@/components/game/new-game/scoutCardPresets";
 import { saveConflictCopy, unavailableSaveLabel } from "./saveConflictCopy";
-import { APP_VERSION_LABEL } from "@/config/version";
 import { AuthModal } from "./AuthModal";
 import { hasNoLocalSaveDatabase } from "@/lib/saveDatabase";
 import { isSteamRuntimeConfigured } from "@/lib/steam/steamInterface";
@@ -233,31 +236,49 @@ export function MainMenu() {
     ? getScenarioById(selectedScenarioId)
     : undefined;
 
+  const openCareerSetup = (customSetup: boolean) => {
+    if (selectedScenarioId) {
+      setSelectedScenario(null);
+    }
+    try {
+      if (customSetup) {
+        window.sessionStorage.setItem(CUSTOM_SETUP_REQUEST_KEY, "1");
+      } else {
+        window.sessionStorage.removeItem(CUSTOM_SETUP_REQUEST_KEY);
+      }
+    } catch {
+      // sessionStorage unavailable
+    }
+    setScreen("newGame");
+  };
+
   if (showSplash) {
     return (
       <main
-        className="relative flex min-h-screen flex-col items-center justify-center bg-[#0a0a0a]"
+        className="relative flex min-h-dvh flex-col items-center justify-center overflow-hidden bg-[var(--background)] px-6"
         data-testid="main-menu-splash"
         aria-labelledby="talentscout-splash-title"
       >
-        <ScreenBackground src="/images/backgrounds/loading.png" opacity={0.6} />
-        <div className="relative z-10 animate-[splashFadeIn_800ms_ease-out_both] text-center">
+        <ScreenBackground src="/images/backgrounds/loading.png" opacity={0.55} />
+        <TacticalAmbientBackdrop variant="hero" />
+        <div className="relative z-10 flex flex-col items-center text-center animate-[splashFadeIn_700ms_ease-out_both]">
+          <TalentScoutCrest size={76} className="mb-5" />
           <h1
             id="talentscout-splash-title"
-            className="mb-3 text-5xl font-bold tracking-tight text-white drop-shadow-[0_2px_12px_rgba(0,0,0,0.8)] sm:text-7xl"
+            className="text-5xl font-extrabold tracking-tight text-white drop-shadow-[0_4px_20px_rgba(0,0,0,0.75)] sm:text-7xl"
           >
-            Talent<span className="text-amber-400 drop-shadow-[0_0_24px_rgba(212,168,67,0.5)]">Scout</span>
+            Talent<span className="text-[var(--primary)]">Scout</span>
           </h1>
-          <p className="text-lg tracking-wide text-zinc-400 animate-[splashFadeIn_1000ms_ease-out_400ms_both] drop-shadow-[0_1px_4px_rgba(0,0,0,0.8)]">
-            The scout&apos;s eye sees what others miss
+          <p className="mt-3 text-base font-medium tracking-wide text-[#cdd8cf] animate-[splashFadeIn_900ms_ease-out_300ms_both]">
+            Spot greatness before anyone else.
           </p>
         </div>
         <button
           type="button"
           onClick={() => setShowSplash(false)}
-          className="absolute bottom-6 right-6 z-10 min-h-11 rounded-lg border border-white/15 bg-black/35 px-4 text-sm font-medium text-zinc-300 backdrop-blur transition hover:border-white/30 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--ring)]"
+          className="atelier-pill absolute bottom-[calc(1.5rem+var(--safe-bottom,env(safe-area-inset-bottom)))] right-6 z-10 min-h-11 px-4 text-xs font-bold backdrop-blur-md transition hover:border-[var(--primary)]/50 hover:text-white"
         >
-          Skip intro
+          Skip
         </button>
         <style>{`
           @keyframes splashFadeIn {
@@ -272,13 +293,13 @@ export function MainMenu() {
   if (isLoadingSave) {
     return (
       <main
-        className="relative flex min-h-screen flex-col items-center justify-center bg-[#0a0a0a]"
+        className="relative flex min-h-dvh flex-col items-center justify-center bg-[var(--background)]"
         aria-busy="true"
       >
-        <ScreenBackground src="/images/backgrounds/menu-bg-1.png" opacity={0.8} />
-        <div className="relative z-10">
-          <Loader2 className="h-8 w-8 animate-spin text-[color:var(--primary)]" />
-          <p className="mt-4 text-zinc-400">Loading save...</p>
+        <TacticalAmbientBackdrop />
+        <div className="relative z-10 flex flex-col items-center">
+          <Loader2 className="h-9 w-9 animate-spin text-[var(--primary)]" />
+          <p className="mt-4 text-sm font-semibold text-[#cdd8cf]">Loading career…</p>
         </div>
       </main>
     );
@@ -287,310 +308,327 @@ export function MainMenu() {
   const conflictCopy = saveConflict && saveConflictCopy(saveConflict.conflict, getSaveSourceLabel(saveConflict.conflict.cloud.source));
 
   return (
-    <main className="relative isolate flex min-h-dvh flex-col items-start justify-center bg-[var(--background)] px-6 pb-[calc(2.5rem+var(--safe-bottom,env(safe-area-inset-bottom)))] pt-[calc(2.5rem+var(--safe-top,env(safe-area-inset-top)))] sm:px-12 lg:px-24">
-      <div className="absolute inset-0 -z-10 bg-cover bg-center" style={{ backgroundImage: "url('/images/backgrounds/activities/touchline-documentary.webp')" }} aria-hidden="true" />
-      <div className="absolute inset-0 -z-10 bg-[linear-gradient(90deg,rgba(16,20,17,.97)_0%,rgba(16,20,17,.88)_40%,rgba(16,20,17,.28)_100%)] max-sm:bg-black/65" aria-hidden="true" />
-      {/* Title */}
-      <div className="relative z-10 mb-8 max-w-2xl text-left md:mb-10">
-        {IS_YOUTH_EARLY_ACCESS && (
-          <Badge className="mb-5 rounded-none border-0 bg-transparent px-0 text-xs font-medium uppercase tracking-[0.16em] text-[var(--primary)]">
-            Youth Scout Career · Early Access
-          </Badge>
-        )}
-        <h1 className="mb-5 font-editorial text-5xl leading-none tracking-tight text-[var(--foreground)] sm:text-7xl lg:text-8xl">
-          Talent <span className="text-[var(--primary)]">Scout</span>
+    <main className="relative isolate flex min-h-dvh flex-col justify-between overflow-x-hidden bg-[var(--background)] px-5 pb-[calc(1.75rem+var(--safe-bottom,env(safe-area-inset-bottom)))] pt-[calc(0.85rem+var(--safe-top,env(safe-area-inset-top)))] sm:px-10">
+      {/* Luminous dusk stadium & floodlit pitch backdrop */}
+      <div
+        className="absolute inset-0 -z-20 bg-cover bg-center scale-[1.02]"
+        style={{ backgroundImage: "url('/images/backgrounds/activities/touchline-documentary.webp')" }}
+        aria-hidden="true"
+      />
+      <div
+        className="absolute inset-0 -z-10"
+        style={{
+          background:
+            "radial-gradient(110% 55% at 50% 12%, rgba(74, 128, 86, 0.28) 0%, rgba(15, 25, 19, 0.56) 52%, rgba(9, 14, 11, 0.94) 100%), linear-gradient(180deg, rgba(9,14,11,0.72) 0%, rgba(11,17,13,0.38) 38%, rgba(9,14,11,0.92) 84%, #090e0b 100%)",
+        }}
+        aria-hidden="true"
+      />
+
+      {/* Top utility bar — circular frosted audio & settings icons */}
+      <header className="relative z-10 mx-auto flex w-full max-w-5xl items-center justify-end gap-2.5">
+        <button
+          type="button"
+          onClick={toggleMute}
+          title={volumes.muted ? "Unmute audio" : "Mute audio"}
+          aria-label={volumes.muted ? "Unmute audio" : "Mute audio"}
+          className="atelier-glass-icon flex h-11 w-11 items-center justify-center transition"
+        >
+          {volumes.muted ? (
+            <VolumeX size={18} aria-hidden="true" />
+          ) : (
+            <Volume2 size={18} aria-hidden="true" />
+          )}
+        </button>
+        <button
+          type="button"
+          data-testid="main-menu-settings"
+          onClick={() => setScreen("settings")}
+          aria-label="Settings"
+          title="Settings"
+          className="atelier-glass-icon flex h-11 w-11 items-center justify-center transition"
+        >
+          <Settings size={18} aria-hidden="true" />
+        </button>
+      </header>
+
+      {/* Hero emblem & wordmark */}
+      <section className="relative z-10 mx-auto my-auto flex w-full max-w-md flex-col items-center py-6 text-center">
+        <TalentScoutCrest size={78} className="mb-4" />
+        <p className="dossier-eyebrow">Football Scouting Career</p>
+        <h1 className="mt-2 text-5xl font-extrabold leading-[0.98] tracking-tight text-white drop-shadow-[0_6px_24px_rgba(0,0,0,0.65)] sm:text-6xl">
+          Talent<span className="text-[var(--primary)]">Scout</span>
         </h1>
-        <p className="max-w-lg text-lg leading-relaxed text-zinc-200">
-          {IS_YOUTH_EARLY_ACCESS
-            ? "Discover young players. Build the evidence. Back your judgement."
-            : "Football Scout Career Simulator"}
+        <p className="mt-3 max-w-xs text-sm font-medium leading-relaxed text-[#d7e2d9] sm:text-base">
+          Spot greatness before anyone else.
         </p>
 
-      </div>
-
-      {careerDismissal && (
-        <section aria-labelledby="ironman-recap-title" role="status" className="relative z-10 mb-6 max-w-lg rounded-lg border border-white/20 bg-black/55 p-4 text-zinc-100">
-          <h2 id="ironman-recap-title" className="font-editorial text-2xl">Ironman career ended</h2>
-          <p className="mt-2 text-sm leading-relaxed">
-            {careerDismissal.clubName} dismissed {careerDismissal.scoutName} after the season review.
-            Season {careerDismissal.season} · Week {careerDismissal.week}
-          </p>
-          <p className="mt-2 text-sm leading-relaxed">Previous saves of this attempt open this recap. You can start a new career with the same seed.</p>
-          <Button variant="outline" className="mt-3" onClick={dismissCareerDismissal}>Dismiss recap</Button>
-        </section>
-      )}
-      {loadError && <p role="alert" className="relative z-10 mb-4 max-w-lg rounded-lg bg-black/75 p-3 text-sm text-rose-100">{loadError}</p>}
-
-      {!showLoadPicker ? (
-        <div
-          className="relative z-10 flex w-full max-w-sm flex-col gap-2"
-          data-testid="main-menu-actions"
-        >
-          <Button
-            variant="default"
-            size="lg"
-            className={hasLoadableSave ? "w-full justify-between text-base" : "hidden"}
-            disabled={!hasLoadableSave}
-            onClick={() => void handleContinue()}
+        {careerDismissal && (
+          <section
+            aria-labelledby="ironman-recap-title"
+            role="status"
+            className="atelier-card mt-5 w-full p-4 text-left text-zinc-100"
           >
-            {continueSave?.recovery
-              ? "Continue Career from Verified Backup"
-              : continueSave?.localUnavailable
-                ? "Continue Career from Cloud Recovery"
-                : "Continue Career"}
-          </Button>
-          <Button
-            size="lg"
-            variant={hasLoadableSave ? "outline" : "default"}
-            className="w-full justify-between text-base"
-            onClick={() => {
-              if (selectedScenarioId) {
-                setSelectedScenario(null);
-              }
-              setScreen("newGame");
-            }}
-          >
-            {IS_YOUTH_EARLY_ACCESS ? "Start Youth Scout Career" : "New Game"}
-          </Button>
-          <Button
-            variant="outline"
-            size="lg"
-            className={hasSaveEntries ? "w-full justify-between text-base" : "hidden"}
-            disabled={!hasSaveEntries}
-            onClick={() => setShowLoadPicker(true)}
-          >
-            Load Career
-          </Button>
-          <Button
-            variant="outline"
-            size="lg"
-            className="w-full text-base"
-            data-testid="main-menu-settings"
-            onClick={() => setScreen("settings")}
-          >
-            <Settings size={16} className="mr-2" aria-hidden="true" />
-            Settings
-          </Button>
-          <Button
-            variant="ghost"
-            size="lg"
-            className="w-full text-base text-zinc-300"
-            onClick={() => setScreen("futureRoadmap")}
-          >
-            <Map size={16} className="mr-2" aria-hidden="true" />
-            What&apos;s Coming
-          </Button>
-
-          <Button
-            variant="ghost"
-            size="lg"
-            className="w-full text-base text-zinc-300"
-            onClick={toggleMute}
-            title={volumes.muted ? "Unmute audio" : "Mute audio"}
-          >
-            {volumes.muted ? (
-              <VolumeX size={18} className="mr-2" aria-hidden="true" />
-            ) : (
-              <Volume2 size={18} className="mr-2" aria-hidden="true" />
-            )}
-            {volumes.muted ? "Unmute" : "Mute"}
-          </Button>
-
-          {continueSave?.recovery && (
-            <div
-              className="flex gap-2 rounded-lg border border-amber-400/25 bg-amber-400/10 p-3 text-left"
-              role="status"
-            >
-              <ShieldCheck
-                size={16}
-                className="mt-0.5 shrink-0 text-amber-300"
-                aria-hidden="true"
-              />
-              <p className="text-xs leading-relaxed text-amber-100">
-                Your newest local save could not be verified, so Continue Career will use the last safe backup.
-              </p>
-            </div>
-          )}
-          {continueSave?.localUnavailable && !continueSave.recovery && (
-            <div
-              className="flex gap-2 rounded-lg border border-sky-400/25 bg-sky-400/10 p-3 text-left"
-              role="status"
-            >
-              <Cloud
-                size={16}
-                className="mt-0.5 shrink-0 text-sky-300"
-                aria-hidden="true"
-              />
-              <p className="text-xs leading-relaxed text-sky-100">
-                The local save is unavailable, so Continue Career will use the verified cloud copy.
-              </p>
-            </div>
-          )}
-          {!hasLoadableSave && compatibleSaveSlots.some((save) => save.unavailable) && (
-            <div
-              className="flex gap-2 rounded-lg border border-red-400/25 bg-red-400/10 p-3 text-left"
-              role="alert"
-            >
-              <AlertTriangle
-                size={16}
-                className="mt-0.5 shrink-0 text-red-300"
-                aria-hidden="true"
-              />
-              <p className="text-xs leading-relaxed text-red-100">
-                No safe copy can be loaded. Open Load Career to see which save needs attention.
-              </p>
-            </div>
-          )}
-          {!IS_YOUTH_EARLY_ACCESS && (
-            <Button
-              variant="outline"
-              size="lg"
-              className="w-full text-base"
-              onClick={() => setScreen("scenarioSelect")}
-            >
-              Scenarios
-            </Button>
-          )}
-
-          {!IS_YOUTH_EARLY_ACCESS && pendingScenario && (
-            <div className="rounded-md border border-amber-500/20 bg-amber-500/10 px-3 py-2.5">
-              <p className="text-xs font-medium text-amber-200">
-                Pending scenario: {pendingScenario.name}
-              </p>
-              <p className="mt-1 text-[11px] leading-relaxed text-zinc-400">
-                Use Scenarios to continue it. New Game clears this selection and
-                starts a standard career.
-              </p>
-            </div>
-          )}
-
-          {IS_YOUTH_EARLY_ACCESS && unsupportedSaveCount > 0 && (
-            <p className="rounded-md border border-zinc-700/70 bg-zinc-900/80 px-3 py-2 text-center text-[11px] leading-relaxed text-zinc-400">
-              {unsupportedSaveCount} career save{unsupportedSaveCount === 1 ? "" : "s"} from
-              another scouting path {unsupportedSaveCount === 1 ? "is" : "are"} safely stored
-              and hidden while you play as a Youth Scout.
+            <h2 id="ironman-recap-title" className="text-lg font-extrabold text-white">Ironman career ended</h2>
+            <p className="mt-1.5 text-xs leading-relaxed text-[#c9d6cc]">
+              {careerDismissal.clubName} dismissed {careerDismissal.scoutName} after Season {careerDismissal.season} · Week {careerDismissal.week}.
             </p>
-          )}
+            <Button variant="outline" size="sm" className="mt-3" onClick={dismissCareerDismissal}>
+              Dismiss recap
+            </Button>
+          </section>
+        )}
+        {loadError && (
+          <p role="alert" className="mt-4 w-full rounded-2xl border border-rose-400/40 bg-rose-950/85 p-3 text-xs text-rose-100 backdrop-blur-md">
+            {loadError}
+          </p>
+        )}
+      </section>
 
-          {cloudAuthAvailable && (
-            <div className="mt-2 flex flex-col items-center gap-1.5">
-            {isAuthLoading ? (
-              <p className="max-w-xs text-center text-xs text-zinc-500">
-                Checking cloud account…
-              </p>
-            ) : isAuthenticated ? (
+      {/* Bottom thumb-zone action deck */}
+      <section className="relative z-10 mx-auto w-full max-w-md">
+        {!showLoadPicker ? (
+          <div className="flex flex-col gap-3" data-testid="main-menu-actions">
+            {hasLoadableSave && continueSave ? (
               <>
-                <p className="text-xs text-zinc-400">
-                  Signed in as {displayName ?? "Scout"}
-                </p>
-                <p className="max-w-xs text-center text-xs text-zinc-500">
-                  {cloudSaveEnabled
-                    ? BETA_CLOUD_SAVES_MESSAGE
-                    : "Signed in. Turn on cloud saves in Settings to sync this device."}
-                </p>
-                {isAuthenticated && (
-                  <button
-                    onClick={() => void signOut()}
-                    className="flex items-center gap-1 text-xs text-zinc-600 transition hover:text-zinc-400"
+                <div className="atelier-card-active p-4 text-left">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="dossier-eyebrow">Resume Career</p>
+                      <p className="mt-0.5 truncate text-base font-extrabold text-white">
+                        {continueSave.scoutName || continueSave.name}
+                      </p>
+                      <p className="text-xs text-[var(--muted-foreground)] tabular-nums">
+                        Season {continueSave.season} · Week {continueSave.week}
+                      </p>
+                    </div>
+                    <Badge variant="gold" className="shrink-0">
+                      {getSaveSourceLabel(continueSave.source)}
+                    </Badge>
+                  </div>
+                  <Button
+                    variant="default"
+                    size="lg"
+                    className="mt-3.5 w-full justify-between rounded-xl text-sm font-extrabold uppercase tracking-[0.06em]"
+                    onClick={() => void handleContinue()}
                   >
-                    <LogOut size={11} aria-hidden="true" />
-                    Sign Out {displayName ? `(${displayName})` : ""}
-                  </button>
-                )}
+                    <span>
+                      {continueSave.recovery
+                        ? "Continue from Backup"
+                        : continueSave.localUnavailable
+                          ? "Continue from Cloud"
+                          : "Continue Career"}
+                    </span>
+                    <ChevronRight size={18} aria-hidden="true" />
+                  </Button>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2.5">
+                  <Button
+                    variant="outline"
+                    size="default"
+                    className="w-full"
+                    onClick={() => openCareerSetup(false)}
+                  >
+                    <Plus size={16} aria-hidden="true" />
+                    New Career
+                  </Button>
+                  <Button
+                    variant="outline"
+                    size="default"
+                    className="w-full"
+                    disabled={!hasSaveEntries}
+                    onClick={() => setShowLoadPicker(true)}
+                  >
+                    <FolderOpen size={16} aria-hidden="true" />
+                    Load Saves
+                  </Button>
+                </div>
               </>
             ) : (
               <>
                 <Button
-                  variant="outline"
-                  size="sm"
-                  className="h-8 text-xs"
-                  onClick={() => setShowAuthModal(true)}
+                  variant="default"
+                  size="lg"
+                  className="min-h-[56px] w-full justify-center gap-2 rounded-2xl text-base font-extrabold uppercase tracking-[0.06em]"
+                  onClick={() => openCareerSetup(false)}
                 >
-                  Sign In
+                  <span>Start Career</span>
+                  <ChevronRight size={19} aria-hidden="true" />
                 </Button>
-                <p className="max-w-xs text-center text-xs text-zinc-500">
-                  Sign in to connect a cloud account. Turn on Cloud Save Sync in
-                  Settings when you want this device to sync.
-                </p>
+                <div className="flex items-center justify-center gap-4 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => openCareerSetup(true)}
+                    className="min-h-10 px-2 text-xs font-semibold text-[#c5d4c8] underline-offset-4 transition hover:text-white hover:underline"
+                  >
+                    Custom Setup
+                  </button>
+                  {hasSaveEntries && (
+                    <>
+                      <span className="text-white/20" aria-hidden="true">·</span>
+                      <button
+                        type="button"
+                        onClick={() => setShowLoadPicker(true)}
+                        className="min-h-10 px-2 text-xs font-semibold text-[#c5d4c8] underline-offset-4 transition hover:text-white hover:underline"
+                      >
+                        Load Career
+                      </button>
+                    </>
+                  )}
+                </div>
               </>
             )}
-            </div>
-          )}
-        </div>
-      ) : (
-        <div className="relative z-10 w-full max-w-md space-y-3 px-4">
-          <h2 className="text-center text-lg font-semibold text-white">
-            Load Career
-          </h2>
 
-          {autosave && (
-            <div className="space-y-1.5">
-              <SaveSlotCard
-                save={autosave}
-                label="Autosave"
-                onLoad={() => void handleLoad(autosave.slot)}
-                onDelete={() => setDeleteConfirmSlot(autosave.slot)}
-                formatDate={formatDate}
-              />
-              {deleteConfirmSlot === autosave.slot && (
-                <InlineDeleteConfirm
+            {continueSave?.recovery && (
+              <div
+                className="flex gap-2 rounded-2xl border border-[var(--accent)]/35 bg-[var(--accent)]/10 p-3 text-left backdrop-blur-md"
+                role="status"
+              >
+                <ShieldCheck size={16} className="mt-0.5 shrink-0 text-[var(--accent)]" aria-hidden="true" />
+                <p className="text-xs leading-relaxed text-amber-100">
+                  Your newest local save could not be verified, so Continue will use the last safe backup.
+                </p>
+              </div>
+            )}
+            {continueSave?.localUnavailable && !continueSave.recovery && (
+              <div
+                className="flex gap-2 rounded-2xl border border-sky-400/35 bg-sky-400/10 p-3 text-left backdrop-blur-md"
+                role="status"
+              >
+                <Cloud size={16} className="mt-0.5 shrink-0 text-sky-300" aria-hidden="true" />
+                <p className="text-xs leading-relaxed text-sky-100">
+                  Local save unavailable — Continue will restore your verified cloud copy.
+                </p>
+              </div>
+            )}
+            {!hasLoadableSave && compatibleSaveSlots.some((save) => save.unavailable) && (
+              <div
+                className="flex gap-2 rounded-2xl border border-rose-400/35 bg-rose-400/10 p-3 text-left backdrop-blur-md"
+                role="alert"
+              >
+                <AlertTriangle size={16} className="mt-0.5 shrink-0 text-rose-300" aria-hidden="true" />
+                <p className="text-xs leading-relaxed text-rose-100">
+                  No safe copy can be loaded. Open Load Saves to inspect.
+                </p>
+              </div>
+            )}
+            {!IS_YOUTH_EARLY_ACCESS && (
+              <Button
+                variant="outline"
+                size="default"
+                className="w-full"
+                onClick={() => setScreen("scenarioSelect")}
+              >
+                Scenarios
+              </Button>
+            )}
+            {!IS_YOUTH_EARLY_ACCESS && pendingScenario && (
+              <div className="atelier-card px-3.5 py-2.5 text-left">
+                <p className="text-xs font-bold text-[var(--accent)]">
+                  Pending scenario: {pendingScenario.name}
+                </p>
+                <p className="mt-0.5 text-[11px] text-[var(--muted-foreground)]">
+                  Use Scenarios to continue it, or Start Career for a standard run.
+                </p>
+              </div>
+            )}
+            {IS_YOUTH_EARLY_ACCESS && unsupportedSaveCount > 0 && (
+              <p className="rounded-xl border border-[var(--border)] bg-[rgba(15,23,18,0.75)] px-3 py-2 text-center text-[11px] text-[var(--muted-foreground)]">
+                {unsupportedSaveCount} career save{unsupportedSaveCount === 1 ? "" : "s"} from another path safely stored.
+              </p>
+            )}
+            {cloudAuthAvailable && (
+              <div className="mt-1 flex flex-col items-center gap-1.5">
+                {isAuthLoading ? (
+                  <p className="text-xs text-[var(--muted-foreground)]">Checking cloud account…</p>
+                ) : isAuthenticated ? (
+                  <>
+                    <p className="text-xs text-[var(--muted-foreground)]">
+                      Signed in as {displayName ?? "Scout"} · {cloudSaveEnabled ? BETA_CLOUD_SAVES_MESSAGE : "Cloud sync off"}
+                    </p>
+                    <button
+                      onClick={() => void signOut()}
+                      className="flex items-center gap-1 text-xs text-zinc-400 transition hover:text-white"
+                    >
+                      <LogOut size={11} aria-hidden="true" />
+                      Sign Out
+                    </button>
+                  </>
+                ) : (
+                  <Button variant="outline" size="sm" onClick={() => setShowAuthModal(true)}>
+                    Sign In for Cloud Sync
+                  </Button>
+                )}
+              </div>
+            )}
+          </div>
+        ) : (
+          <div className="atelier-card space-y-3 p-4">
+            <div className="flex items-center justify-between">
+              <div>
+                <p className="dossier-eyebrow">Saved Careers</p>
+                <h2 className="text-lg font-extrabold text-white">Load Career</h2>
+              </div>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  setDeleteConfirmSlot(null);
+                  setShowLoadPicker(false);
+                }}
+              >
+                Back
+              </Button>
+            </div>
+
+            {autosave && (
+              <div className="space-y-1.5">
+                <SaveSlotCard
+                  save={autosave}
                   label="Autosave"
-                  isLoading={deletingSlot === autosave.slot}
-                  onCancel={() => setDeleteConfirmSlot(null)}
-                  onConfirm={() => void handleDelete(autosave.slot)}
+                  onLoad={() => void handleLoad(autosave.slot)}
+                  onDelete={() => setDeleteConfirmSlot(autosave.slot)}
+                  formatDate={formatDate}
                 />
-              )}
-            </div>
-          )}
+                {deleteConfirmSlot === autosave.slot && (
+                  <InlineDeleteConfirm
+                    label="Autosave"
+                    isLoading={deletingSlot === autosave.slot}
+                    onCancel={() => setDeleteConfirmSlot(null)}
+                    onConfirm={() => void handleDelete(autosave.slot)}
+                  />
+                )}
+              </div>
+            )}
 
-          {manualSaves.map((save) => (
-            <div key={save.slot} className="space-y-1.5">
-              <SaveSlotCard
-                save={save}
-                label={save.name}
-                onLoad={() => void handleLoad(save.slot)}
-                onDelete={() => setDeleteConfirmSlot(save.slot)}
-                formatDate={formatDate}
-              />
-              {deleteConfirmSlot === save.slot && (
-                <InlineDeleteConfirm
+            {manualSaves.map((save) => (
+              <div key={save.slot} className="space-y-1.5">
+                <SaveSlotCard
+                  save={save}
                   label={save.name}
-                  isLoading={deletingSlot === save.slot}
-                  onCancel={() => setDeleteConfirmSlot(null)}
-                  onConfirm={() => void handleDelete(save.slot)}
+                  onLoad={() => void handleLoad(save.slot)}
+                  onDelete={() => setDeleteConfirmSlot(save.slot)}
+                  formatDate={formatDate}
                 />
-              )}
-            </div>
-          ))}
+                {deleteConfirmSlot === save.slot && (
+                  <InlineDeleteConfirm
+                    label={save.name}
+                    isLoading={deletingSlot === save.slot}
+                    onCancel={() => setDeleteConfirmSlot(null)}
+                    onConfirm={() => void handleDelete(save.slot)}
+                  />
+                )}
+              </div>
+            ))}
 
-          {compatibleSaveSlots.length === 0 && (
-            <p className="text-center text-sm text-zinc-500">
-              No Youth Scout career saves found.
-            </p>
-          )}
-
-          {IS_YOUTH_EARLY_ACCESS && unsupportedSaveCount > 0 && (
-            <p className="text-center text-xs leading-relaxed text-zinc-500">
-              Saves from other scouting careers remain safely stored and will reappear when those careers are available.
-            </p>
-          )}
-
-          <Button
-            variant="outline"
-            className="w-full"
-            onClick={() => {
-              setDeleteConfirmSlot(null);
-              setShowLoadPicker(false);
-            }}
-          >
-            Back
-          </Button>
-        </div>
-      )}
-
-      <p className="relative z-10 mt-10 text-xs text-zinc-400">
-        {APP_VERSION_LABEL} — The scout&apos;s eye sees what others miss
-      </p>
+            {compatibleSaveSlots.length === 0 && (
+              <p className="py-4 text-center text-sm text-[var(--muted-foreground)]">
+                No career saves found yet.
+              </p>
+            )}
+          </div>
+        )}
+      </section>
 
       <AuthModal
         isOpen={showAuthModal}

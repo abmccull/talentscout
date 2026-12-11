@@ -71,10 +71,13 @@ export function PlayerPortraitFrame({
     </span>
   </span>;
   return <span
-    className={cn("relative inline-block h-[var(--portrait-size)] w-[var(--portrait-size)] shrink-0 overflow-hidden rounded-sm bg-[#171d1b] align-middle", className)}
+    className={cn(
+      "relative inline-block h-[var(--portrait-size)] w-[var(--portrait-size)] shrink-0 overflow-hidden rounded-full bg-[#131d16] align-middle ring-2 ring-[var(--primary)]/50 shadow-[0_0_16px_rgba(184,220,159,0.18)]",
+      className,
+    )}
     style={{
       "--portrait-size": `${size}px`,
-      ...(kitColors ? { boxShadow: `inset 0 0 0 1px ${kitColors[0]}66` } : {}),
+      ...(kitColors ? { boxShadow: `0 0 0 2px ${kitColors[0]}80, 0 0 16px rgba(184,220,159,0.16)` } : {}),
     } as CSSProperties}
     data-portrait-identity={portrait?.identityId}
     data-portrait-age={portrait?.checkpoint}
@@ -88,7 +91,7 @@ export function PlayerPortraitFrame({
       <span
         aria-hidden="true"
         data-testid="kit-collar-accent"
-        className="pointer-events-none absolute inset-x-0 bottom-0 flex h-[3px]"
+        className="pointer-events-none absolute inset-x-0 bottom-0 flex h-[3px] opacity-90"
       >
         <span className="h-full w-2/3" style={{ backgroundColor: kitColors[0] }} />
         <span className="h-full w-1/3" style={{ backgroundColor: kitColors[1] }} />

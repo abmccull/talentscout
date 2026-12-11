@@ -263,12 +263,12 @@ export function ActivityCard({
       draggable={!unavailable}
       onDragStart={handleDragStart}
       aria-grabbed={isSelected}
-      className={`@container min-w-0 overflow-hidden rounded-xl border transition ${
+      className={`@container min-w-0 overflow-hidden rounded-2xl border backdrop-blur-md transition-all duration-150 ${
         isSelected
-          ? "border-blue-500/60 bg-blue-500/10 shadow-[0_0_0_1px_rgba(59,130,246,0.25)]"
+          ? "border-[var(--border-active)] bg-[linear-gradient(155deg,rgba(35,58,42,0.82)_0%,rgba(19,30,23,0.92)_100%)] shadow-[0_0_24px_rgba(184,220,159,0.2)]"
           : highlighted
-            ? "border-emerald-500/50 bg-emerald-500/10"
-            : "border-[#27272a] bg-[#111111]/95 hover:border-zinc-600 hover:bg-white/[0.025]"
+            ? "border-[var(--primary)]/55 bg-[rgba(26,44,32,0.78)] shadow-[0_0_16px_rgba(184,220,159,0.12)]"
+            : "border-[var(--border)] bg-[rgba(18,27,21,0.84)] hover:border-[var(--border-strong)] hover:bg-[rgba(24,36,28,0.92)]"
       }`}
     >
       <button
@@ -281,41 +281,43 @@ export function ActivityCard({
           : unavailable
             ? `${actionSubject} unavailable. ${bookingStatus}`
             : `${activity.targetPool?.length ? "Choose Day and Target" : "Choose Day"} for ${actionSubject}`}
-        className={`grid min-h-20 w-full grid-cols-[minmax(0,1fr)] items-center px-3 text-left transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-[var(--ring)] disabled:cursor-not-allowed ${fixtureName
-          ? "gap-1.5 py-2 @min-[22rem]:grid-cols-[auto_minmax(0,1fr)_auto] @min-[22rem]:gap-2.5"
-          : "gap-2.5 py-3 @min-[15rem]:grid-cols-[auto_minmax(0,1fr)] @min-[22rem]:grid-cols-[auto_minmax(0,1fr)_auto]"}`}
+        className={`grid min-h-20 w-full grid-cols-[minmax(0,1fr)] items-center px-3.5 text-left transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-[var(--ring)] disabled:cursor-not-allowed ${fixtureName
+          ? "gap-2 py-3 @min-[22rem]:grid-cols-[auto_minmax(0,1fr)_auto] @min-[22rem]:gap-3"
+          : "gap-2.5 py-3.5 @min-[15rem]:grid-cols-[auto_minmax(0,1fr)] @min-[22rem]:grid-cols-[auto_minmax(0,1fr)_auto]"}`}
       >
         <span
-          className={`hidden size-9 items-center justify-center self-start rounded-lg border border-white/10 bg-black/30 ${fixtureName ? "@min-[22rem]:flex" : "@min-[15rem]:flex"} ${display.color}`}
+          className={`hidden size-10 items-center justify-center self-start rounded-xl border border-[var(--border)] bg-black/25 ${fixtureName ? "@min-[22rem]:flex" : "@min-[15rem]:flex"} ${display.color}`}
         >
           <Icon size={18} aria-hidden="true" />
         </span>
 
         <span className="min-w-0 [overflow-wrap:anywhere]">
           <span className="flex flex-wrap items-center gap-2">
-            <h3 className={`min-w-0 text-sm font-semibold ${fixtureName ? "text-[var(--foreground)]" : display.color}`}>{fixtureName || displayName}</h3>
+            <h3 className={`min-w-0 text-sm font-bold ${fixtureName ? "text-white" : display.color}`}>{fixtureName || displayName}</h3>
             {targetPoolLabel && (
-              <Badge variant="secondary" className="max-w-full border-white/10 bg-white/5 text-xs text-zinc-300">
+              <Badge variant="secondary" className="max-w-full text-[11px]">
                 {targetPoolLabel}
               </Badge>
             )}
           </span>
-          {venue && <span className="mt-1 block text-meta text-zinc-300">{venue}</span>}
-          <span className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-meta text-quiet">
-            <span>{opportunityCost}</span>
+          {venue && <span className="mt-1 block text-xs font-medium text-[#c5d4c8]">{venue}</span>}
+          <span className="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-[var(--muted-foreground)]">
+            <span className="rounded-full border border-[var(--border)] bg-black/25 px-2 py-0.5 font-semibold text-[#dce7de]">{opportunityCost}</span>
             <span className={fatigueTone}>{fatigueLabel}</span>
             <span>{bookingStatus}</span>
           </span>
         </span>
 
         <span
-          className={`max-w-full justify-self-start rounded-lg border px-2.5 text-meta font-semibold [overflow-wrap:anywhere] ${fixtureName ? "py-1" : "py-1.5 @min-[15rem]:col-start-2 @min-[22rem]:col-start-auto"} ${
+          className={`max-w-full justify-self-start rounded-full border px-3 text-xs font-bold uppercase tracking-[0.04em] [overflow-wrap:anywhere] ${fixtureName ? "py-1.5" : "py-1.5 @min-[15rem]:col-start-2 @min-[22rem]:col-start-auto"} ${
             isSelected
-              ? "border-blue-400/35 bg-blue-500/15 text-blue-100"
-              : unavailable ? "border-white/10 text-quiet" : "border-white/10 bg-white/5 text-zinc-200"
+              ? "border-[var(--primary)] bg-[var(--primary)] text-[var(--primary-foreground)] shadow-[0_0_12px_rgba(184,220,159,0.35)]"
+              : unavailable
+                ? "border-[var(--border)] text-[var(--muted-foreground)] opacity-60"
+                : "border-[var(--border-strong)] bg-white/[0.04] text-white"
           }`}
         >
-          {isSelected ? "Cancel" : unavailable ? travelRestriction ? "Travel required" : "Unavailable" : "Choose day"}
+          {isSelected ? "Selected" : unavailable ? travelRestriction ? "Travel" : "Closed" : "+ Book"}
         </span>
       </button>
 

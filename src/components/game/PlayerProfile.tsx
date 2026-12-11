@@ -628,122 +628,145 @@ export function PlayerProfile() {
   return (
     <GameLayout>
       <div className="game-workspace [&_.text-zinc-500]:text-zinc-400 [&_.text-zinc-600]:text-zinc-400">
-        {/* Back button */}
-        <button
-          onClick={() => setScreen(backDest)}
-          className="mb-4 flex min-h-11 items-center gap-2 rounded-lg px-2 text-sm font-medium text-zinc-300 transition hover:bg-white/5 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-400"
-        >
-          <ArrowLeft size={15} aria-hidden="true" />
-          {backLabel}
-        </button>
+        {/* Back bar */}
+        <div className="mb-4 flex items-center justify-between gap-2">
+          <button
+            onClick={() => setScreen(backDest)}
+            className="atelier-pill inline-flex min-h-10 items-center gap-1.5 px-3.5 text-xs font-bold transition hover:border-[var(--primary)]/50 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--ring)]"
+          >
+            <ArrowLeft size={14} aria-hidden="true" />
+            {backLabel}
+          </button>
+          <p className="dossier-eyebrow">Prospect Dossier</p>
+          <button
+            onClick={() => toggleWatchlist(canonicalPlayerId)}
+            aria-pressed={watchlisted}
+            className="atelier-glass-icon flex h-10 w-10 shrink-0 items-center justify-center transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--ring)]"
+            aria-label={gameState.watchlist.includes(canonicalPlayerId) ? "Remove from watchlist" : "Add to watchlist"}
+          >
+            <Star
+              size={17}
+              className={
+                gameState.watchlist.includes(canonicalPlayerId)
+                  ? "fill-[var(--accent)] text-[var(--accent)]"
+                  : "text-[#9eb0a2]"
+              }
+            />
+          </button>
+        </div>
 
-        {/* Header */}
-        <div className="mb-5 border-b border-[var(--border)] pb-5">
-          <div className="flex items-start gap-4 sm:gap-7">
+        {/* Hero Prospect Frosted Card */}
+        <div className="atelier-card-active mb-5 p-5 sm:p-6">
+          <div className="flex items-center gap-4 sm:gap-6">
             <YouthPortrait
               playerId={player.id}
               nationality={player.nationality}
               age={player.age}
-              size={96}
-              className="shrink-0 !rounded-sm !ring-0 sm:!h-44 sm:!w-44"
+              size={84}
+              className="shrink-0 sm:!h-28 sm:!w-28"
             />
-            <div>
-              <p className="dossier-eyebrow mb-2">
-                {identityLabel}
-              </p>
-              <div className="flex items-center gap-2">
-                <h1 className="font-editorial text-2xl leading-tight text-[var(--foreground)] sm:text-[2.75rem]">
-                  {player.firstName} {player.lastName}
-                </h1>
-                <button
-                  onClick={() => toggleWatchlist(canonicalPlayerId)}
-                  aria-pressed={watchlisted}
-                  className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg transition hover:bg-zinc-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-400"
-                  aria-label={gameState.watchlist.includes(canonicalPlayerId) ? "Remove from watchlist" : "Add to watchlist"}
-                >
-                  <Star
-                    size={18}
-                    className={
-                      gameState.watchlist.includes(canonicalPlayerId)
-                        ? "text-amber-400 fill-amber-400"
-                        : "text-zinc-600"
-                    }
-                  />
-                </button>
-              </div>
-              {watchlisted && <button type="button" onClick={() => setScreen("watchlist")} className="min-h-11 text-xs font-medium text-[var(--primary)] underline-offset-4 hover:underline">View watchlist</button>}
-              <div className="mt-1 flex items-center gap-2 flex-wrap">
-                <Badge variant="secondary">{player.position}</Badge>
-                {player.injured && player.currentInjury && (
-                  <Badge variant="destructive" className="text-xs">
-                    <HeartPulse size={10} className="mr-1" />
-                    Injured — {player.currentInjury.weeksRemaining}w
-                  </Badge>
-                )}
-                {!player.injured && recurringInjuryConcern && (
-                  <Badge className="border-amber-500/40 bg-amber-500/10 text-amber-400 text-xs">
-                    Recurring Injury History
-                  </Badge>
-                )}
-                <span className="text-sm text-zinc-400">
-                  Age {player.age} — {player.nationality}
-                </span>
+            <div className="min-w-0 flex-1">
+              <p className="dossier-eyebrow">{identityLabel}</p>
+              <h1 className="mt-1 text-2xl font-extrabold leading-tight tracking-tight text-white sm:text-4xl">
+                {player.firstName} {player.lastName}
+              </h1>
+              <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                <Badge variant="gold">{player.position}</Badge>
+                <Badge variant="secondary">Age {player.age}</Badge>
+                <span className="text-xs font-medium text-[#b9c8bc]">{player.nationality}</span>
                 {isRetired ? (
                   <Badge variant="outline">Retired</Badge>
                 ) : unsignedYouthRecord ? (
-                  <Badge className="border-amber-500/40 bg-amber-500/10 text-amber-400">
-                    Unsigned
-                  </Badge>
+                  <Badge variant="warning">Unsigned</Badge>
                 ) : club ? (
-                  <span className="flex items-center gap-1.5 text-sm text-zinc-400">
+                  <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#dce7de]">
                     <ClubCrest clubId={club.id} clubName={club.name} size={32} />
                     {club.name}
                     {league ? ` (${league.shortName})` : ""}
                   </span>
                 ) : null}
+                {player.injured && player.currentInjury && (
+                  <Badge variant="destructive" className="text-xs">
+                    <HeartPulse size={10} className="mr-1" />
+                    Injured · {player.currentInjury.weeksRemaining}w
+                  </Badge>
+                )}
+                {!player.injured && recurringInjuryConcern && (
+                  <Badge variant="warning" className="text-xs">
+                    Recurring Injury History
+                  </Badge>
+                )}
                 {!isRetired && player.onLoan && player.loanParentClubId && (
-                  <Badge className="border-sky-500/40 bg-sky-500/10 text-sky-400">
+                  <Badge variant="outline" className="border-sky-400/40 text-sky-300">
                     On Loan{getClub(player.loanParentClubId) ? ` from ${getClub(player.loanParentClubId)!.name}` : ""}
                   </Badge>
                 )}
                 {!isRetired && <FormIndicator form={player.form} />}
-                {/* Form momentum badge */}
                 {!isRetired && player.formTrend === "rising" && (player.formMomentum ?? 0) > 0 && (
-                  <span
-                    className="inline-flex items-center gap-1 rounded-full bg-amber-500/15 px-2 py-0.5 text-xs font-medium text-amber-400"
-                    title={`${(player.formMomentum ?? 0) + 3} consecutive strong performances`}
-                  >
-                    <Flame size={12} />
-                    Hot Streak ({(player.formMomentum ?? 0) + 3} matches)
-                  </span>
+                  <Badge variant="gold" title={`${(player.formMomentum ?? 0) + 3} consecutive strong performances`}>
+                    <Flame size={11} />
+                    Hot Streak ({(player.formMomentum ?? 0) + 3})
+                  </Badge>
                 )}
                 {!isRetired && player.formTrend === "falling" && (player.formMomentum ?? 0) > 0 && (
-                  <span
-                    className="inline-flex items-center gap-1 rounded-full bg-sky-500/15 px-2 py-0.5 text-xs font-medium text-sky-400"
-                    title={`${(player.formMomentum ?? 0) + 3} consecutive poor performances`}
-                  >
-                    <Snowflake size={12} />
-                    Cold Streak ({(player.formMomentum ?? 0) + 3} matches)
-                  </span>
+                  <Badge variant="outline" className="border-sky-400/35 text-sky-300" title={`${(player.formMomentum ?? 0) + 3} consecutive poor performances`}>
+                    <Snowflake size={11} />
+                    Cold Streak ({(player.formMomentum ?? 0) + 3})
+                  </Badge>
                 )}
               </div>
+              {watchlisted && (
+                <button
+                  type="button"
+                  onClick={() => setScreen("watchlist")}
+                  className="mt-1.5 text-xs font-bold text-[var(--primary)] underline-offset-4 hover:underline"
+                >
+                  On Watchlist &rarr;
+                </button>
+              )}
             </div>
-        </div>
-          <section className="mt-6 grid gap-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end" aria-label="Current scouting judgment">
+          </div>
+
+          <section
+            className="mt-5 grid gap-3.5 border-t border-[var(--border)] pt-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end"
+            aria-label="Current scouting judgment"
+          >
             <div>
-              <p className="dossier-eyebrow">{isRetired ? "Scouting archive" : "Your current read"}</p>
-              <h2 className="mt-2 text-xl font-medium">{isRetired ? "Career record" : nextDecision}</h2>
-              <p className="mt-2 max-w-2xl text-sm leading-6 text-quiet">{isRetired
-                ? "This player has retired. Your observations and filed reports are available for review."
-                : nextDecisionReason}</p>
-              <p className="mt-3 text-meta text-quiet">{observations.length} {observations.length === 1 ? "observation" : "observations"} · {reportableEvidenceCount} {reportableEvidenceCount === 1 ? "source" : "sources"} · {reports.length} filed {reports.length === 1 ? "report" : "reports"}{aggregatedAbility ? ` · ${confidenceLabel(aggregatedAbility.caConfidence)} confidence` : " · Still unknown"}</p>
+              <p className="dossier-eyebrow">{isRetired ? "Scouting Archive" : "Your Current Read"}</p>
+              <h2 className="mt-1 text-lg font-extrabold text-white">{isRetired ? "Career record" : nextDecision}</h2>
+              <p className="mt-1 max-w-2xl text-xs leading-relaxed text-[#c6d4c9]">
+                {isRetired
+                  ? "This player has retired. Your observations and filed reports are preserved below."
+                  : nextDecisionReason}
+              </p>
+              <p className="mt-2 text-xs font-semibold text-[var(--primary)] tabular-nums">
+                {observations.length} {observations.length === 1 ? "observation" : "observations"} · {reportableEvidenceCount} {reportableEvidenceCount === 1 ? "source" : "sources"} · {reports.length} {reports.length === 1 ? "report" : "reports"}
+                {aggregatedAbility ? ` · ${confidenceLabel(aggregatedAbility.caConfidence)} confidence` : " · Unverified"}
+              </p>
             </div>
-            {!isRetired && <Button onClick={() => canStartReport && reports.length === 0 ? startReport(canonicalPlayerId)
-              : club || observations.length > 0 || unsignedYouthRecord ? planPlayerFollowUp() : setScreen("calendar")}>
-              {canStartReport && reports.length === 0 ? "Write the report" : observations.length === 0 ? "Plan first observation" : "Plan next observation"}
-              <ChevronRight size={16} aria-hidden="true" />
-            </Button>}
+            {!isRetired && (
+              <Button
+                size="lg"
+                className="w-full justify-center uppercase tracking-[0.05em] sm:w-auto"
+                onClick={() =>
+                  canStartReport && reports.length === 0
+                    ? startReport(canonicalPlayerId)
+                    : club || observations.length > 0 || unsignedYouthRecord
+                      ? planPlayerFollowUp()
+                      : setScreen("calendar")
+                }
+              >
+                {canStartReport && reports.length === 0
+                  ? "File Report"
+                  : observations.length === 0
+                    ? "Plan First Watch"
+                    : "Plan Next Watch"}
+                <ChevronRight size={17} aria-hidden="true" />
+              </Button>
+            )}
           </section>
+        </div>
+        <div className="mb-5 space-y-3">
           <NamedPlayerCase state={gameState} playerId={canonicalPlayerId} name={player.firstName + " " + player.lastName} report={latestReport} />
           <div id="player-backing-case"><ProspectBackingEntry key={"backing:" + canonicalPlayerId} state={gameState} playerId={canonicalPlayerId} /></div>
           {supportReviews.map(review => <p key={`${review.acceptedAt.season}-${review.acceptedAt.week}-${review.condition}`} className="mt-2 text-sm text-quiet">

@@ -69,9 +69,9 @@ function getCountryMeta(key: string): { name: string; leagueCount: number; clubC
 function LocationHUD({ location, week }: { location: string; week: number }) {
   return (
     <header className="min-w-0 text-white">
-      <p className="hidden text-[10px] font-semibold uppercase tracking-[0.16em] text-zinc-300 sm:block">Scouting world · Week {week}</p>
-      <h1 className="flex items-center gap-[6px] font-editorial text-sm leading-tight sm:mt-0.5 sm:text-lg">
-        <MapPin size={14} className="shrink-0 text-[var(--accent)]" aria-hidden="true" />
+      <p className="dossier-eyebrow">World Network · W{week}</p>
+      <h1 className="mt-0.5 flex items-center gap-1.5 text-base font-extrabold tracking-tight text-white sm:text-lg">
+        <MapPin size={15} className="shrink-0 text-[var(--accent)]" aria-hidden="true" />
         <span className="truncate">{location}</span>
       </h1>
     </header>
@@ -85,15 +85,15 @@ function LocationHUD({ location, week }: { location: string; week: number }) {
 function BudgetHUD({ balance }: { balance: number }) {
   const color =
     balance < 500
-      ? "text-red-400"
+      ? "text-rose-300"
       : balance < 1000
-        ? "text-amber-400"
-        : "text-white";
+        ? "text-[#f0d39a]"
+        : "text-[#f0d39a]";
 
   return (
-    <div className="flex min-h-[44px] items-center gap-2 rounded border border-[var(--border)] bg-[var(--surface)] px-[8px] py-[4px] sm:px-3 sm:py-2">
-      <Wallet size={14} className="hidden text-zinc-300 sm:block" aria-hidden="true" />
-      <span className={`text-xs font-semibold tabular-nums sm:text-sm ${color}`} aria-label={`Available funds: £${balance.toLocaleString()}`}>
+    <div className="atelier-pill flex min-h-10 items-center gap-2 px-3.5 py-1.5 backdrop-blur-md">
+      <Wallet size={14} className="text-[var(--accent)]" aria-hidden="true" />
+      <span className={`text-xs font-extrabold tabular-nums sm:text-sm ${color}`} aria-label={`Available funds: £${balance.toLocaleString()}`}>
         £{balance.toLocaleString()}
       </span>
     </div>
@@ -105,21 +105,21 @@ function BudgetHUD({ balance }: { balance: number }) {
 // ---------------------------------------------------------------------------
 
 const LEGEND_ITEMS = [
-  { color: "#3f3f46", label: "Unknown" },
-  { color: "#78716c", label: "Novice" },
-  { color: "#d97706", label: "Familiar" },
-  { color: "#2563eb", label: "Expert" },
-  { color: "#16a34a", label: "Master" },
+  { color: "#53695b", label: "Unknown" },
+  { color: "#8ca092", label: "Novice" },
+  { color: "#c8a15c", label: "Familiar" },
+  { color: "#5c9e8d", label: "Expert" },
+  { color: "#7bc18f", label: "Master" },
 ] as const;
 
 function LegendHUD() {
   return (
     <details
-      className="group relative z-20 mx-3 my-2 rounded border border-[var(--border)] bg-[var(--surface)] px-3 sm:absolute sm:bottom-3 sm:left-3 sm:m-0 sm:max-h-[65%] sm:max-w-[18rem] sm:overflow-y-auto"
+      className="atelier-card group relative z-20 mx-3 my-2 px-3.5 sm:absolute sm:bottom-3 sm:left-3 sm:m-0 sm:max-h-[65%] sm:max-w-[18rem] sm:overflow-y-auto"
       aria-label="World map legend"
       title={worldTermSummary()}
     >
-      <summary className="flex min-h-11 cursor-pointer items-center justify-between gap-2 text-sm font-medium text-zinc-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--accent)]">Map key &amp; local knowledge<ChevronDown size={14} className="ml-2 shrink-0 transition group-open:rotate-180" aria-hidden="true" /></summary>
+      <summary className="flex min-h-11 cursor-pointer items-center justify-between gap-2 text-xs font-bold uppercase tracking-[0.12em] text-[#dce7de] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--accent)]">Map key &amp; local knowledge<ChevronDown size={14} className="ml-2 shrink-0 text-[var(--primary)] transition group-open:rotate-180" aria-hidden="true" /></summary>
       <div className="border-t border-[var(--border)] pb-3 pt-2">
       <p className="text-xs font-semibold uppercase tracking-[0.14em] text-zinc-300">
         {WORLD_TERMS.familiarity.label} marker tiers
@@ -1033,25 +1033,25 @@ export function InternationalScreen() {
           }
         }}
       >
-        <div className="relative z-30 border-b border-[var(--border)] bg-[var(--background)]/95 px-3 py-2 sm:absolute sm:inset-x-3 sm:top-[8px] sm:border-0 sm:bg-transparent sm:p-0">
+        <div className="relative z-30 border-b border-[var(--border)] bg-[#0a100c]/82 px-3 py-2.5 backdrop-blur-xl sm:absolute sm:inset-x-3 sm:top-[10px] sm:border-0 sm:bg-transparent sm:p-0 sm:backdrop-blur-none">
           <div className="flex flex-wrap items-center justify-between gap-[6px] sm:flex-nowrap sm:items-start">
             <div className="min-w-0" data-tutorial-id="travel-location-hud">
               <LocationHUD location={locationName} week={currentWeek} />
             </div>
             <BudgetHUD balance={scoutBalance} />
           </div>
-          <div role="group" aria-label="World actions" className="mt-[8px] flex flex-wrap gap-[8px] md:justify-end">
+          <div role="group" aria-label="World actions" className="mt-2.5 flex flex-wrap gap-2 md:justify-end">
             <button
               ref={worldOutlookTriggerRef}
               type="button"
               aria-expanded={worldOutlookOpen}
               aria-controls="world-outlook-drawer"
               onClick={() => setWorldOutlookOpen(true)}
-              className="flex min-h-[44px]! min-w-[7.5rem] flex-1 items-center justify-center gap-2 rounded border border-[var(--border)] bg-[var(--surface)] px-[8px] py-[8px] text-center text-xs font-semibold text-zinc-200 transition hover:bg-[var(--surface-interactive)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--accent)] md:flex-none"
+              className="atelier-pill flex min-h-[42px] min-w-[7.5rem] flex-1 items-center justify-center gap-2 px-3.5 py-2 text-center text-xs font-bold text-[#e6efe7] backdrop-blur-md transition hover:border-[var(--primary)]/55 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--accent)] md:flex-none"
               data-testid="open-world-outlook"
             >
-              <Globe2 size={16} className="hidden shrink-0 md:block" aria-hidden="true" />
-              <span className="[overflow-wrap:anywhere]">World outlook</span>
+              <Globe2 size={15} className="hidden shrink-0 text-[var(--primary)] md:block" aria-hidden="true" />
+              <span className="[overflow-wrap:anywhere]">World Outlook</span>
             </button>
             <WorldHistoryDrawer
               history={gameState.worldHistory}

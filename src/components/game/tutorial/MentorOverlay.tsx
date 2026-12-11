@@ -465,34 +465,33 @@ export function MentorOverlay() {
   const spotlightStyle: React.CSSProperties = targetRect
     ? {
         boxShadow: [
-          trapFocus ? "0 0 0 9999px rgba(0,0,0,0.45)" : "0 0 0 1px var(--primary)",
-          "inset 0 0 0 1px var(--primary)",
+          trapFocus ? "0 0 0 9999px rgba(6,11,8,0.58)" : "0 0 0 2px var(--primary)",
+          "0 0 22px rgba(184,220,159,0.35)",
         ].join(", "),
         position: "fixed",
         top: targetRect.top - 4,
         left: targetRect.left - 4,
         width: targetRect.width + 8,
         height: targetRect.height + 8,
-        borderRadius: 6,
+        borderRadius: 14,
         pointerEvents: "none",
         zIndex: 9998,
         transition: "top 150ms ease, left 150ms ease, width 150ms ease, height 150ms ease",
       }
     : {
-        // Ambient mode — no target found, just a subtle full-screen dim.
         position: "fixed",
         inset: 0,
-        background: trapFocus ? "rgba(0,0,0,0.35)" : "transparent",
+        background: trapFocus ? "rgba(6,11,8,0.45)" : "transparent",
         pointerEvents: "none",
         zIndex: 9998,
       };
 
-  const borderClass = isAha ? "border-amber-700/50" : "border-zinc-700";
-  const accentTextClass = "text-[color:var(--primary)]";
-  const dotActiveClass = "bg-[color:var(--primary)]";
-  const dotPastClass = "bg-[color:var(--primary)]/50";
-  const btnClass = "bg-[color:var(--primary)] text-[color:var(--primary-foreground)] hover:bg-[color:var(--primary)]/90 focus-visible:outline-[color:var(--ring)]";
-  const interactiveTextClass = "text-[color:var(--primary)]";
+  const borderClass = isAha ? "border-[var(--accent)]/60" : "border-[var(--border-strong)]";
+  const accentTextClass = "text-[var(--accent)]";
+  const dotActiveClass = "bg-[var(--primary)]";
+  const dotPastClass = "bg-[var(--primary)]/50";
+  const btnClass = "atelier-cta font-bold text-[var(--primary-foreground)] focus-visible:outline-[color:var(--ring)]";
+  const interactiveTextClass = "text-[var(--primary)]";
 
   // ---------------------------------------------------------------------------
   // Render
@@ -516,10 +515,11 @@ export function MentorOverlay() {
             aria-expanded={false}
             aria-controls="mentor-help-panel"
             onClick={showMentorHelp}
-            className="flex min-h-11 items-center gap-2 rounded border border-[var(--border)] bg-[var(--surface)] px-3 text-sm font-semibold text-[var(--foreground)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[color:var(--ring)]"
+            className="flex min-h-10 items-center gap-2 rounded-full border border-[var(--border-strong)] bg-[rgba(18,28,22,0.88)] px-3.5 py-1.5 text-xs font-bold text-[var(--foreground)] shadow-[0_8px_20px_rgba(0,0,0,0.28)] backdrop-blur-md transition hover:border-[var(--primary)]/60 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[color:var(--ring)]"
           >
-            Mentor help
-            <ChevronUp size={16} aria-hidden="true" />
+            <span className="h-2 w-2 rounded-full bg-[var(--primary)] shadow-[0_0_8px_rgba(184,220,159,0.8)]" aria-hidden="true" />
+            <span className="max-w-[200px] truncate">{title}</span>
+            <ChevronUp size={15} className="text-[var(--primary)]" aria-hidden="true" />
           </button>
         </div>
       )}
@@ -542,27 +542,31 @@ export function MentorOverlay() {
           zIndex: 9999,
           transition: "top 150ms ease, left 150ms ease",
         }}
-        className={`rounded border ${borderClass} bg-[var(--surface-overlay)] ${canCollapse ? "ml-auto max-w-xl px-4 py-2.5" : "p-4 shadow-xl"}`}
+        className={`rounded-2xl border ${borderClass} bg-[rgba(16,24,19,0.92)] backdrop-blur-xl ${
+          canCollapse
+            ? "ml-auto max-w-xl px-4 py-3 shadow-[0_10px_28px_rgba(0,0,0,0.34)]"
+            : "p-5 shadow-[0_20px_48px_rgba(0,0,0,0.55)]"
+        }`}
       >
         {/* Mentor identity row */}
-        <div className="mb-2 flex items-center gap-2">
+        <div className="mb-2 flex items-center gap-2.5">
           <CastPortrait
             entityId={getMentorPortraitId(mentorName)}
             name={mentorName}
             role="director"
             size={36}
-            className="rounded-md"
+            className="rounded-full ring-2 ring-[var(--primary)]/50"
           />
           <div className="min-w-0">
-            <p className="truncate text-sm font-semibold text-white">{mentorName}</p>
-            {!canCollapse && <p className="truncate text-xs text-zinc-400">{mentorTitle}</p>}
+            <p className="truncate text-sm font-bold text-white">{mentorName}</p>
+            {!canCollapse && <p className="truncate text-xs text-[var(--muted-foreground)]">{mentorTitle}</p>}
           </div>
-          <span className={`ml-auto shrink-0 text-xs font-semibold uppercase tracking-wider ${accentTextClass}`}>
+          <span className={`ml-auto shrink-0 rounded-full border border-[var(--accent)]/35 bg-[var(--accent)]/12 px-2 py-0.5 text-[10px] font-bold uppercase tracking-[0.14em] ${accentTextClass}`}>
             {activeMode.kind === "guided"
-              ? "Task"
+              ? "Next Step"
               : isAha
                 ? "Milestone"
-                : "Tutorial"}
+                : "Guide"}
           </span>
           {canCollapse && (
             <button
@@ -572,21 +576,21 @@ export function MentorOverlay() {
               aria-expanded={true}
               aria-controls="mentor-help-panel"
               onClick={hideMentorHelp}
-              className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-zinc-300 hover:bg-zinc-800 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-[color:var(--ring)]"
+              className="atelier-glass-icon inline-flex h-9 w-9 shrink-0 items-center justify-center focus-visible:outline focus-visible:outline-2 focus-visible:outline-[color:var(--ring)]"
             >
-              <ChevronDown size={18} aria-hidden="true" />
+              <ChevronDown size={16} aria-hidden="true" />
             </button>
           )}
         </div>
 
         {/* Speech bubble */}
         <div className="mb-2">
-          <h2 className="mb-1 text-sm font-semibold text-white">{title}</h2>
-          <p className="text-sm leading-relaxed text-[var(--muted-foreground)]">{parseConceptText(canCollapse ? actionInstruction : description)}</p>
+          <h2 className="mb-1 text-sm font-bold text-white">{title}</h2>
+          <p className="text-sm leading-relaxed text-[#c9d6cc]">{parseConceptText(canCollapse ? actionInstruction : description)}</p>
           {canCollapse && (
-            <details className="mt-2 text-xs text-[var(--muted-foreground)]">
-              <summary className="cursor-pointer py-2">More from {mentorName.split(" ")[0]}</summary>
-              <p className="pb-2 leading-5">{parseConceptText(description)}</p>
+            <details className="mt-1.5 text-xs text-[var(--muted-foreground)]">
+              <summary className="cursor-pointer py-1.5 font-semibold text-[var(--primary)]">More from {mentorName.split(" ")[0]}</summary>
+              <p className="pb-1.5 leading-5">{parseConceptText(description)}</p>
             </details>
           )}
         </div>
@@ -594,25 +598,25 @@ export function MentorOverlay() {
         {isOffGuidedScreen && (
           <p
             role="status"
-            className="mb-4 rounded-lg border border-amber-400/25 bg-amber-400/10 px-3 py-2 text-xs leading-5 text-amber-100"
+            className="mb-3 rounded-xl border border-[var(--accent)]/35 bg-[var(--accent)]/12 px-3 py-2 text-xs leading-5 text-amber-100"
           >
-            This guided step is still waiting on the previous screen. Return there to continue where you left off.
+            This step is waiting on the previous screen. Return there to continue.
           </p>
         )}
 
         {/* Progress dots (tutorial + screen guide only) */}
         {totalDots > 1 && (
-          <div className="mb-4 flex items-center gap-1.5">
+          <div className="mb-3.5 flex items-center gap-1.5">
             {Array.from({ length: totalDots }).map((_, i) => (
               <div
                 key={i}
                 aria-hidden="true"
                 className={`h-1.5 rounded-full transition-all ${
                   i === currentDotIndex
-                    ? `w-4 ${dotActiveClass}`
+                    ? `w-5 ${dotActiveClass}`
                     : i < currentDotIndex
                       ? `w-1.5 ${dotPastClass}`
-                      : "w-1.5 bg-zinc-700"
+                      : "w-1.5 bg-white/15"
                 }`}
               />
             ))}
@@ -626,14 +630,14 @@ export function MentorOverlay() {
               <>
                 <button
                   onClick={handleSkip}
-                  className="inline-flex min-h-11 items-center text-xs text-zinc-400 underline-offset-2 transition hover:text-zinc-200 hover:underline"
+                  className="inline-flex min-h-10 items-center text-xs font-medium text-[var(--muted-foreground)] underline-offset-2 transition hover:text-white hover:underline"
                 >
                   Skip
                 </button>
-                <span className="text-zinc-700" aria-hidden="true">·</span>
+                <span className="text-white/20" aria-hidden="true">·</span>
                 <button
                   onClick={dismissForever}
-                  className="inline-flex min-h-11 items-center text-xs text-zinc-400 underline-offset-2 transition hover:text-zinc-200 hover:underline"
+                  className="inline-flex min-h-10 items-center text-xs font-medium text-[var(--muted-foreground)] underline-offset-2 transition hover:text-white hover:underline"
                 >
                   Disable tutorials
                 </button>
@@ -642,7 +646,7 @@ export function MentorOverlay() {
             {activeMode.kind === "guided" && (
               <button
                 onClick={dismissForever}
-                className="inline-flex min-h-11 items-center text-xs text-zinc-400 underline-offset-2 transition hover:text-zinc-200 hover:underline"
+                className="inline-flex min-h-10 items-center text-xs font-medium text-[var(--muted-foreground)] underline-offset-2 transition hover:text-white hover:underline"
               >
                 Disable tutorials
               </button>
@@ -654,20 +658,20 @@ export function MentorOverlay() {
               ref={continueRef}
               type="button"
               onClick={handleReturnToGuidedStep}
-              className="inline-flex min-h-11 shrink-0 items-center gap-2 rounded-lg bg-[color:var(--primary)] px-3 py-2 text-xs font-bold text-[color:var(--primary-foreground)] transition"
+              className="atelier-cta inline-flex min-h-10 shrink-0 items-center gap-2 rounded-xl px-3.5 py-2 text-xs font-extrabold text-[var(--primary-foreground)] transition"
             >
               <ArrowLeft size={14} aria-hidden="true" />
               Return to guided step
             </button>
           ) : canCollapse ? null : isInteractive || activeMode.kind === "guided" ? (
-            <span className={`text-xs italic ${interactiveTextClass}`}>
+            <span className={`text-xs font-semibold ${interactiveTextClass}`}>
               {activeMode.kind === "guided" ? actionInstruction : "Complete the action to continue"}
             </span>
           ) : (
             <button
               ref={continueRef}
               onClick={handleNext}
-              className={`min-h-11 rounded-lg px-4 py-1.5 text-sm font-semibold transition ${btnClass}`}
+              className={`min-h-10 rounded-xl px-4 py-1.5 text-sm transition ${btnClass}`}
             >
               {nextLabel}
             </button>

@@ -64,7 +64,10 @@ function TabsList({ className, onKeyDown, ...props }: React.HTMLAttributes<HTMLD
 
   return (
     <div
-      className={cn("inline-flex h-9 items-center justify-center rounded-lg bg-[var(--muted)] p-1 text-[var(--muted-foreground)]", className)}
+      className={cn(
+        "inline-flex min-h-11 items-center justify-center gap-1 rounded-full border border-[var(--border)] bg-[rgba(14,22,17,0.88)] p-1 text-[var(--muted-foreground)] backdrop-blur-md",
+        className,
+      )}
       role="tablist"
       aria-orientation="horizontal"
       onKeyDown={handleKeyDown}
@@ -89,9 +92,11 @@ function TabsTrigger({ value, className, ...props }: TabsTriggerProps) {
       tabIndex={isActive ? 0 : -1}
       onClick={() => setActiveTab(value)}
       className={cn(
-        "inline-flex items-center justify-center whitespace-nowrap rounded-md px-3 py-1 text-sm font-medium ring-offset-background transition-all focus-visible:outline-none focus-visible:ring-2 disabled:pointer-events-none disabled:opacity-50 cursor-pointer",
-        isActive ? "bg-[var(--background)] text-[var(--foreground)] shadow" : "hover:text-[var(--foreground)]",
-        className
+        "inline-flex min-h-9 items-center justify-center whitespace-nowrap rounded-full px-4 py-1.5 text-sm font-semibold transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 disabled:pointer-events-none disabled:opacity-50 cursor-pointer",
+        isActive
+          ? "border border-[var(--border-active)] bg-[rgba(184,220,159,0.2)] text-white shadow-[0_0_16px_rgba(184,220,159,0.24)]"
+          : "border border-transparent text-[#9eb0a2] hover:text-white",
+        className,
       )}
       {...props}
     />

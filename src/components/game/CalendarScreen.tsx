@@ -1225,24 +1225,24 @@ export function CalendarScreen() {
           </div>
         )}
 
-        <details className="mb-4 rounded-xl border border-white/10 bg-[#11161c]/90">
-          <summary className="flex min-h-11 cursor-pointer items-center justify-between gap-3 px-4 py-3 text-sm font-semibold text-zinc-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-400">
+        <details className="atelier-card mb-4 overflow-hidden">
+          <summary className="flex min-h-11 cursor-pointer items-center justify-between gap-3 px-4 py-3 text-sm font-bold text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--primary)]">
             Detailed week context
-            <span className="text-xs font-normal text-zinc-400">Optional drill-down</span>
+            <span className="text-xs font-medium text-[var(--muted-foreground)]">Optional drill-down</span>
           </summary>
-          <div className="border-t border-white/8 p-4">
+          <div className="border-t border-[var(--border)] p-4">
         {/* Upcoming season events */}
         {upcomingEvents.length > 0 && (
-          <div className="mb-4 rounded-xl border border-[#27272a] bg-[#141414] p-3">
-            <div className="mb-2 flex items-start gap-1.5 text-meta font-semibold text-quiet">
+          <div className="mb-4 rounded-xl border border-[var(--border)] bg-black/25 p-3">
+            <div className="mb-2 flex items-start gap-1.5 text-meta font-bold uppercase tracking-[0.12em] text-[var(--accent)]">
               <CalendarDays size={12} className="mt-1 shrink-0" aria-hidden="true" />
               Upcoming Events
             </div>
             <ul className="space-y-1">
               {upcomingEvents.map((event) => (
                 <li key={event.id} className="flex flex-wrap items-center justify-between gap-x-2 text-meta [overflow-wrap:anywhere]">
-                  <span className="min-w-0 text-zinc-300">{event.name}</span>
-                  <span className="min-w-0 text-quiet">
+                  <span className="min-w-0 text-[#dbe6dd]">{event.name}</span>
+                  <span className="min-w-0 text-[var(--muted-foreground)]">
                     Week {event.startWeek}
                     {event.endWeek !== event.startWeek ? `–${event.endWeek}` : ""}
                   </span>
@@ -1253,16 +1253,16 @@ export function CalendarScreen() {
         )}
 
         {/* Fatigue meter */}
-        <div className="mb-4 rounded-xl border border-[#27272a] bg-[#141414] p-4">
+        <div className="mb-4 rounded-xl border border-[var(--border)] bg-black/25 p-4">
           <div className="mb-2 flex flex-wrap items-center justify-between gap-x-2">
-            <span className="text-sm font-medium">Fatigue</span>
+            <span className="text-sm font-semibold text-white">Fatigue</span>
             <span
               className={
                 severity === "danger"
-                  ? "text-red-400 text-sm font-semibold"
+                  ? "text-red-400 text-sm font-bold"
                   : severity === "warn"
-                  ? "text-amber-400 text-sm font-semibold"
-                  : "text-emerald-400 text-sm font-semibold"
+                  ? "text-[#f4d799] text-sm font-bold"
+                  : "text-[var(--primary)] text-sm font-bold"
               }
             >
               {Math.round(scout.fatigue)}%
@@ -1277,7 +1277,7 @@ export function CalendarScreen() {
                 ? "bg-red-500"
                 : severity === "warn"
                 ? "bg-amber-500"
-                : "bg-emerald-500"
+                : undefined
             }
           />
           {severity === "danger" && (
@@ -1287,7 +1287,7 @@ export function CalendarScreen() {
             </p>
           )}
           {severity === "warn" && (
-            <p className="mt-2 flex items-center gap-1 text-xs text-amber-400">
+            <p className="mt-2 flex items-center gap-1 text-xs text-[#f4d799]">
               <AlertTriangle size={12} />
               Moderate fatigue — consider scheduling a rest day.
             </p>
@@ -1295,15 +1295,19 @@ export function CalendarScreen() {
         </div>
 
         {/* Slot usage */}
-        <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-white/10 bg-[#11161c]/90 px-4 py-3">
-          <span className="text-sm font-medium text-zinc-300">
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--border)] bg-black/25 px-4 py-3">
+          <span className="text-sm font-semibold text-[#dbe6dd]">
             Slots used: {slotsUsed} / {maxSlots}
           </span>
           <div className="flex w-36 min-w-0 max-w-full gap-[4px]" role="img" aria-label={`${slotsUsed} of ${maxSlots} days committed`}>
             {Array.from({ length: maxSlots }).map((_, i) => (
               <div
                 key={i}
-                className={`h-2 min-w-0 flex-1 rounded-sm ${i < slotsUsed ? "bg-emerald-500" : "bg-[#27272a]"}`}
+                className={`h-2 min-w-0 flex-1 rounded-full ${
+                  i < slotsUsed
+                    ? "bg-[var(--primary)] shadow-[0_0_8px_rgba(184,220,159,0.5)]"
+                    : "bg-white/10"
+                }`}
               />
             ))}
           </div>
@@ -1315,14 +1319,14 @@ export function CalendarScreen() {
       </div>
       {/* Empty-day warning dialog */}
       {showEmptyDayWarning && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-md">
           <div
             ref={emptyDayDialogRef}
             role="dialog"
             aria-modal="true"
             aria-labelledby="empty-day-warning-title"
             aria-describedby="empty-day-warning-description"
-            className="mx-4 w-full max-w-sm rounded-lg border border-amber-500/30 bg-zinc-900 p-6 shadow-xl"
+            className="atelier-card-active mx-4 w-full max-w-sm p-6 shadow-2xl"
           >
             <div className="mb-3 flex items-center gap-2 text-amber-400">
               <AlertTriangle size={18} aria-hidden="true" />

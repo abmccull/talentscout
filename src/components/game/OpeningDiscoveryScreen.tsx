@@ -1,14 +1,17 @@
 "use client";
 
-import { GuidedChecklist } from "@/components/game/tutorial/GuidedChecklist";
-
 import { useEffect, useState } from "react";
-import { Clock3, LockKeyhole, Phone, Users } from "lucide-react";
+import { Check, Clock3, LockKeyhole, Phone, Sparkles, Users } from "lucide-react";
 import { ChoiceCard } from "@/components/ui/ChoiceCard";
 import { YouthPortraitWithFallback } from "@/components/game/YouthPortrait";
-import { ScreenBackground } from "@/components/ui/screen-background";
+import { TacticalAmbientBackdrop } from "@/components/game/TacticalAmbientBackdrop";
+import { ScoutCardSurface, type ScoutCardValues } from "@/components/game/new-game/ScoutCardSignOverlay";
+import {
+  applyScoutCardToGameState,
+  isPendingScoutCard,
+  markPendingScoutCard,
+} from "@/components/game/new-game/scoutCardPresets";
 import { useGameStore } from "@/stores/gameStore";
-import { fieldGroundArt } from "./observation/fieldGroundArt";
 import {
   buildOpeningCaseProjection,
   getOpeningCaseChoices,
@@ -27,6 +30,8 @@ export function OpeningDiscoveryScreen() {
   const setScreen = useGameStore((state) => state.setScreen);
   const activeSession = useGameStore((state) => state.activeSession);
   const [pendingChoice, setPendingChoice] = useState<OpeningCaseChoiceId | null>(null);
+  const [showSignScoutCard, setShowSignScoutCard] = useState(false);
+  const [chosenAction, setChosenAction] = useState<OpeningCaseChoiceId | null>(null);
   const projection = gameState ? buildOpeningCaseProjection(gameState) : null;
   const choices = gameState ? getOpeningCaseChoices(gameState) : [];
   const veteranPrologue = gameState?.veteranPrologue;
@@ -46,45 +51,94 @@ export function OpeningDiscoveryScreen() {
     ?.find((entry) => entry.playerId === projection?.playerId);
 
   useEffect(() => {
-    if (!gameState?.openingCase) return;
+    if (!gameState?.openingCase || showSignScoutCard) return;
     if (gameState.openingCase.stage === "report") {
       useGameStore.getState().setScreen("reportWriter");
     }
-  }, [gameState?.openingCase]);
+  }, [gameState?.openingCase, showSignScoutCard]);
 
   if (!gameState || !projection || !youth) return null;
 
-  const background = visit?.ground ? fieldGroundArt(visit.ground)
-    : veteranPrologue?.templateId === "data-anomaly"
-    ? "/images/backgrounds/reports-desk.png"
-    : veteranPrologue?.templateId === "international-limited-access"
-      ? "/images/backgrounds/world-map.png"
-      : veteranPrologue?.templateId === "rival-already-watching"
-        ? "/images/backgrounds/rivals-binoculars.png"
-        : ["followUpSession", "parentCoachMeeting"].includes(veteranPrologue?.activityType ?? "")
-          ? "/images/backgrounds/network-lounge.png"
-          : undefined;
+  const observedTags: string[] = [];
+  const notePool = [witnessedMark?.description, breakthrough?.description, ...(latestJournal?.eyeTestMarks?.map((m) => m.note) ?? [])]
+    .filter(Boolean)
+    .join(" ")
+    .toLowerCase();
+  if (/vision|pass|scan|shoulder/.test(notePool)) observedTags.push("Vision");
+  if (/compos|calm|press|turn/.test(notePool)) observedTags.push("Composure");
+  if (/touch|control|receive|first/.test(notePool)) observedTags.push("First Touch");
+  if (observedTags.length === 0) observedTags.push("Live Eyewitness", "Unflagged Lead");
 
   const handleChoice = (choiceId: OpeningCaseChoiceId) => {
     if (pendingChoice) return;
     setPendingChoice(choiceId);
+    void import("@/lib/mobile/haptics")
+      .then(({ triggerHaptic }) => triggerHaptic("success"))
+      .catch(() => {});
+
+    if (isPendingScoutCard()) {
+      setChosenAction(choiceId);
+      setShowSignScoutCard(true);
+      return;
+    }
+
     resolveChoice(choiceId);
   };
 
+  const handleSignScoutCard = (values: ScoutCardValues) => {
+    const current = useGameStore.getState().gameState;
+    if (current) {
+      const updated = applyScoutCardToGameState(current, values);
+      useGameStore.setState({ gameState: updated });
+    }
+    markPendingScoutCard(false);
+    setShowSignScoutCard(false);
+    if (chosenAction) {
+      resolveChoice(chosenAction);
+    }
+  };
+
+  if (showSignScoutCard) {
+    return (
+      <ScoutCardSurface
+        eyebrow="Step 2 of 2 · Almost Ready"
+        title="Sign Your Scout Card"
+        subtitle="The academy wants to know who sent the tip."
+        ctaLabel="Start My Career"
+        initialValues={{
+          firstName: gameState.scout.firstName,
+          lastName: gameState.scout.lastName,
+          avatarId: gameState.scout.avatarId ?? 1,
+          age: gameState.scout.age,
+          nationality: gameState.scout.nationality,
+          presetId: "potential",
+        }}
+        onBack={() => {
+          setShowSignScoutCard(false);
+          setPendingChoice(null);
+          setChosenAction(null);
+        }}
+        onSubmit={handleSignScoutCard}
+      />
+    );
+  }
+
   return (
     <main
-      className="relative min-h-screen overflow-x-hidden bg-[color:var(--background)] text-[color:var(--foreground)]"
+      className="relative min-h-dvh overflow-x-hidden bg-[var(--background)] text-[var(--foreground)]"
       aria-labelledby="opening-discovery-heading"
       data-testid="opening-discovery"
     >
-      {background && <ScreenBackground src={background} opacity={0.9} />}
-      <div className="relative z-10 mx-auto w-full max-w-6xl px-4 py-5 sm:px-8 sm:py-8">
-        <header className="mb-7 flex flex-wrap items-center justify-between gap-3 border-b border-[color:var(--border)] pb-4">
+      <TacticalAmbientBackdrop />
+
+      <div className="relative z-10 mx-auto w-full max-w-5xl px-4 pb-[calc(2rem+var(--safe-bottom,env(safe-area-inset-bottom)))] pt-[calc(0.85rem+var(--safe-top,env(safe-area-inset-top)))] sm:px-8 sm:py-8">
+        <header className="mb-5 flex flex-wrap items-center justify-between gap-3">
           <div>
             <p className="dossier-eyebrow">{projection.eyebrow}</p>
-            <p className="mt-1 text-sm text-[color:var(--muted-foreground)]">{projection.venueLabel} · Week {gameState.currentWeek}, Season {gameState.currentSeason}</p>
+            <p className="mt-0.5 text-xs font-medium text-[var(--muted-foreground)]">
+              {projection.venueLabel} · S{gameState.currentSeason} W{gameState.currentWeek}
+            </p>
           </div>
-          <div className="ml-auto"><GuidedChecklist /></div>
           <button
             type="button"
             onClick={() => {
@@ -94,75 +148,90 @@ export function OpeningDiscoveryScreen() {
               }
               setScreen(activeSession ? "observation" : "dashboard");
             }}
-            className="min-h-11 rounded px-3 text-sm font-medium text-[color:var(--muted-foreground)] transition hover:bg-[color:var(--surface-interactive)] hover:text-[color:var(--foreground)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[color:var(--ring)]"
+            className="atelier-pill min-h-10 px-3.5 text-xs font-semibold transition hover:border-[var(--primary)]/50 hover:text-white"
           >
             {gameState.openingCase?.stage === "report"
-              ? "Continue to the report"
+              ? "To Report"
               : activeSession
-                ? "Back to Watch"
+                ? "Back to Pitch"
                 : "Back to Desk"}
           </button>
         </header>
 
-        <section className="grid items-start gap-8 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)] lg:gap-12">
-          <div className="min-w-0">
-            <div className="flex items-center gap-5">
+        <section className="grid items-start gap-5 lg:grid-cols-[minmax(0,0.92fr)_minmax(0,1.08fr)] lg:gap-8">
+          {/* Prospect Spotlight Frosted Card */}
+          <div className="atelier-card-active p-5">
+            <div className="flex items-center gap-4">
               <YouthPortraitWithFallback
                 playerId={projection.playerId}
                 nationality={youth.player.nationality}
                 age={projection.age}
-                size={96}
+                size={84}
                 className="shrink-0"
                 alt={projection.playerName}
               />
               <div className="min-w-0">
-                <p className="dossier-eyebrow">Write the name down</p>
-                <h1 id="opening-discovery-heading" className="font-editorial mt-2 text-3xl leading-tight sm:text-4xl">
+                <p className="dossier-eyebrow">Lead Discovered</p>
+                <h1 id="opening-discovery-heading" className="mt-1 text-2xl font-extrabold tracking-tight text-white sm:text-3xl">
                   {projection.playerName}
                 </h1>
-                <p className="mt-2 text-sm text-[color:var(--muted-foreground)]">{projection.position} · Age {projection.age}</p>
+                <p className="mt-0.5 text-xs font-semibold uppercase tracking-[0.12em] text-[#b8c8bc]">
+                  {projection.position} · Age {projection.age}
+                </p>
               </div>
             </div>
-            <p className="font-editorial mt-6 text-2xl leading-snug">{projection.headline}</p>
-            {projection.premise && <p className="mt-3 text-sm leading-6 text-[color:var(--muted-foreground)]">{projection.premise}</p>}
-            <p className="mt-3 text-sm leading-6 text-[color:var(--muted-foreground)]">{projection.uncertainty}</p>
 
-            <div className="dossier-section mt-6 space-y-5">
-              <div>
-                <h2 className="dossier-eyebrow">{projection.signalLabel}</h2>
-                <p className="mt-2 text-sm leading-6">
-                  {witnessedMark?.description
-                    ?? breakthrough?.description
-                    ?? veteranPrologue?.evidenceBeats[1].focused
-                    ?? "No clear passage was retained. Keep the uncertainty in your report instead of inventing a strength."}
-                </p>
-              </div>
-              <div>
-                <h2 className="dossier-eyebrow">The open question</h2>
-                <p className="mt-2 text-sm leading-6">
-                  {hypothesis?.text
-                    ?? veteranPrologue?.contradiction
-                    ?? "Would another context support this first impression, or overturn it?"}
-                </p>
-              </div>
+            {/* Stamped Glowing Trait Chips */}
+            <div className="mt-4 flex flex-wrap gap-2">
+              {observedTags.slice(0, 3).map((tag) => (
+                <span
+                  key={tag}
+                  className="atelier-pill-active inline-flex items-center gap-1.5 px-3 py-1 text-xs font-bold"
+                >
+                  <Check size={12} strokeWidth={3} aria-hidden="true" />
+                  {tag}
+                </span>
+              ))}
             </div>
-            {projection.deadline && (
-              <div className="flex items-start gap-3 border-l-2 border-[color:var(--signal-warn)] pl-4">
-                <Clock3 size={17} className="mt-0.5 shrink-0 text-[color:var(--signal-warn)]" aria-hidden="true" />
-                <div>
-                  <p className="dossier-eyebrow">Decision window</p>
-                  <p className="mt-1 text-sm leading-6">{projection.deadline}</p>
-                  {projection.stakeholderConflict && <p className="mt-1 text-sm leading-6 text-[color:var(--muted-foreground)]">{projection.stakeholderConflict}</p>}
-                </div>
+
+            <p className="mt-4 text-base font-bold leading-snug text-white">
+              {projection.headline}
+            </p>
+            <p className="mt-2 text-sm leading-relaxed text-[#c2cfc5]">
+              {witnessedMark?.description
+                ?? breakthrough?.description
+                ?? veteranPrologue?.evidenceBeats[1].focused
+                ?? projection.uncertainty}
+            </p>
+
+            {(hypothesis?.text || projection.deadline) && (
+              <div className="mt-4 space-y-2 border-t border-[var(--border)] pt-3.5 text-xs text-[var(--muted-foreground)]">
+                {hypothesis?.text && (
+                  <p className="flex items-start gap-2">
+                    <Sparkles size={14} className="mt-0.5 shrink-0 text-[var(--accent)]" aria-hidden="true" />
+                    <span>{hypothesis.text}</span>
+                  </p>
+                )}
+                {projection.deadline && (
+                  <p className="flex items-start gap-2 text-[#f0d39a]">
+                    <Clock3 size={14} className="mt-0.5 shrink-0 text-[var(--accent)]" aria-hidden="true" />
+                    <span>{projection.deadline}</span>
+                  </p>
+                )}
               </div>
             )}
           </div>
 
-          <div className="min-w-0 border-t-2 border-[color:var(--primary)] pt-5">
-            <div className="mb-5">
-              <p className="dossier-eyebrow">Your next move</p>
-              <h2 className="font-editorial mt-2 text-3xl leading-tight">{projection.questionLabel}</h2>
-              <p className="mt-2 text-sm leading-6 text-[color:var(--muted-foreground)]">Your choice affects access, discretion, and trust.</p>
+          {/* Decision Stack */}
+          <div className="min-w-0">
+            <div className="mb-4">
+              <p className="dossier-eyebrow">Your Next Move</p>
+              <h2 className="mt-1 text-2xl font-extrabold tracking-tight text-white">
+                {projection.questionLabel}
+              </h2>
+              <p className="mt-1 text-xs text-[var(--muted-foreground)]">
+                Shapes access, discretion, and club trust.
+              </p>
             </div>
             <div
               className="space-y-3"
@@ -181,21 +250,27 @@ export function OpeningDiscoveryScreen() {
                     selected={pendingChoice === choice.id}
                     pending={pendingChoice === choice.id}
                     disabled={pendingChoice !== null && pendingChoice !== choice.id}
-                    disabledReason={pendingChoice && pendingChoice !== choice.id ? "Choice already committed." : undefined}
+                    disabledReason={pendingChoice && pendingChoice !== choice.id ? "Choice committed." : undefined}
                     onSelect={() => handleChoice(choice.id)}
-                    className="min-h-24 bg-[color:var(--surface)] px-4 py-4"
+                    className="p-4"
                   >
                     <span className="flex items-start gap-3">
-                      <Icon size={20} className="mt-0.5 shrink-0 text-[color:var(--primary)]" aria-hidden="true" />
+                      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[var(--primary)]/35 bg-[var(--primary)]/12 text-[var(--primary)]">
+                        <Icon size={18} aria-hidden="true" />
+                      </span>
                       <span className="min-w-0 flex-1">
-                        <span className="block text-base font-semibold">{choiceLabel}</span>
-                        <span className="mt-1 block text-sm leading-6 text-[color:var(--muted-foreground)]">{choice.description}</span>
-                        {choice.effect && <span className="mt-2 block text-sm leading-6 text-[color:var(--primary)]">{choice.effect}</span>}
-                        <span className="mt-2 block text-xs leading-5 text-[color:var(--muted-foreground)]">
-                          {choice.knownTradeoffs.map((tradeoff, index) => (
-                            <span key={tradeoff}>{index > 0 && <span aria-hidden="true"> · </span>}{tradeoff}</span>
-                          ))}
-                        </span>
+                        <span className="block text-base font-bold text-white">{choiceLabel}</span>
+                        <span className="mt-1 block text-xs leading-relaxed text-[#c2cfc5]">{choice.description}</span>
+                        {choice.effect && (
+                          <span className="mt-2 inline-flex rounded-full border border-[var(--primary)]/35 bg-[var(--primary)]/12 px-2.5 py-0.5 text-xs font-bold text-[var(--primary)]">
+                            {choice.effect}
+                          </span>
+                        )}
+                        {choice.knownTradeoffs.length > 0 && (
+                          <span className="mt-1.5 block text-xs text-[var(--muted-foreground)]">
+                            {choice.knownTradeoffs.slice(0, 2).join(" · ")}
+                          </span>
+                        )}
                       </span>
                     </span>
                   </ChoiceCard>

@@ -38,54 +38,89 @@ export function CareerCommandBridge({
   const [pressureHighlight, opportunityHighlight, callbackHighlight] = viewModel.highlights;
 
   return (
-    <section className="mb-5 bg-[var(--surface)] p-4 sm:p-6" data-testid="career-command-bridge" aria-labelledby="career-command-bridge-title">
-      <header className="flex flex-col items-start gap-3 sm:flex-row sm:gap-4">
+    <section
+      className="atelier-card-active mb-5 p-5 sm:p-6"
+      data-testid="career-command-bridge"
+      aria-labelledby="career-command-bridge-title"
+    >
+      <header className="flex flex-row items-center gap-4">
         <ScoutAvatar avatarId={avatarId} size={64} />
-        <div className="min-w-0 w-full flex-1 [overflow-wrap:anywhere]">
-          <p className="text-xs text-zinc-400">{viewModel.pathLabel.replace(/command bridge/i, "career")} · {viewModel.seasonLabel}</p>
-          <h1 id="career-command-bridge-title" className="mt-1 font-editorial text-3xl text-white sm:text-4xl">{scoutName}</h1>
-          <p className="mt-2 text-sm font-medium text-zinc-200" data-testid="career-role-title">{viewModel.roleTitle}</p>
-          <p className="mt-1 text-sm text-zinc-400">{viewModel.roleBase}</p>
-          <p className="mt-2 text-xs leading-5 text-zinc-400">Tier {careerTier} · {formatStanding(reputation)} reputation · Youth mastery {specializationLevel}/20</p>
+        <div className="min-w-0 flex-1 [overflow-wrap:anywhere]">
+          <p className="dossier-eyebrow">
+            {viewModel.pathLabel.replace(/command bridge/i, "career")} · {viewModel.seasonLabel}
+          </p>
+          <h1 id="career-command-bridge-title" className="mt-0.5 text-2xl font-extrabold tracking-tight text-white sm:text-3xl">
+            {scoutName}
+          </h1>
+          <p className="mt-0.5 text-sm font-semibold text-[#f0d39a]" data-testid="career-role-title">
+            {viewModel.roleTitle} · {viewModel.roleBase}
+          </p>
+          <div className="mt-2 flex flex-wrap gap-1.5">
+            <span className="atelier-pill px-2.5 py-0.5 text-[11px] font-bold text-white tabular-nums">
+              Tier {careerTier}
+            </span>
+            <span className="atelier-pill px-2.5 py-0.5 text-[11px] font-bold text-[var(--primary)] tabular-nums">
+              {formatStanding(reputation)} Standing
+            </span>
+            <span className="atelier-pill px-2.5 py-0.5 text-[11px] font-semibold tabular-nums">
+              Mastery {specializationLevel}/20
+            </span>
+          </div>
         </div>
       </header>
       {employmentContext}
 
-      <dl className="mt-5 divide-y divide-[var(--border)] border-y border-[var(--border)] sm:grid sm:grid-cols-3 sm:gap-5 sm:divide-y-0">
+      {/* Frosted KPI Signal Grid */}
+      <dl className="mt-5 grid grid-cols-1 gap-2.5 sm:grid-cols-3">
         {viewModel.signals.map((signal) => (
-          <div key={signal.label} className="flex items-baseline justify-between gap-4 py-3 sm:block">
-            <dt className="shrink-0 text-xs text-zinc-400">{signal.label}</dt>
-            <dd className={`max-w-[70%] text-right text-sm font-medium sm:mt-1 sm:max-w-none sm:text-left ${signalColor(signal.tone)}`}>{signal.value}</dd>
+          <div key={signal.label} className="rounded-xl border border-[var(--border)] bg-black/25 px-3.5 py-3">
+            <dt className="text-[10px] font-bold uppercase tracking-[0.14em] text-[var(--muted-foreground)]">
+              {signal.label}
+            </dt>
+            <dd className={`mt-1 text-sm font-bold ${signalColor(signal.tone)}`}>
+              {signal.value}
+            </dd>
           </div>
         ))}
       </dl>
 
-      <section className="py-5" aria-labelledby="career-current-pressure">
-        <h2 id="career-current-pressure" className="font-editorial text-2xl text-white">{pressureHighlight.title}</h2>
-        <p className="mt-2 max-w-3xl text-sm leading-6 text-zinc-300">{pressureHighlight.body}</p>
-        <p className="mt-2 max-w-3xl text-sm leading-6 text-zinc-400">{pressureHighlight.meta}</p>
-        <div className="mt-4 flex flex-wrap gap-2">
-          <Button onClick={onPlanWeek}>Plan next week <ArrowRight size={16} aria-hidden="true" /></Button>
-          <Button variant="outline" onClick={onOpenPortfolio}>Player portfolio</Button>
+      <section className="mt-5 border-t border-[var(--border)] pt-4" aria-labelledby="career-current-pressure">
+        <p className="dossier-eyebrow">Current Focus</p>
+        <h2 id="career-current-pressure" className="mt-1 text-xl font-extrabold tracking-tight text-white">
+          {pressureHighlight.title}
+        </h2>
+        <p className="mt-1.5 max-w-3xl text-sm leading-relaxed text-[#cfdcd2]">{pressureHighlight.body}</p>
+        {pressureHighlight.meta && (
+          <p className="mt-1 max-w-3xl text-xs leading-5 text-[var(--muted-foreground)]">{pressureHighlight.meta}</p>
+        )}
+        <div className="mt-4 flex flex-col gap-2.5 sm:flex-row">
+          <Button size="lg" onClick={onPlanWeek} className="w-full justify-center uppercase tracking-[0.05em] sm:w-auto">
+            Plan Next Week <ArrowRight size={16} aria-hidden="true" />
+          </Button>
+          <Button variant="outline" size="lg" onClick={onOpenPortfolio} className="w-full justify-center sm:w-auto">
+            Player Portfolio
+          </Button>
         </div>
       </section>
 
-      <div className="border-t border-[var(--border)] pt-4">
+      <div className="mt-4 border-t border-[var(--border)] pt-4">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0 flex-1">
-            <p className="text-xs text-zinc-400">{opportunityHighlight.label}</p>
-            <h2 className="mt-1 text-base font-semibold text-white">{opportunityHighlight.title}</h2>
+            <p className="dossier-eyebrow">{opportunityHighlight.label}</p>
+            <h2 className="mt-1 text-base font-bold text-white">{opportunityHighlight.title}</h2>
           </div>
           {opportunityActionLabel && onOpportunityAction && (
-            <Button type="button" variant="outline" size="sm" className="min-h-11" onClick={onOpportunityAction}>
+            <Button type="button" variant="outline" size="sm" onClick={onOpportunityAction}>
               {opportunityActionLabel} <ArrowRight size={14} aria-hidden="true" />
             </Button>
           )}
         </div>
         <details className="mt-1">
-          <summary className="min-h-11 cursor-pointer py-2 text-sm text-zinc-400">What this opportunity involves</summary>
-          <p className="max-w-3xl text-sm leading-6 text-zinc-300">{opportunityHighlight.body}</p>
-          <p className="mt-2 text-sm leading-6 text-zinc-400">{opportunityHighlight.meta}</p>
+          <summary className="min-h-10 cursor-pointer py-1.5 text-xs font-semibold text-[var(--primary)]">
+            What this opportunity involves
+          </summary>
+          <p className="max-w-3xl text-xs leading-6 text-[#cfdcd2]">{opportunityHighlight.body}</p>
+          <p className="mt-1.5 text-xs leading-5 text-[var(--muted-foreground)]">{opportunityHighlight.meta}</p>
         </details>
       </div>
 
