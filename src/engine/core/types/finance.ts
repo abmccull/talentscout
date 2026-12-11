@@ -617,6 +617,8 @@ export interface FinancialRecord {
   territoryTrials?: import("../../finance/territoryTrials").TerritoryTrial[];
   tournamentAccreditations?: string[];
   touchlineCamera?: GameDate;
+  /** Date the agency hired a dedicated match videographer for automatic multi-angle tape capture. */
+  videographerHired?: GameDate;
   goalkeeperMandate?: import("./goalkeeperMandate").GoalkeeperMandate;
   goalkeeperMandateHistory?: import("./goalkeeperMandate").GoalkeeperMandate[];
   pendingGoalkeeperVacancy?: { clubId:string; movementId:string; departed:{id:string;firstName:string;lastName:string};

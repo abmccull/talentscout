@@ -20,7 +20,11 @@ export const TOUCHLINE_CAMERA_PRICE = 180;
 
 export function ownsRecordingKit(state: GameState) {
   const f = state.finances;
-  return Boolean(f?.touchlineCamera || ["video_t3", "video_t4"].includes(f?.equipment?.loadout.video ?? ""));
+  return Boolean(
+    f?.touchlineCamera
+    || f?.videographerHired
+    || ["video_t3", "video_t4"].includes(f?.equipment?.loadout.video ?? ""),
+  );
 }
 
 export function buyTouchlineCamera(state: GameState): GameState {

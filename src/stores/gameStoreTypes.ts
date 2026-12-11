@@ -646,6 +646,14 @@ export interface GameStoreState {
   withdrawTerritoryTrial: (trialId: string) => void;
   buyTournamentAccreditation: (editionId: string) => void;
   buyTouchlineCamera: () => void;
+  hireAgencyVideographer: () => void;
+  reviewRecordedTape: (
+    markId: string,
+    revision?: {
+      reaction: import("@/engine/core/types").EyeTestMark["reaction"];
+      taggedAttribute: import("@/engine/core/types").PlayerAttribute;
+    },
+  ) => import("@/engine/finance/tapeReview").TapeReviewResult | null;
   askForFilmOpinion: (markId: string, employeeId: string) => void;
   identifyFieldShirt: (entryId: string, markId: string, source: string) => Promise<void>;
   bookOrdinaryFixture: (eventId: string, day: number, observerId: string, playerId?: string, mode?: "delegate" | "coAttend") => void;

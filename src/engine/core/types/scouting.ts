@@ -365,6 +365,16 @@ export interface EyeTestMarkInput {
   interpretation: EvidenceClassificationId;
   confidence: EvidenceConfidenceBand;
   reaction: "promising" | "concerning" | "interesting" | "needs_more_data";
+  /** Specific football attribute judged by the scout during this moment (e.g. crossing, finishing, pace). */
+  taggedAttribute?: PlayerAttribute;
+  /** Hidden play execution outcome (0 = strong execution, 1 = flaw/mistake) used only by Hindsight & Tape Review. */
+  clipOutcome?: 0 | 1;
+  /** Underlying attribute genuinely tested by this play, revealed during Tape Review or Veteran Hindsight. */
+  clipTestedAttribute?: PlayerAttribute;
+  /** True once the scout has spent time/fatigue auditing this recorded clip in the Film Room. */
+  tapeReviewed?: boolean;
+  /** True if the scout updated their initial touchline call after reviewing tape. */
+  tapeRevised?: boolean;
   nextTest: string;
   note?: string;
 }

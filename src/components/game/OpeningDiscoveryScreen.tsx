@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Check, Clock3, LockKeyhole, Phone, Sparkles, Users } from "lucide-react";
+import { Clock3, LockKeyhole, Phone, Sparkles, Users } from "lucide-react";
 import { ChoiceCard } from "@/components/ui/ChoiceCard";
 import { YouthPortraitWithFallback } from "@/components/game/YouthPortrait";
 import { TacticalAmbientBackdrop } from "@/components/game/TacticalAmbientBackdrop";
@@ -11,6 +11,7 @@ import {
   isPendingScoutCard,
   markPendingScoutCard,
 } from "@/components/game/new-game/scoutCardPresets";
+import { buildPlayerTouchlineLedger } from "@/engine/finance/tapeReview";
 import { useGameStore } from "@/stores/gameStore";
 import {
   buildOpeningCaseProjection,
@@ -59,15 +60,27 @@ export function OpeningDiscoveryScreen() {
 
   if (!gameState || !projection || !youth) return null;
 
-  const observedTags: string[] = [];
-  const notePool = [witnessedMark?.description, breakthrough?.description, ...(latestJournal?.eyeTestMarks?.map((m) => m.note) ?? [])]
-    .filter(Boolean)
-    .join(" ")
-    .toLowerCase();
-  if (/vision|pass|scan|shoulder/.test(notePool)) observedTags.push("Vision");
-  if (/compos|calm|press|turn/.test(notePool)) observedTags.push("Composure");
-  if (/touch|control|receive|first/.test(notePool)) observedTags.push("First Touch");
-  if (observedTags.length === 0) observedTags.push("Live Eyewitness", "Unflagged Lead");
+  const ledger = buildPlayerTouchlineLedger(gameState, projection.playerId);
+  const stampedBadges: Array<{ key: string; label: string; kind: "strength" | "redFlag" | "retest" }> = [
+    ...ledger.strengths.slice(0, 3).map((item) => ({
+      key: `str:${item.attribute}`,
+      label: `+ ${item.label}`,
+      kind: "strength" as const,
+    })),
+    ...ledger.redFlags.slice(0, 2).map((item) => ({
+      key: `flg:${item.attribute}`,
+      label: `− ${item.label}`,
+      kind: "redFlag" as const,
+    })),
+    ...ledger.retests.slice(0, 1).map((item) => ({
+      key: `ret:${item.attribute}`,
+      label: `? ${item.label}`,
+      kind: "retest" as const,
+    })),
+  ];
+  if (stampedBadges.length === 0) {
+    stampedBadges.push({ key: "eyewitness", label: "Live Eyewitness", kind: "strength" });
+  }
 
   const handleChoice = (choiceId: OpeningCaseChoiceId) => {
     if (pendingChoice) return;
@@ -181,15 +194,20 @@ export function OpeningDiscoveryScreen() {
               </div>
             </div>
 
-            {/* Stamped Glowing Trait Chips */}
+            {/* Real Logged Strength / Red Flag Badges */}
             <div className="mt-4 flex flex-wrap gap-2">
-              {observedTags.slice(0, 3).map((tag) => (
+              {stampedBadges.map((badge) => (
                 <span
-                  key={tag}
-                  className="atelier-pill-active inline-flex items-center gap-1.5 px-3 py-1 text-xs font-bold"
+                  key={badge.key}
+                  className={
+                    badge.kind === "redFlag"
+                      ? "inline-flex items-center gap-1 rounded-full border border-rose-400/50 bg-rose-500/18 px-3 py-1 text-xs font-bold text-rose-100"
+                      : badge.kind === "retest"
+                        ? "inline-flex items-center gap-1 rounded-full border border-[var(--accent)]/50 bg-[var(--accent)]/16 px-3 py-1 text-xs font-bold text-[#f5dba1]"
+                        : "atelier-pill-active inline-flex items-center gap-1 px-3 py-1 text-xs font-bold"
+                  }
                 >
-                  <Check size={12} strokeWidth={3} aria-hidden="true" />
-                  {tag}
+                  {badge.label}
                 </span>
               ))}
             </div>
@@ -198,10 +216,12 @@ export function OpeningDiscoveryScreen() {
               {projection.headline}
             </p>
             <p className="mt-2 text-sm leading-relaxed text-[#c2cfc5]">
-              {witnessedMark?.description
-                ?? breakthrough?.description
-                ?? veteranPrologue?.evidenceBeats[1].focused
-                ?? projection.uncertainty}
+              {witnessedMark?.note
+                ? `${witnessedMark.note} — ${witnessedMark.description}`
+                : witnessedMark?.description
+                  ?? breakthrough?.description
+                  ?? veteranPrologue?.evidenceBeats[1].focused
+                  ?? projection.uncertainty}
             </p>
 
             {(hypothesis?.text || projection.deadline) && (

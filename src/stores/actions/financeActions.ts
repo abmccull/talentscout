@@ -14,6 +14,10 @@ import { accountForAppliedTransfers } from "./weeklyTransferAccountability";
 import type { GetState, SetState } from "./types";
 import { buyTournamentAccreditation, startTerritoryTrial, withdrawTerritoryTrial } from "@/engine/finance/territoryTrials";
 import { askForFilmOpinion, buyTouchlineCamera } from "@/engine/finance/colleagueFilm";
+import {
+  hireAgencyVideographer as hireAgencyVideographerEngine,
+  reviewRecordedTape as reviewRecordedTapeEngine,
+} from "@/engine/finance/tapeReview";
 import { isWeekPlanningLocked } from "@/engine/core/quickScout";
 import { getReportMarketAudience } from "@/engine/reports/reportAudience";
 import { resolveGoalkeeperMandateChoice } from "@/engine/finance/goalkeeperMandate";
@@ -429,6 +433,22 @@ export function createFinanceActions(get: GetState, set: SetState) {
     withdrawTerritoryTrial: (id: string) => applyFieldwork(state => isWeekPlanningLocked(state) ? state : withdrawTerritoryTrial(state, id)),
     buyTournamentAccreditation: (id: string) => applyFieldwork(state => isWeekPlanningLocked(state) ? state : buyTournamentAccreditation(state, id)),
     buyTouchlineCamera: () => applyFieldwork(state => isWeekPlanningLocked(state) ? state : buyTouchlineCamera(state)),
+    hireAgencyVideographer: () => applyFieldwork(state => isWeekPlanningLocked(state) ? state : hireAgencyVideographerEngine(state)),
+    reviewRecordedTape: (
+      markId: string,
+      revision?: {
+        reaction: import("@/engine/core/types").EyeTestMark["reaction"];
+        taggedAttribute: import("@/engine/core/types").PlayerAttribute;
+      },
+    ) => {
+      const { gameState, weekSimulation, activeMatch, activeSession } = get();
+      if (!gameState || weekSimulation || activeMatch || activeSession) return null;
+      const result = reviewRecordedTapeEngine(gameState, markId, revision);
+      if (!result) return null;
+      set({ gameState: result.nextState });
+      queueGameplayAutosave(result.nextState, set);
+      return result;
+    },
     askForFilmOpinion: (markId: string, employeeId: string) => applyFieldwork(state => isWeekPlanningLocked(state) ? state : askForFilmOpinion(state, markId, employeeId)),
     bookPersonalClientVisit: () => applyFieldwork(bookPersonalClientVisit),
     delegateClientFieldwork: (employeeId: string) => applyFieldwork((state) => delegateClientFieldwork(state, employeeId)),

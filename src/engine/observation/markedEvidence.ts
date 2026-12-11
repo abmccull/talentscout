@@ -21,7 +21,7 @@ export function markedEvidenceCard(source: {
     confidence: classification === "noConclusion" ? 0.30 : 0.55, confidenceBand: mark.confidence,
     direction, summary: mark.description, detail: mark.description,
     suggestedClassifications: [...new Set([...mark.supported, "noConclusion" as const])],
-    attributesHinted: [], pressureContext: mark.supported.includes("pressureResponse"),
+    attributesHinted: mark.taggedAttribute ? [mark.taggedAttribute] : [], pressureContext: mark.supported.includes("pressureResponse"),
     contextKey: source.contextKey, countryId: source.countryId,
     factors: {domainSkill: 0, judgment: 0, focus: 0, questionAlignment: 0, eventSignal: 0,
       regionalContext: 0, fatigue: 0, conditions: 0, boundedUncertainty: 0},

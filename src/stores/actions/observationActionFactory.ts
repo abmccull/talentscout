@@ -362,6 +362,33 @@ function buildInteractiveObservationBatch(
       if (!marked.length) continue;
       const id = `observation:${session.id}:${player.id}`;
       const sourceId=witnessedFact(session,marked[0].factId)?.sourceId ?? session.watchSourceId;
+      const taggedReadings: Observation["attributeReadings"] = [];
+      const seenAttrs = new Set<string>();
+      for (const mark of marked) {
+        const attr = mark.taggedAttribute;
+        if (!attr || seenAttrs.has(attr)) continue;
+        seenAttrs.add(attr);
+        const trueVal = player.attributes[attr] ?? 10;
+        const polarityAligned =
+          mark.clipOutcome === undefined
+          || (mark.clipOutcome === 0 && mark.reaction === "promising")
+          || (mark.clipOutcome === 1 && mark.reaction === "concerning")
+          || mark.reaction === "interesting";
+        const skillAligned = !mark.clipTestedAttribute || mark.clipTestedAttribute === attr;
+        const scoutEye = gameState.scout.skills.playerJudgment ?? 10;
+        const baseSpread = polarityAligned && skillAligned ? 2 : polarityAligned ? 3 : 4;
+        const spread = Math.max(1, Math.min(5, baseSpread - (scoutEye >= 14 ? 1 : 0)));
+        const bias = polarityAligned ? 0 : (mark.reaction === "promising" ? 2 : -2);
+        const perceivedValue = Math.max(1, Math.min(20, trueVal + bias));
+        taggedReadings.push({
+          attribute: attr,
+          perceivedValue,
+          confidence: polarityAligned && skillAligned ? 0.68 : polarityAligned ? 0.54 : 0.36,
+          observationCount: 1,
+          rangeLow: Math.max(1, perceivedValue - spread),
+          rangeHigh: Math.min(20, perceivedValue + spread),
+        });
+      }
       const observation: Observation = {
         id, playerId: player.id, scoutId: gameState.scout.id,
         sourceSessionId: session.id, activityInstanceId: session.activityInstanceId,
@@ -372,7 +399,16 @@ function buildInteractiveObservationBatch(
         ...(session.fieldAccount ? {fieldworkMarkIds:marked.map(mark=>mark.id)} : {}),
         firsthandSkills: [...new Set(marked.filter((mark) => mark.interpretation !== "noConclusion"
           && mark.supported.includes(mark.interpretation)).map(skillForEyeTestMark))],
-        notes: marked.map((mark) => mark.description), attributeReadings: [], flaggedMoments: [],
+        notes: marked.map((mark) => mark.description),
+        attributeReadings: taggedReadings,
+        flaggedMoments: marked
+          .filter((mark) => Boolean(mark.taggedAttribute))
+          .map((mark) => ({
+            phase: mark.phaseIndex,
+            attribute: mark.taggedAttribute!,
+            description: mark.note?.trim() ? `${mark.note} — ${mark.description}` : mark.description,
+            positive: mark.reaction !== "concerning",
+          })),
       };
       const abilityReading = projectAfterHandwrittenWatch(player, gameState.scout, existingObservations, observation);
       observations[id] = abilityReading ? { ...observation, abilityReading } : observation;
@@ -1189,17 +1225,49 @@ export function createObservationActionFactory(get: GetState, set: SetState, run
       const {activeSession,gameState}=get();
       const visit=activeSession?.fieldAccount;
       if(!activeSession || !visit || activeSession.state!=="active" || !["promising","concerning","interesting","needs_more_data"].includes(reading.reaction)
-        || !["decisionMaking","offBallMovement","technicalExecution","physicalExecution","pressureResponse","noConclusion"].includes(reading.interpretation) || typeof reading.note!=="string" || typeof reading.nextTest!=="string") return false;
+        || !["decisionMaking","offBallMovement","technicalExecution","physicalExecution","pressureResponse","preReceiveDecision","physicalRepeatability","noConclusion"].includes(reading.interpretation) || typeof reading.note!=="string" || typeof reading.nextTest!=="string") return false;
       const receipt=visit.witnessed.find(w=>w.phaseIndex===activeSession.currentPhaseIndex);
       if(!receipt?.facts.some(f=>f.factId===factId && f.subject) || !activeSession.eyeTestMarks?.some(m=>m.factId===factId)) return false;
       const prediction = activeSession.eyeTestFollowUp;
       const comparison = reading.comparedPrediction && ["held", "changed", "uncertain"].includes(reading.comparedPrediction)
         && prediction?.hypothesis && witnessedReturnQuestion(prediction.hypothesis.question, prediction.playerId, witnessedFact(activeSession, factId))
         ? reading.comparedPrediction : undefined;
-      const marks=activeSession.eyeTestMarks.map(m=>m.factId!==factId ? m : {...m,comparedPrediction:comparison,reaction:reading.reaction,interpretation:reading.reaction==="needs_more_data" ? "noConclusion" as const : reading.interpretation,note:reading.note.trim().slice(0,500),nextTest:reading.nextTest.trim().slice(0,300)});
+      const clipDescription = reading.clipSummary?.trim().slice(0, 500);
+      const marks=activeSession.eyeTestMarks.map(m=>m.factId!==factId ? m : {
+        ...m,
+        ...(clipDescription ? { description: clipDescription } : {}),
+        comparedPrediction:comparison,
+        reaction:reading.reaction,
+        interpretation:reading.reaction==="needs_more_data" ? "noConclusion" as const : reading.interpretation,
+        ...(reading.taggedAttribute !== undefined ? { taggedAttribute: reading.taggedAttribute } : {}),
+        ...(reading.clipOutcome !== undefined ? { clipOutcome: reading.clipOutcome } : {}),
+        ...(reading.clipTestedAttribute !== undefined ? { clipTestedAttribute: reading.clipTestedAttribute } : {}),
+        note:reading.note.trim().slice(0,500),
+        nextTest:reading.nextTest.trim().slice(0,300),
+      });
       const known=marks.filter(m=>!m.contextual);
       const cards=known.map(m=>eyeTestCard({...activeSession,watchSourceId:witnessedFact(activeSession,m.factId)?.sourceId ?? activeSession.watchSourceId},m));
-      commitSessionUpdate({...activeSession,fieldReadingDraft:undefined,eyeTestMarks:marks,cueReadings:cards,flaggedMoments:activeSession.flaggedMoments.map(f=>marks.find(m=>m.id===f.id && m.factId===factId) ? {...f,reaction:reading.reaction,note:reading.note.trim().slice(0,500)} : f),evidenceDecisions:Object.fromEntries(cards.map(c=>[c.id,{cueId:c.id,classification:c.classification}]))},gameState);
+      commitSessionUpdate({
+        ...activeSession,
+        fieldReadingDraft:undefined,
+        eyeTestMarks:marks,
+        cueReadings:cards,
+        flaggedMoments:activeSession.flaggedMoments.map(f=>{
+          const matched = marks.find(m=>m.id===f.id && m.factId===factId);
+          if (!matched) return f;
+          return {
+            ...f,
+            reaction:reading.reaction,
+            note:reading.note.trim().slice(0,500),
+            moment: {
+              ...f.moment,
+              ...(clipDescription ? { description: clipDescription, vagueDescription: clipDescription } : {}),
+              ...(reading.taggedAttribute ? { attributesHinted: [reading.taggedAttribute] } : {}),
+            },
+          };
+        }),
+        evidenceDecisions:Object.fromEntries(cards.map(c=>[c.id,{cueId:c.id,classification:c.classification}])),
+      },gameState);
       return true;
     },
     undoFieldMark: (factId:string) => {
