@@ -118,15 +118,9 @@ export async function exportGameData(
     allData[key] = translateClubIds(await getCountryData(key), BRAZILIAN_EXPORT_IDS);
   }
 
-  const blob = new Blob([JSON.stringify(allData, null, 2)], {
-    type: "application/json",
-  });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = "talentscout-data.json";
-  a.click();
-  URL.revokeObjectURL(url);
+  const payload = JSON.stringify(allData, null, 2);
+  const { exportTextFileNativeOrBrowser } = await import("@/lib/mobile/nativeShare");
+  await exportTextFileNativeOrBrowser("talentscout-data.json", payload, "TalentScout Data Export");
 }
 
 /**

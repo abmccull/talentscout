@@ -39,11 +39,13 @@ export function SettingsPreferences() {
       backgroundIntensity: state.backgroundIntensity,
       uiContrast: state.uiContrast,
       preferFullscreen: state.preferFullscreen,
+      touchlineVisualMode: state.touchlineVisualMode,
       colorblindMode: state.colorblindMode,
       reducedMotion: state.reducedMotion,
       cinematicMoments: state.cinematicMoments,
       emotionalAudioCues: state.emotionalAudioCues,
       autoOpenCareerDefiningMoments: state.autoOpenCareerDefiningMoments,
+      hapticsEnabled: state.hapticsEnabled,
       autoPlayWeekSimulation: state.autoPlayWeekSimulation,
       autoRunRoutineDays: state.autoRunRoutineDays,
       confirmBeforeAdvance: state.confirmBeforeAdvance,
@@ -230,6 +232,35 @@ export function SettingsPreferences() {
                 ]}
               />
             </div>
+
+            <div className="space-y-2">
+              <p className="text-sm font-medium text-zinc-300">Touchline pitch view</p>
+              <RadioGroup<AppSettings["touchlineVisualMode"]>
+                name="touchlineVisualMode"
+                ariaLabel="Touchline pitch view"
+                value={settings.touchlineVisualMode}
+                onChange={(value) => setSetting("touchlineVisualMode", value)}
+                options={[
+                  { value: "auto", label: "Auto (3D)" },
+                  { value: "3d", label: "3D film" },
+                  { value: "2d", label: "2D tactical (Battery saver)" },
+                ]}
+              />
+              <p className="text-xs leading-5 text-zinc-400">
+                2D tactical skips WebGL rendering to extend battery life and keep older phones cool.
+              </p>
+            </div>
+
+            <SettingRow
+              title="Haptic feedback"
+              description="Subtle tactile taps for match marks, navigation, and milestones on iOS and Android."
+            >
+              <PillToggle
+                checked={settings.hapticsEnabled}
+                onChange={(value) => setSetting("hapticsEnabled", value)}
+                label="Toggle haptic feedback"
+              />
+            </SettingRow>
 
             <SettingRow
               title="Fullscreen"

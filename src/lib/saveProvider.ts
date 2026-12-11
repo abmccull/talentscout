@@ -72,6 +72,11 @@ import { reportRendererError as captureException } from "@/lib/reportRendererErr
 import { mergePersistedPlayerExperience } from "@/lib/playerExperience";
 import { CURRENT_SAVE_SCHEMA_VERSION, SaveMigrationError } from "@/lib/saveEnvelope";
 import { serializeSaveEnvelope } from "@/lib/saveEnvelope";
+import {
+  deleteMobileMirroredSave,
+  ensureMobileMirrorsRehydrated,
+  mirrorSaveSlotToMobile,
+} from "@/lib/mobile/nativeSaveMirror";
 
 // ---------------------------------------------------------------------------
 // Public types
@@ -772,6 +777,14 @@ class SaveProviderImpl implements SaveProvider {
   }
 
   private async syncCommittedSave(commit: SaveGameCommit<SaveHeadMetadata>, options?: SaveOptions): Promise<void> {
+    if (commit.wrote) {
+      const mobileMirror = mirrorSaveSlotToMobile(commit.record.slot).catch((error) => {
+        console.warn("[SaveProvider] Native mobile save mirror failed:", error);
+      });
+      if (options?.waitForCloud) {
+        await mobileMirror;
+      }
+    }
     // The queue row commits before upload begins, so going offline or closing
     // the app cannot turn a successful local save into an untracked cloud gap.
     // When no new revision exists, retry queued work or mirror once to a newly
@@ -791,6 +804,7 @@ class SaveProviderImpl implements SaveProvider {
   // -------------------------------------------------------------------------
 
   async load(slotName: string, options?: { deferSteamAcknowledgement?: boolean }): Promise<LoadResult | null> {
+    await ensureMobileMirrorsRehydrated();
     const slot = slotNameToNumber(slotName);
 
     // Gather candidates from all available backends in parallel.
@@ -965,6 +979,7 @@ class SaveProviderImpl implements SaveProvider {
   }
 
   private async _listFromLocal(): Promise<SaveEntry[]> {
+    await ensureMobileMirrorsRehydrated();
     const records = await listSaves();
     return records.map((r) => ({
       slotName: slotNumberToName(r.slot),
@@ -1253,6 +1268,7 @@ class SaveProviderImpl implements SaveProvider {
 
   async delete(slotName: string): Promise<void> {
     const slot = slotNameToNumber(slotName);
+    await deleteMobileMirroredSave(slot);
     const configured = new Set(this.configuredSyncTargets());
     const tombstones = await deleteSaveAndEnqueueRemoteDeletes(
       slot,
