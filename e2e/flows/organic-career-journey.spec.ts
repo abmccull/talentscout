@@ -421,6 +421,7 @@ async function earnAcceptedYouthPlacement(page: Page) {
         reputation: state.scout.reputation,
         signingCount: state.playerMovementHistory.filter((m: { playerId: string; type: string }) => m.playerId === playerId && m.type === "youthSigning").length,
         alumniCount: state.alumniRecords.filter((record: { playerId: string }) => record.playerId === playerId).length,
+        creditDelta: Number(placement?.signingCredit?.delta ?? 0),
         acceptedMessage: message?.body ?? "",
       };
     }, { youthId: prepared.youthId, playerId: prepared.playerId });
@@ -434,7 +435,8 @@ async function earnAcceptedYouthPlacement(page: Page) {
       // Transfers and other client work can change standing while the family considers the offer.
       expect(outcome.signingCount).toBe(1);
       expect(outcome.alumniCount).toBe(1);
-      expect(outcome.acceptedMessage).toContain("increased by 5.0 reputation");
+      expect(outcome.creditDelta).toBeGreaterThan(0);
+      expect(outcome.acceptedMessage).toContain(`increased by ${outcome.creditDelta.toFixed(1)} reputation`);
       return outcome;
     }
   }
@@ -524,6 +526,9 @@ test.describe("Organic career journey", () => {
     await expect.poll(() => gamePage.getGameStateValue("scout.careerPathChosen")).toBe(true);
     expect(await gamePage.getGameStateValue("scout.careerPath")).toBe("independent");
 
+    // Fund Tier 2 independent operating costs from the reports already authored
+    // before running the next multi-week academy circuit.
+    const earlyOperatingCapital = await sellReportsToWorkingCapital(gamePage.page, 5_500);
     const leadershipWork = await authorReportsToThreshold(gamePage.page, 51, 30);
     expect(leadershipWork.reportCount).toBeGreaterThanOrEqual(51);
     expect(leadershipWork.reputation).toBeGreaterThanOrEqual(30);
@@ -561,7 +566,7 @@ test.describe("Organic career journey", () => {
         status: "active",
       });
     });
-    const tierThreeCapital = await sellReportsToWorkingCapital(gamePage.page, 6_000);
+    const tierThreeCapital = await sellReportsToWorkingCapital(gamePage.page, 9_000);
     const tierThreeRequirements = await gamePage.page.evaluate(() => {
       const state = (window as any).__GAME_STORE__.getState().gameState;
       return {
@@ -607,7 +612,7 @@ test.describe("Organic career journey", () => {
     // agency first funds tuition and loan servicing through additional work.
     const qualificationCapital = await sellReportsToWorkingCapital(
       gamePage.page,
-      12_000,
+      15_000,
     );
     expect(qualificationCapital.balance).toBeGreaterThanOrEqual(12_000);
     await earnCourseQualification(gamePage.page, "fa_level_3");
@@ -651,13 +656,15 @@ test.describe("Organic career journey", () => {
     });
     const marketplaceCapital = await sellReportsToWorkingCapital(
       gamePage.page,
-      18_000,
+      24_000,
     );
-    const cumulativeMarketplaceSales = foundationCapital.sales
+    const cumulativeMarketplaceSales = earlyOperatingCapital.sales
+      + foundationCapital.sales
       + tierThreeCapital.sales
       + qualificationCapital.sales
       + marketplaceCapital.sales;
-    const cumulativeReportRevenue = foundationCapital.reportRevenue
+    const cumulativeReportRevenue = earlyOperatingCapital.reportRevenue
+      + foundationCapital.reportRevenue
       + tierThreeCapital.reportRevenue
       + qualificationCapital.reportRevenue
       + marketplaceCapital.reportRevenue;
