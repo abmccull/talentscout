@@ -22,6 +22,8 @@ import {
 import { getTransferFlowProbability } from "@/engine/world/transfers";
 import { countryKeyFromNationality, normalizeCountryKey } from "@/lib/country";
 import { economicEventPriceFactor } from "@/engine/events/economicEvents";
+import { getSeasonalTransferPriceMultiplier } from "@/engine/core/seasonEventModifiers";
+import { getActiveWorldShockModifiers } from "@/engine/world/worldShocks";
 import { getContractWageBaseline } from "@/engine/finance/wages";
 
 export type TransferAgreementRole = NonNullable<LoanDeal["agreedPlayingTime"]>;
@@ -258,6 +260,8 @@ export function proposeTransferTerms(
   const pressureDiscount = motivation.willingToMove
     ? clamp(1 - motivation.score / 420, 0.8, 1)
     : 1;
+  const seasonalTransferMult = getSeasonalTransferPriceMultiplier(state)
+    * getActiveWorldShockModifiers(state).transferPriceMultiplier;
   const fee = Math.max(
     sellingClub ? 50_000 : 0,
     roundTransferValue(
@@ -267,7 +271,8 @@ export function proposeTransferTerms(
       * prestigeFactor
       * roleWeight(role)
       * pressureDiscount
-      * economicEventPriceFactor(state.finances),
+      * economicEventPriceFactor(state.finances)
+      * seasonalTransferMult,
     ),
   );
 

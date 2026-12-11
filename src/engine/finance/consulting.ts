@@ -13,9 +13,12 @@ import type {
   ConsultingType,
   Scout,
   Club,
+  League,
+  GameState,
   ScoutReport,
   Player,
 } from "../core/types";
+import { filterReachableClubs } from "../world/clubEligibility";
 import { canAcceptConsultingWork } from "./agencyCapacity";
 import {
   addGameWeeksWithSeasonLength,
@@ -76,6 +79,10 @@ export function generateConsultingOffers(
   week: number,
   season: number,
   seasonLength = LEGACY_SEASON_LENGTH_WEEKS,
+  options?: {
+    leagues?: Record<string, League>;
+    regionalKnowledge?: GameState["regionalKnowledge"];
+  },
 ): ConsultingContract[] {
   if (scout.careerPath !== "independent") return [];
   if ((scout.independentTier ?? 1) < 4) return [];
@@ -83,7 +90,12 @@ export function generateConsultingOffers(
   // Low probability per week — targets ~2 per season
   if (!rng.chance(0.05)) return [];
 
-  const clubList = Object.values(clubs);
+  const clubList = filterReachableClubs(Object.values(clubs), {
+    scout,
+    leagues: options?.leagues,
+    regionalKnowledge: options?.regionalKnowledge,
+    context: "consulting",
+  });
   if (clubList.length === 0) return [];
 
   const unavailableClubIds = new Set([

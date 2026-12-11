@@ -5,25 +5,13 @@ import { X, ArrowRight, BookOpen } from "lucide-react";
 import { useTutorialStore } from "@/stores/tutorialStore";
 import { useGameStore } from "@/stores/gameStore";
 import { parseConceptText } from "@/components/ui/GameTerm";
+import { CastPortrait, getMentorPortraitId } from "@/components/game/CastPortrait";
 
 // ---------------------------------------------------------------------------
 // Constants
 // ---------------------------------------------------------------------------
 
 const AUTO_DISMISS_MS = 15_000;
-
-// ---------------------------------------------------------------------------
-// Helpers
-// ---------------------------------------------------------------------------
-
-/** Returns up to two uppercase initials from a name string. */
-function getInitials(name: string): string {
-  return name
-    .split(" ")
-    .slice(0, 2)
-    .map((word) => word[0]?.toUpperCase() ?? "")
-    .join("");
-}
 
 // ---------------------------------------------------------------------------
 // HintToast
@@ -74,8 +62,6 @@ export function HintToast() {
 
   if (!activeHint) return null;
 
-  const initials = getInitials(mentorName);
-
   function handleCta() {
     if (!activeHint?.cta) return;
     setScreen(activeHint.cta.screen);
@@ -103,12 +89,13 @@ export function HintToast() {
           {/* Header row: avatar + dismiss button */}
           <div className="mb-3 flex items-center gap-2.5">
             {/* Mentor avatar */}
-            <span
-              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-emerald-600 text-xs font-bold text-white"
-              aria-hidden="true"
-            >
-              {initials}
-            </span>
+            <CastPortrait
+              entityId={getMentorPortraitId(mentorName)}
+              name={mentorName}
+              role="director"
+              size={34}
+              className="rounded-full"
+            />
 
             {/* Mentor name */}
             <span className="text-xs font-semibold text-emerald-400">

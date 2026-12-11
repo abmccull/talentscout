@@ -17,7 +17,7 @@ import type { ProspectBackingDecision } from "@/engine/core/types/prospectBackin
 import { isWeekPlanningLocked } from "@/engine/core/quickScout";
 import { deliverUrgentAssessment } from "@/engine/reports/urgentAssessment";
 import { conflictsWithGoalkeeperFirstCall } from "@/engine/finance/goalkeeperFirstCall";
-import { revealGamePortraits } from "@/engine/players/portraits/gameIntegration";
+import { revealGamePortraits } from "@/engine/players/portraits/portraitRuntime";
 import type { GetState, SetState } from "./types";
 import { employerRecommendation } from "@/engine/reports/employerRecommendation";
 import {
@@ -753,6 +753,33 @@ export function createReportActions(get: GetState, set: SetState) {
             actionRequired: false,
             relatedId: canonicalPlayerId,
             relatedEntityType: "player" as const,
+          };
+        }
+      } else if (
+        isFirstProfessionalReport &&
+        gameState.scout.primarySpecialization === "youth" &&
+        gameState.scout.careerPath === "club" &&
+        gameState.scout.currentClubId &&
+        !isPass &&
+        scoredReport.conviction !== "note" &&
+        scoredReport.qualityScore >= 55 &&
+        scoredReport.caseId
+      ) {
+        const clubId = gameState.scout.currentClubId;
+        employerDelivery = {
+          id: `employer-recommendation:${clubId}:${scoredReport.id}`,
+          caseId: scoredReport.caseId,
+          reportId: scoredReport.id,
+          clubId,
+          channel: "employerRecommendation",
+          status: "delivered",
+          deliveredSeason: gameState.currentSeason,
+          deliveredWeek: gameState.currentWeek,
+        };
+        if (scoredReport.qualityScore >= 65) {
+          updatedScoutAfterResponse = {
+            ...updatedScoutAfterResponse,
+            clubTrust: Math.min(100, updatedScoutAfterResponse.clubTrust + 1),
           };
         }
       }

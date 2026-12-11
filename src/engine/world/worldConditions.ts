@@ -5,7 +5,7 @@ import type {
 } from "@/engine/core/types";
 import { createNamedRNG } from "@/engine/run";
 import { applyBalanceTransaction } from "@/engine/finance/expenses";
-import { normalizeCountryKey } from "@/lib/country";
+import { getCountryDisplayName, normalizeCountryKey } from "@/lib/country";
 import { getScoutHomeCountry } from "./travel";
 import { getWorldConditionArcModifiers } from "./worldConditionArcs";
 import type {
@@ -928,6 +928,8 @@ export function getWorldConditionContentDefinitionIds(): string[] {
 
 export function formatWorldConditionCountry(countryId?: string): string {
   if (!countryId) return "Global";
+  const display = getCountryDisplayName(countryId);
+  if (display && display !== countryId) return display;
   return countryId
     .replace(/([a-z])([A-Z])/g, "$1 $2")
     .replace(/[_-]+/g, " ")
@@ -1012,6 +1014,8 @@ export function applyWorldConditionSeasonStart(state: GameState): GameState {
       ? "Seasonal football-market dividend"
       : "Seasonal football-market adjustment",
     referenceId,
+    undefined,
+    adjustment > 0 ? "bonus" : "operatingCost",
   );
   return { ...next, finances };
 }

@@ -66,7 +66,7 @@ export function createWeekDecisionActions(get: GetState, set: SetState) {
       for (let day = sim.currentDay; day < days.length; day++) {
         const pending = ownerDecision ?? bookedDayDecision(current, day, days[day]);
         if (pending) {
-          if (pending.kind !== "watch") {
+          if (pending.kind !== "watch" && pending.kind !== "touchline") {
             // Finance, inbox, and planner actions run against the live career. Preserve the
             // completed calls before leaving the simulation, then rebuild its preview on return.
             const progress = decisionCheckpoint(current, { ...sim, dayResults: days }, day, pending.id);
@@ -74,6 +74,9 @@ export function createWeekDecisionActions(get: GetState, set: SetState) {
             set({ gameState: next, weekSimulation: null, currentScreen: "calendar" });
             queueGameplayAutosave(next, set);
             return;
+          }
+          if (pending.kind === "touchline") {
+            days[day] = resolveDelegatedDayInteraction(days[day], standing);
           }
           if (current.schedule.decisionProgress?.pauseId !== pending.id || sim.currentDay !== day)
             saveDecisionProgress(current, { ...sim, currentDay: day, dayResults: days }, day, set, pending.id);

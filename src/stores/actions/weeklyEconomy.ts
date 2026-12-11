@@ -5,6 +5,7 @@ import { getReportMarketAudience } from "@/engine/reports/reportAudience";
 import { getPlayerScoutingCountry } from "@/engine/world/regionalPresence";
 import { createRNG } from "@/engine/rng";
 import { getSeasonLength } from "@/engine/core/gameLoop";
+import { getSeasonalTransferPriceMultiplier } from "@/engine/core/seasonEventModifiers";
 import { isFinancialPeriodClose } from "@/engine/core/annualization";
 import { getRunSimulationModifiers } from "@/engine/run";
 import {
@@ -130,6 +131,9 @@ export function processWeeklyEconomy(
       nextState,
       getScoutHome(nextState.scout),
     );
+    const seasonalTransferMult = getSeasonalTransferPriceMultiplier(nextState);
+    const seasonalMarketplaceValue = Math.max(0.8, Math.min(1.25, 1 + (seasonalTransferMult - 1) * 0.5));
+    const seasonalMarketplaceDemand = Math.max(0.85, Math.min(1.25, 1 + Math.abs(seasonalTransferMult - 1) * 0.4));
     const bidResult = processMarketplaceBids(
       econRng,
       econFinances,
@@ -144,12 +148,15 @@ export function processWeeklyEconomy(
       {
         valueMultiplier:
           marketplaceConditions.marketplaceValueMultiplier
-          * agencyPolicyModifiers.marketplaceValueMultiplier,
+          * agencyPolicyModifiers.marketplaceValueMultiplier
+          * seasonalMarketplaceValue,
         demandMultiplier:
           marketplaceConditions.opportunityMultiplier
-          * agencyPolicyModifiers.marketplaceDemandMultiplier,
+          * agencyPolicyModifiers.marketplaceDemandMultiplier
+          * seasonalMarketplaceDemand,
       },
       (report, target, exclusive) => getReportMarketAudience(nextState, report, target, exclusive),
+      { leagues: nextState.leagues, regionalKnowledge: nextState.regionalKnowledge },
     );
     econFinances = bidResult.finances;
     if (bidResult.inboxMessages.length > 0) {
@@ -511,6 +518,7 @@ export function processWeeklyEconomy(
       nextState.currentSeason,
       economicSeasonLength,
       nextState.players,
+      { leagues: nextState.leagues, regionalKnowledge: nextState.regionalKnowledge },
     );
     if (retainerOffers.length > 0) {
       econFinances = {
@@ -529,6 +537,7 @@ export function processWeeklyEconomy(
       nextState.currentWeek,
       nextState.currentSeason,
       economicSeasonLength,
+      { leagues: nextState.leagues, regionalKnowledge: nextState.regionalKnowledge },
     );
     if (consultingOffers.length > 0) {
       econFinances = {

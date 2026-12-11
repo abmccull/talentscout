@@ -2,7 +2,7 @@ import type { Activity, GameState, Player, UnsignedYouth, WeekSchedule } from "@
 import type { GroundSnapshot } from "@/engine/world/observationGrounds";
 import { createLoanSelectionPriorityIndex } from "@/engine/world/loans";
 import { positionGroup } from "@/engine/match/simulatedEvents";
-import { selectStartingXI } from "@/engine/core/gameLoop";
+import { selectStartingXI } from "@/engine/match/selectStartingXI";
 import { createRNG } from "@/engine/rng";
 import { withActivityGround } from "@/engine/world/observationBooking";
 import { getGroundClubId } from "@/engine/world/observationGrounds";

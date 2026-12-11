@@ -12,6 +12,7 @@ import { canAttendBookedMandateVisit } from "../world/mandateBooking";
 import { buildInteractivePlayerPool } from "../observation/interactivePlayerPool";
 import { clientAdviceRestriction } from "../finance/clientAdvice";
 import { canRunEmployerTrial } from "../youth/employerVacancy";
+import { canResolveSeasonEvent } from "./seasonEventEffects";
 
 type Call = Pick<NonNullable<DayResult["interaction"]>, "selectedOptionId" | "focusedPlayerId" | "focusedPlayerIds" | "resolutionMode" | "delegationPolicyId">;
 export interface WeekDecisionProgress {
@@ -22,7 +23,7 @@ export interface WeekDecisionProgress {
   pauseId?: string;
 }
 export interface WeekDecision {
-  kind: "family" | "commission" | "coverage" | "job" | "inbox" | "watch" | "pitch";
+  kind: "family" | "commission" | "coverage" | "job" | "inbox" | "seasonal" | "watch" | "pitch" | "touchline";
   id: string;
   title: string;
   detail: string;
@@ -87,10 +88,37 @@ export function weekOwnerDecision(state: GameState, day: number): WeekDecision |
     return { kind: "inbox", id: "inbox:" + decision.id, target: decision.id, title: subject || "An inbox decision is due",
       detail: [deadline, premise].filter(Boolean).join(" ") };
   }
+  const seasonal = (state.seasonEvents ?? []).find(
+    (event) =>
+      Boolean(event.decisionPrompt) &&
+      event.endWeek === state.currentWeek &&
+      canResolveSeasonEvent(event, state.currentWeek, state.scout.primarySpecialization) &&
+      !deferred.includes("seasonal:" + event.id),
+  );
+  if (seasonal) {
+    return {
+      kind: "seasonal",
+      id: "seasonal:" + seasonal.id,
+      target: seasonal.id,
+      title: `${seasonal.name} closes this week`,
+      detail: seasonal.decisionPrompt || `${seasonal.name} requires a decision before Week ${seasonal.endWeek} closes.`,
+    };
+  }
 }
 
 export function bookedDayDecision(state: GameState, day: number, dayResult?: DayResult): WeekDecision | undefined {
   const deferred = state.schedule.decisionProgress?.deferred ?? [];
+  const encounter = dayResult?.touchlineEncounter;
+  if (encounter && !encounter.selectedOptionId && !deferred.includes("touchline:" + encounter.id)) {
+    return {
+      kind: "touchline",
+      id: "touchline:" + encounter.id,
+      day,
+      target: encounter.id,
+      title: encounter.headline,
+      detail: `${WEEKDAY_NAMES[day]} · ${encounter.stakes}`,
+    };
+  }
   const activity = state.schedule.activities[day];
   if (!activity) return;
   const key = getInteractiveActivityCompletionKey(activity, day);

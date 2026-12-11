@@ -280,6 +280,12 @@ export interface GameState {
 
   /** Hidden intel gathered from contacts, keyed by playerId. */
   contactIntel: Record<string, HiddenIntel[]>;
+  /** Prospect market exposure score (0-100) driving First-Mover vs. Certainty visibility race. */
+  prospectMarketExposure?: Record<string, number>;
+  /** Active family/club exclusivity windows earned via Rival Counterplay. */
+  prospectRivalExclusivity?: Record<string, { untilSeason: number; untilWeek: number; rivalBlockedIds?: string[]; clubPitchBoost?: number }>;
+  /** Seasonal usage tracking for active Equipment & Course Scouting Tools. */
+  equipmentToolUsage?: Record<string, { lastSeason: number; lastWeek: number; uses: number }>;
 
   // --- Youth Scouting System ---
 
@@ -325,6 +331,8 @@ export interface GameState {
   worldConditionState?: import("../../world/worldConditions").WorldConditionState;
   /** Persistent signal, choice, and aftermath arcs spawned by world conditions. */
   worldConditionArcState?: import("../../world/worldConditionArcs").WorldConditionArcState;
+  /** Seed-defining structural world history shocks rolled at opening & mid-career. */
+  worldShocks?: import("../../world/worldShocks").WorldShockRecord[];
 
   // --- First-Team Scouting System ---
 

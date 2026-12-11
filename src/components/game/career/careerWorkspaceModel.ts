@@ -291,7 +291,7 @@ function buildRecurringCast(
     cast.push({
       id: "cash-ledger",
       label: "Practice witness",
-      title: input.finances ? `GBP ${Math.round(input.finances.balance).toLocaleString("en-GB")}` : "Ledger unavailable",
+      title: input.finances ? `£${Math.round(input.finances.balance).toLocaleString("en-GB")}` : "Ledger unavailable",
       detail: "Cash remembers every wrong bet faster than prestige does.",
     });
   }

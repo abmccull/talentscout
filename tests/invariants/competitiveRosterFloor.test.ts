@@ -13,8 +13,10 @@ import { proposeTransferAgreement } from "@/engine/transfers/transferAgreement";
 import { isLoanEligible } from "@/engine/world/loans";
 import { RNG } from "@/engine/rng";
 import {
+  COMPETITIVE_KEEPER_FLOOR,
   COMPETITIVE_REGISTERED_FLOOR,
   COMPETITIVE_ROSTER_OUTFLOW_FLOOR,
+  COMPETITIVE_SENIOR_FLOOR,
   wouldBreachCompetitiveOutflowGuard,
   wouldBreachCompetitiveRosterFloor,
 } from "@/engine/match/eligibleRoster";
@@ -106,7 +108,7 @@ describe("competitive roster floor attrition guards", () => {
     const ids = Array.from({ length: COMPETITIVE_ROSTER_OUTFLOW_FLOOR }, (_, index) => `p${index}`);
     const players = Object.fromEntries(ids.map((id, index) => [
       id,
-      player(id, index === 0 ? "GK" : "CM", "club", 50),
+      player(id, index < COMPETITIVE_KEEPER_FLOOR ? "GK" : "CM", "club", 50),
     ])) as Record<string, Player>;
     for (const entry of Object.values(players)) {
       entry.age = 28;
@@ -246,10 +248,10 @@ describe("competitive roster floor attrition guards", () => {
     expect(result.npcSignedPlayerIds.map((entry) => entry.playerId)).toEqual(
       expect.arrayContaining(["fa-cm", "fa-gk", "fa-st"]),
     );
-    // Pool claims plus journeyman spawn fill to the competitive XI floor.
-    expect(result.npcSignedPlayerIds).toHaveLength(COMPETITIVE_REGISTERED_FLOOR - thinIds.length);
+    // Pool claims plus journeyman spawn fill to the competitive senior floor (14) and 2 GKs.
+    expect(result.npcSignedPlayerIds).toHaveLength(COMPETITIVE_SENIOR_FLOOR - thinIds.length);
     expect(result.spawnedPlayers.length).toBe(
-      COMPETITIVE_REGISTERED_FLOOR - thinIds.length - 3,
+      COMPETITIVE_SENIOR_FLOOR - thinIds.length - 3,
     );
     expect(result.spawnedPlayers.every((spawned) => !spawned.clubId)).toBe(true);
   });
@@ -301,10 +303,14 @@ describe("competitive roster floor attrition guards", () => {
     const rng = new RNG("emergency-keeper-rep");
     rng.chance = () => false;
     const result = tickFreeAgentPool(state, rng, { allowMidSeasonReleases: false });
-    expect(result.npcSignedPlayerIds).toEqual([
-      expect.objectContaining({ playerId: "fa-gk-low", clubId: "big", relaxWeeklyWageCap: true }),
-    ]);
-    expect(result.spawnedPlayers).toEqual([]);
+    expect(result.npcSignedPlayerIds).toHaveLength(COMPETITIVE_KEEPER_FLOOR);
+    expect(result.npcSignedPlayerIds).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ playerId: "fa-gk-low", clubId: "big", relaxWeeklyWageCap: true }),
+      ]),
+    );
+    expect(result.spawnedPlayers).toHaveLength(COMPETITIVE_KEEPER_FLOOR - 1);
+    expect(result.spawnedPlayers.every((spawned) => spawned.position === "GK")).toBe(true);
   });
 
   it("spawns emergency journeymen when the free-agent pool cannot supply XI or GK", () => {
@@ -337,9 +343,9 @@ describe("competitive roster floor attrition guards", () => {
     const rng = new RNG("emergency-spawn");
     rng.chance = () => false;
     const result = tickFreeAgentPool(state, rng, { allowMidSeasonReleases: false });
-    expect(result.npcSignedPlayerIds).toHaveLength(COMPETITIVE_REGISTERED_FLOOR - thinIds.length);
-    expect(result.spawnedPlayers).toHaveLength(COMPETITIVE_REGISTERED_FLOOR - thinIds.length);
-    expect(result.spawnedPlayers.some((spawned) => spawned.position === "GK")).toBe(true);
+    expect(result.npcSignedPlayerIds).toHaveLength(COMPETITIVE_SENIOR_FLOOR - thinIds.length);
+    expect(result.spawnedPlayers).toHaveLength(COMPETITIVE_SENIOR_FLOOR - thinIds.length);
+    expect(result.spawnedPlayers.filter((spawned) => spawned.position === "GK")).toHaveLength(COMPETITIVE_KEEPER_FLOOR);
     expect(result.npcSignedPlayerIds.every((entry) =>
       entry.clubId === "starve"
       && entry.relaxWeeklyWageCap === true
@@ -539,9 +545,12 @@ describe("competitive roster floor attrition guards", () => {
     const rng = new RNG("emergency-over-wage");
     rng.chance = () => false;
     const result = tickFreeAgentPool(state, rng, { allowMidSeasonReleases: false });
-    expect(result.npcSignedPlayerIds).toEqual([
-      expect.objectContaining({ playerId: "fa-cheap", clubId: "over" }),
-    ]);
+    expect(result.npcSignedPlayerIds).toHaveLength(COMPETITIVE_SENIOR_FLOOR - thinIds.length);
+    expect(result.npcSignedPlayerIds).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ playerId: "fa-cheap", clubId: "over" }),
+      ]),
+    );
   });
 
   it("restores signed-but-unattached free agents to the available market", () => {
@@ -595,8 +604,8 @@ describe("competitive roster floor attrition guards", () => {
         expect.objectContaining({ playerId: "orphan", clubId: "thin", relaxWeeklyWageCap: true }),
       ]),
     );
-    expect(result.npcSignedPlayerIds).toHaveLength(COMPETITIVE_REGISTERED_FLOOR);
-    expect(result.spawnedPlayers).toHaveLength(COMPETITIVE_REGISTERED_FLOOR - 1);
+    expect(result.npcSignedPlayerIds).toHaveLength(COMPETITIVE_SENIOR_FLOOR);
+    expect(result.spawnedPlayers).toHaveLength(COMPETITIVE_SENIOR_FLOOR - 1);
   });
 
   it("still releases when a floor-preserving renewal is unaffordable", () => {

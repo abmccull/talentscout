@@ -76,7 +76,7 @@ export function getSatelliteSetupCost(region: string): number {
 export function getSatelliteOfficeMonthlyCostTotal(
   finances: Pick<FinancialRecord, "satelliteOffices">,
 ): number {
-  return finances.satelliteOffices.reduce((sum, office) => sum + office.monthlyCost, 0);
+  return (finances.satelliteOffices ?? []).reduce((sum, office) => sum + office.monthlyCost, 0);
 }
 
 export function getSatelliteOfficeCostReferenceId(
@@ -87,7 +87,7 @@ export function getSatelliteOfficeCostReferenceId(
 }
 
 export function satelliteRentAllocations(finances: Pick<FinancialRecord, "satelliteOffices">) {
-  return finances.satelliteOffices.filter(office => office.monthlyCost > 0)
+  return (finances.satelliteOffices ?? []).filter(office => office.monthlyCost > 0)
     .map(office => ({ country: office.region, amount: office.monthlyCost }));
 }
 

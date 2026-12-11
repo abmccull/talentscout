@@ -79,7 +79,7 @@ async function expectWeekActionsContained(page: Page, phone: boolean) {
     expect(rect.left).toBeGreaterThanOrEqual(-1);
     expect(rect.right).toBeLessThanOrEqual(geometry.width + 1);
   }
-  for (const name of ["Continue to next decision", "Advance to next day", "Skip remaining days and complete the week"]) {
+  for (const name of ["Continue to next decision", "Next Day", "Skip to Results"]) {
     await expect(page.getByTestId("week-journey-screen").locator("footer").getByRole("button", { name, exact: true })).toBeVisible();
   }
   expect(geometry.actions).toHaveLength(3);
@@ -105,7 +105,7 @@ test.describe("Week Simulation journey", () => {
       await openWeekJourney(gamePage);
       const screen = page.getByTestId("week-journey-screen");
       const footer = screen.locator("footer");
-      const advance = footer.getByRole("button", { name: "Advance to next day", exact: true });
+      const advance = footer.getByRole("button", { name: "Next Day", exact: true });
       await expect(screen).toHaveAttribute("data-reduced-motion", "false");
       await expect(page.locator("html")).not.toHaveClass(/\breduced-motion\b/);
       await expect(advance).toBeDisabled();
@@ -200,7 +200,7 @@ test.describe("Week Simulation journey", () => {
     await expect(outcomeSummary).toBeVisible();
     await expect(outcomeSummary).toContainText("Fatigue");
     await expect(gamePage.page.getByTestId("week-journey-status")).toContainText("Consequences revealed");
-    const nextDay = gamePage.page.getByRole("button", { name: "Advance to next day" });
+    const nextDay = gamePage.page.getByRole("button", { name: "Next Day" });
     await nextDay.scrollIntoViewIfNeeded();
     await expect(nextDay).toBeVisible();
     await expect(nextDay).toBeEnabled();
@@ -211,7 +211,7 @@ test.describe("Week Simulation journey", () => {
     expect(nextBox!.height).toBeGreaterThanOrEqual(44);
 
     const skip = gamePage.page.getByRole("button", {
-      name: "Skip remaining days and complete the week",
+      name: "Skip to Results",
     });
     await expect(skip).toBeVisible();
     const skipBox = await skip.boundingBox();
@@ -276,7 +276,7 @@ test.describe("Week Simulation journey", () => {
     await expect(gamePage.page.getByRole("heading", { name: "Today’s result", exact: true })).toBeVisible();
     await expect(gamePage.page.getByTestId("unresolved-day-consequence")).toHaveCount(0);
     await expect(gamePage.page.getByText("Session completed")).toBeVisible();
-    await expect(gamePage.page.getByRole("button", { name: "Advance to next day" })).toBeEnabled();
+    await expect(gamePage.page.getByRole("button", { name: "Next Day" })).toBeEnabled();
     await expect(gamePage.page.getByTestId("week-journey-status")).toContainText("Consequences revealed");
     await expectNoBlockingAxeViolations(gamePage.page);
     gamePage.expectNoConsoleErrors();

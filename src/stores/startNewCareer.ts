@@ -50,6 +50,7 @@ import { createCareerChronologyState, recordCareerTierReached } from "@/engine/c
 import { createCareerMomentState } from "@/engine/career/careerMoments";
 import { generateSeasonEvents } from "@/engine/core/seasonEvents";
 import { offerSeasonEventDecisions } from "@/engine/core/seasonEventEffects";
+import { rollWorldShock } from "@/engine/world/worldShocks";
 import { createEmptyPool } from "@/engine/freeAgents/pool";
 import { createDashboardState } from "@/engine/dashboard/state";
 import {
@@ -572,9 +573,12 @@ export async function startNewCareer(config: NewGameConfig, get: GetState, set: 
   // Generate initial youth tournaments for season 1
   const tournamentRng = createRNG(`${effectiveConfig.worldSeed}-tournaments-s1`);
   const initialTournaments = generateSeasonTournaments(tournamentRng, 1, tempState.countries, scout);
+  const openingShock = rollWorldShock(tempState, "opening");
 
   const rawGameState: GameState = {
     ...tempState,
+    clubs: openingShock.updatedClubs,
+    worldShocks: [openingShock.shock],
     youthTournaments: initialTournaments,
     inbox: [
       {
@@ -648,6 +652,7 @@ export async function startNewCareer(config: NewGameConfig, get: GetState, set: 
         read: false,
         actionRequired: false,
       },
+      openingShock.inboxMessage,
     ],
     // Phase 2 populated values
     finances,

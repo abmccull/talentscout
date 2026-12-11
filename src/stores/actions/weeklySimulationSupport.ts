@@ -30,15 +30,12 @@ import { ensureInternationalAssignmentLiaison, resolveInternationalAssignment } 
 import { gameDateOrdinal } from "@/engine/core/gameDate";
 import { cancelPendingTravel } from "./cancelPendingTravel";
 import {
-  deriveRegionalPresence,
-  getForeignScoutingPenalty,
   getScoutHomeCountry as getScoutHome,
   isScoutAbroad,
-} from "@/engine/world/index";
+} from "@/engine/world/travel";
 import { getContactCoverageCountry } from "@/engine/network/contacts";
 import { countryKeyFromNationality, normalizeCountryKey } from "@/lib/country";
 import { resolvePlayerEntity } from "@/lib/playerResolution";
-import type { ScoutQualityData } from "@/engine/youth/venues";
 
 export function humanizeIdentifier(value: string): string {
   return value
@@ -398,36 +395,4 @@ export function resolveScoutEffectiveCountry(
   return abroadCountry ?? resolveScoutHomeCountry(scout, regionalKnowledge);
 }
 
-export function buildScoutQualityData(
-  scout: Scout,
-  regionalKnowledge: GameState["regionalKnowledge"],
-  countryKey?: string,
-  presenceDiscoveryMultiplier = 1,
-): ScoutQualityData {
-  const knowledgeLevel = canonicalizeCountry(countryKey)
-    ? (regionalKnowledge[canonicalizeCountry(countryKey)!]?.knowledgeLevel ?? 0)
-    : 0;
-  return {
-    intuition: scout.attributes?.intuition ?? 10,
-    regionalKnowledge: knowledgeLevel,
-    specializationLevel: scout.specializationLevel ?? 0,
-    isYouthSpecialist: scout.primarySpecialization === 'youth',
-    presenceDiscoveryMultiplier,
-  };
-}
-
-export function buildScoutQualityDataForState(
-  state: GameState,
-  countryKey?: string,
-): ScoutQualityData {
-  const presenceMultiplier = countryKey
-    ? deriveRegionalPresence(state, countryKey).effects.discoveryMultiplier
-      * (1 - getForeignScoutingPenalty(state.scout, countryKey))
-    : 1;
-  return buildScoutQualityData(
-    state.scout,
-    state.regionalKnowledge,
-    countryKey,
-    presenceMultiplier || 1,
-  );
-}
+export { buildScoutQualityData, buildScoutQualityDataForState } from "./scoutQualityData";

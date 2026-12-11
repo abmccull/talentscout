@@ -8,20 +8,29 @@ const emptyPositions: ReadonlySet<Position> = new Set();
 
 function indexPositions(ids: readonly string[], players: Record<string, Player>): Map<Position, Contributors> {
   const positions = new Map<Position, Contributors>();
-  for (const id of ids) {
+  const addContribution = (position: Position, id: string, weight: number) => {
+    let contributors = positions.get(position);
+    if (!contributors) {
+      contributors = { total: 0, weights: [], ids: new Set() };
+      positions.set(position, contributors);
+    }
+    contributors.weights.push({ id, weight });
+    contributors.ids.add(id);
+    contributors.total += weight;
+  };
+  for (let i = 0; i < ids.length; i += 1) {
+    const id = ids[i];
     const member = players[id];
     if (!member) continue;
-    const eligible = new Set([member.position, ...(member.secondaryPositions ?? [])]);
-    for (const position of eligible) {
-      let contributors = positions.get(position);
-      if (!contributors) {
-        contributors = { total: 0, weights: [], ids: new Set() };
-        positions.set(position, contributors);
+    addContribution(member.position, id, 1);
+    const secondary = member.secondaryPositions;
+    if (secondary && secondary.length > 0) {
+      for (let j = 0; j < secondary.length; j += 1) {
+        const position = secondary[j];
+        if (position !== member.position && secondary.indexOf(position) === j) {
+          addContribution(position, id, 0.35);
+        }
       }
-      const weight = member.position === position ? 1 : 0.35;
-      contributors.weights.push({ id, weight });
-      contributors.ids.add(id);
-      contributors.total += weight;
     }
   }
   return positions;

@@ -610,8 +610,15 @@ export function buildActivityInteractionState(
   if (!activity) return undefined;
   const profile = PROFILES[activity.type];
   if (!profile) return undefined;
+  const prompt = activity.mandateVisit
+    ? "How do you approach this club mandate visit?"
+    : activity.eyeTestFollowUp
+      ? "How do you run this return eye-test watch?"
+      : activity.commissionVisitId
+        ? "How do you approach this commissioned client visit?"
+        : profile.prompt;
   return {
-    prompt: profile.prompt,
+    prompt,
     options: profile.options.map((opt) => ({
       ...opt,
       description: resolveCareerPathText(opt.description, careerPath),

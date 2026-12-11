@@ -363,7 +363,24 @@ export function FieldVisitReader({ session }: { session: ObservationSession }) {
               <p className="mt-2 text-sm text-[var(--muted-foreground)]">
                 {marks.length} {marks.length === 1 ? "observation" : "observations"} marked
               </p>
-              {latest && <p className="mt-3 text-sm leading-6">{latest.note || latest.description}</p>}
+              {marks.length > 0 && (
+                <ol className="mt-3 space-y-2.5 text-sm leading-6">
+                  {marks.map((mark, idx) => {
+                    const isLatest = mark === latest;
+                    return (
+                      <li
+                        key={mark.id ?? `${mark.factId}-${idx}`}
+                        className={`border-l-2 pl-2.5 ${isLatest ? "border-[var(--primary)] text-[var(--foreground)]" : "border-[var(--border)] text-[var(--muted-foreground)]"}`}
+                      >
+                        <span className="block text-xs font-medium uppercase tracking-wide text-[var(--muted-foreground)]">
+                          Spell {mark.phaseIndex + 1}{mark.witnessedMinute !== undefined ? ` · ${mark.witnessedMinute}′` : ""}
+                        </span>
+                        <span>{mark.note || mark.description}</span>
+                      </li>
+                    );
+                  })}
+                </ol>
+              )}
               {opening && named.length > 1 && (
                 <label className="mt-4 block text-sm">
                   Lead to follow

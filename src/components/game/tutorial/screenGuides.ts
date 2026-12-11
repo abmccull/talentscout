@@ -87,7 +87,7 @@ const calendarGuide: ScreenGuide = {
       target: "calendar-grid",
       title: "Weekly Grid",
       description:
-        "Each column is a day. Drag activities into slots to build your week. Match days are fixed; everything else is up to you.",
+        "Each column is a day. Select an activity and click a day slot to build your week. Match days are fixed; everything else is up to you.",
       position: "bottom",
       wikiArticle: "scheduling-your-week",
     },
@@ -95,7 +95,7 @@ const calendarGuide: ScreenGuide = {
       target: "calendar-activities",
       title: "Activity Panel",
       description:
-        "This panel lists every activity available to you this week — fixtures to attend, training sessions, meetings, and admin tasks. Drag them onto the grid to schedule.",
+        "This panel lists every activity available to you this week — fixtures to attend, training sessions, meetings, and admin tasks. Choose one and place it into an open day slot.",
       position: "left",
       wikiArticle: "scheduling-your-week",
     },

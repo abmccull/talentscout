@@ -91,7 +91,10 @@ export default function FixtureCoverageChoices({ state }: { state: GameState }) 
         }]} />
         {remaining < cost && <p>Available cash after booked cover is £{remaining.toLocaleString("en-GB")}.</p>}
         <Button size="sm" disabled={locked || remaining < cost} onClick={() => book(event.id, chosenDay, option.id, chosenFocus || undefined, mode)}>{mode === "coAttend" ? "Book a second observer" : event.handoff ? "Hand visit to observer" : "Book fixture cover"}</Button>
-      </> : <p>{details ? canHireOrdinaryAssociate(state,details.visit) ? "No observer is currently available within your budget."
+      </> : <p>{details ? canHireOrdinaryAssociate(state,details.visit)
+        ? bookings.some(b => b.observerKind === "associate" && b.country.toLowerCase() === details.visit.country.toLowerCase())
+          ? "Your local associate is already booked for their one visit this week. Hire payroll staff or cancel an existing booking to cover another fixture."
+          : "No observer is currently available within your budget."
         : "To cover this market, post a scout, arrange a local introduction or travel there." : "No eligible team sheet is available for this visit."}</p>}
     </> : <p>No additional published fixtures are available for cover this week.</p>}
   </div>;

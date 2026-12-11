@@ -15,6 +15,7 @@ describe("settings contract", () => {
       emotionalAudioCues: true,
       autoOpenCareerDefiningMoments: true,
       autoPlayWeekSimulation: false,
+      autoRunRoutineDays: false,
       confirmBeforeAdvance: false,
     });
     expect(DEFAULT_VOLUMES.muted).toBe(false);

@@ -8,7 +8,9 @@ import type {
   AgencyDilemmaPreparationResult,
 } from "./types";
 import {
+  AGENCY_DILEMMA_CLIENT_CONCENTRATION_MAX,
   AGENCY_DILEMMA_COOLDOWN_WEEKS,
+  AGENCY_DILEMMA_TEMPLATE_COOLDOWN_WEEKS,
   AGENCY_DILEMMA_TRIGGER_CHANCE,
 } from "./types";
 import {
@@ -22,6 +24,27 @@ import {
 import { chooseAgencyDilemmaContext, eligibleAgencyDilemmaContexts } from "./contexts";
 import type { StoryCandidateV2 } from "@/engine/events/storyDirectorV2";
 import { createNamedRNG } from "@/engine/run";
+
+function templateHistoryStats(state: GameState, dilemmaId: string): {
+  count: number;
+  weeksSinceLast: number;
+} {
+  const all = [
+    ...Object.values(state.consequenceState.decisions),
+    ...(state.consequenceState.history ?? []),
+  ].filter(
+    (record) => record.source.kind === "agencyDilemma" && record.source.id === dilemmaId,
+  );
+  if (all.length === 0) return { count: 0, weeksSinceLast: Number.POSITIVE_INFINITY };
+  const sLen = seasonLength(state);
+  let minElapsed = Number.POSITIVE_INFINITY;
+  for (const record of all) {
+    const elapsed = (state.currentSeason - record.offeredAt.season) * sLen
+      + (state.currentWeek - record.offeredAt.week);
+    if (elapsed < minElapsed) minElapsed = elapsed;
+  }
+  return { count: all.length, weeksSinceLast: Math.max(0, minElapsed) };
+}
 
 export function prepareWeeklyAgencyDilemmaCandidate(
   input: AgencyDilemmaPreparedInput,
@@ -41,7 +64,17 @@ export function prepareWeeklyAgencyDilemmaCandidate(
       return { blockedReason: "cooldown" };
     }
   }
-  const contexts = eligibleAgencyDilemmaContexts(state);
+  const rawContexts = eligibleAgencyDilemmaContexts(state);
+  const contexts = rawContexts.filter((context) => {
+    const stats = templateHistoryStats(state, context.id);
+    if (
+      context.id === "clientConcentration"
+      && stats.count >= AGENCY_DILEMMA_CLIENT_CONCENTRATION_MAX
+    ) {
+      return false;
+    }
+    return stats.weeksSinceLast >= AGENCY_DILEMMA_TEMPLATE_COOLDOWN_WEEKS;
+  });
   if (contexts.length === 0) {
     return { blockedReason: "no-eligible-dilemma" };
   }
@@ -67,11 +100,11 @@ export function prepareWeeklyAgencyDilemmaCandidate(
     cast: context.cast,
     topics: context.topics,
     requiresChoice: true,
-    templateCooldownWeeks: AGENCY_DILEMMA_COOLDOWN_WEEKS,
-    semanticCooldownWeeks: AGENCY_DILEMMA_COOLDOWN_WEEKS,
-    castWindowWeeks: 10,
+    templateCooldownWeeks: AGENCY_DILEMMA_TEMPLATE_COOLDOWN_WEEKS,
+    semanticCooldownWeeks: AGENCY_DILEMMA_TEMPLATE_COOLDOWN_WEEKS,
+    castWindowWeeks: 24,
     castMaxUses: 1,
-    topicCooldownWeeks: 6,
+    topicCooldownWeeks: 14,
     relevanceMultipliers: [1 + context.pressureScore / 120],
   };
   return { prepared: { candidate, context } };

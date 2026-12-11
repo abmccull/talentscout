@@ -14,6 +14,7 @@ import { getSeasonLength } from "@/engine/core/gameLoop";
 import { getDifficultyModifiers } from "@/engine/core/difficulty";
 import { generateSeasonAwardsData } from "@/engine/core/seasonAwards";
 import { generateSeasonEvents } from "@/engine/core/seasonEvents";
+import { rollWorldShock } from "@/engine/world/worldShocks";
 import {
   getCurrentTransferWindow,
   initializeTransferWindows,
@@ -611,6 +612,35 @@ export function processWeeklySeasonRollover(
       // Every path uses the same tier authority. Club scouts advance through
       // performance review; independent scouts advance through business
       // milestones, and neither route can bypass course qualifications.
+      if (
+        effectiveReview.outcome === "retained"
+        && hasActiveEmployer
+        && newState.scout.primarySpecialization === "youth"
+        && newState.scout.careerTier < 5
+        && newState.scout.clubTrust >= 55
+      ) {
+        const portfolioCheck = attemptCareerTierAdvancement(
+          newState.scout,
+          newState.finances,
+          "performanceReview",
+          newState,
+        );
+        if (portfolioCheck.decision.eligible) {
+          effectiveReview = {
+            ...effectiveReview,
+            outcome: "promoted",
+            reputationChange: getPerformanceReviewReputationChange("promoted"),
+          };
+          newState = {
+            ...newState,
+            performanceReviews: [
+              ...newState.performanceReviews.slice(0, -1),
+              effectiveReview,
+            ],
+          };
+        }
+      }
+
       if (effectiveReview.outcome === "promoted" && newState.scout.careerTier < 5) {
         const advancement = attemptCareerTierAdvancement(
           newState.scout,
@@ -933,6 +963,7 @@ export function processWeeklySeasonRollover(
             newState.clubs,
             newState.currentSeason,
             getSeasonLength(newState.fixtures, newState.currentSeason),
+            { leagues: newState.leagues, regionalKnowledge: newState.regionalKnowledge },
           );
       if (offers.length > 0) {
         newState = { ...newState, jobOffers: [...newState.jobOffers, ...offers] };
@@ -1129,6 +1160,20 @@ export function processWeeklySeasonRollover(
         playedFixtures: [],
         completedInteractiveSessions: [],
       };
+
+      // Roll a mid-career structural World History Shock at Season 3 to pivot optimal strategy
+      if (
+        newState.currentSeason === 3
+        && !(newState.worldShocks ?? []).some((s) => s.phase === "midCareer")
+      ) {
+        const midShock = rollWorldShock(newState, "midCareer");
+        newState = {
+          ...newState,
+          clubs: midShock.updatedClubs,
+          worldShocks: [...(newState.worldShocks ?? []), midShock.shock],
+          inbox: [...newState.inbox, midShock.inboxMessage],
+        };
+      }
 
       // Regional registrations occur throughout the year. Clubs take their academy intake at rollover.
       const profiles = getRegionalYouthCountries(newState);

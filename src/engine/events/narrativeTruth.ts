@@ -117,6 +117,12 @@ function callbackIsRecent(state: GameState, occurredAt: GameDate): boolean {
   return age >= 0 && age <= CALLBACK_LOOKBACK_WEEKS;
 }
 
+export function narrativeEventCopyKey(
+  event: Pick<{ title: string; description: string }, "title" | "description">,
+): string {
+  return `${event.title.trim().replace(/\s+/g, " ").toLowerCase()}::${event.description.trim().replace(/\s+/g, " ").toLowerCase()}`;
+}
+
 export function narrativeCallbackEventId(
   signal: Pick<NarrativeCallbackSignal, "domain" | "evidence">,
 ): string {
@@ -125,11 +131,15 @@ export function narrativeCallbackEventId(
 
 function callbackAlreadyShown(
   state: GameState,
-  signal: Pick<NarrativeCallbackSignal, "domain" | "evidence">,
+  signal: Pick<NarrativeCallbackSignal, "domain" | "evidence" | "title" | "summary">,
 ): boolean {
   const id = narrativeCallbackEventId(signal);
-  return (state.narrativeEvents ?? []).some((event) => event.id === id)
-    || (state.storyDirectorV2?.callbackFingerprints ?? []).includes(id);
+  const copyKey = narrativeEventCopyKey({ title: signal.title, description: signal.summary });
+  return (state.narrativeEvents ?? []).some(
+    (event) => event.id === id || narrativeEventCopyKey(event) === copyKey,
+  )
+    || (state.storyDirectorV2?.callbackFingerprints ?? []).includes(id)
+    || (state.eventDirector?.firedNarrativeCopyKeys ?? []).includes(copyKey);
 }
 
 function recommendationCallbackSignals(state: GameState): NarrativeCallbackSignal[] {
@@ -241,12 +251,7 @@ function clubDecisionCallbackSignals(state: GameState): NarrativeCallbackSignal[
 }
 
 function rivalCallbackSignals(state: GameState): NarrativeCallbackSignal[] {
-  const descriptions = {
-    spotted: "has been seen watching",
-    targetAcquired: "has added",
-    reportSubmitted: "has submitted a club report on",
-    playerSigned: "has helped their club complete a move for",
-  } as const;
+  const seenRivalActivityKeys = new Set<string>();
   return (state.rivalActivities ?? []).flatMap((activity) => {
     const occurredAt = { week: activity.week, season: activity.season };
     if (!callbackIsRecent(state, occurredAt)) return [];
@@ -258,14 +263,20 @@ function rivalCallbackSignals(state: GameState): NarrativeCallbackSignal[] {
       activity.rivalId,
       activity.type,
       playerId ?? activity.fixtureId ?? "market",
-      `s${activity.season}`,
-      `w${activity.week}`,
     ].join(":");
+    if (seenRivalActivityKeys.has(sourceId)) return [];
+    seenRivalActivityKeys.add(sourceId);
+    const actionClause = {
+      spotted: `has been seen watching ${name}`,
+      targetAcquired: `has added ${name} to their shortlist`,
+      reportSubmitted: `has submitted a club report on ${name}`,
+      playerSigned: `has helped their club complete a move for ${name}`,
+    }[activity.type];
     return [{
       domain: "rival" as const,
       fingerprint: `rival-activity:${sourceId}`,
       title: `${rivalName} is moving`,
-      summary: `${rivalName} ${descriptions[activity.type]} ${name}. This is recorded market activity, not a guarantee of where the player will go.`,
+      summary: `${rivalName} ${actionClause}. This is recorded market activity, not a guarantee of where the player will go.`,
       occurredAt,
       evidence: {
         source: "rival-activity" as const,

@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { useGameStore } from "@/stores/gameStore";
 import { GameLayout } from "./GameLayout";
+import { CastPortrait } from "./CastPortrait";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -1021,9 +1022,15 @@ export function NetworkScreen() {
                         }`}
                       >
                         <div className="mb-2 flex items-start justify-between gap-3">
-                          <div className="flex items-center gap-2">
-                            <Icon size={16} className={config.color} aria-hidden="true" />
-                            <span className="text-lg font-medium leading-snug text-white">{contact.name}</span>
+                          <div className="flex items-center gap-2.5 min-w-0">
+                            <CastPortrait
+                              entityId={contact.id}
+                              name={contact.name}
+                              role={contact.type === "sportingDirector" || contact.type === "academyDirector" || contact.type === "academyCoach" ? "director" : "contact"}
+                              size={36}
+                            />
+                            <Icon size={16} className={`shrink-0 ${config.color}`} aria-hidden="true" />
+                            <span className="truncate text-lg font-medium leading-snug text-white">{contact.name}</span>
                           </div>
                           <div className="flex items-center gap-1">
                             {bRisk >= 0.15 && (

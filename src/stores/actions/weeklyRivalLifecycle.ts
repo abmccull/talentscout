@@ -21,6 +21,8 @@ import {
   type RivalOrganizationOpportunity,
   type RivalScoutWeekResult,
 } from "@/engine/rivals";
+import { isProspectExclusivityActive } from "@/engine/scout/visibilityRace";
+import { getActiveWorldShockModifiers } from "@/engine/world/worldShocks";
 import { createRNG } from "@/engine/rng";
 import { reconcileYouthSigningPlacements } from "@/engine/youth/generation";
 import { getRunSimulationModifiers } from "@/engine/run";
@@ -106,6 +108,7 @@ function applyYouthRivalClaims(
     if (!youth) continue;
     const scoutHasInterest = youth.discoveredBy.includes(state.scout.id)
       || scoutInterestPlayerIds.has(youth.player.id);
+    const shockAggressionBonus = getActiveWorldShockModifiers(state).rivalAggressionMultiplier >= 1.15 ? 1 : 0;
     const pressureResult = advanceYouthRivalPressure({
       rival,
       youth,
@@ -113,12 +116,12 @@ function applyYouthRivalClaims(
       season: state.currentSeason,
       scoutHasInterest,
       organizationProgressBonus:
-        organizationResult.pressure.sourceOrganizationId
+        (organizationResult.pressure.sourceOrganizationId
         && organizationResult.state.organizations[
           organizationResult.pressure.sourceOrganizationId
         ]?.memberRivalIds.includes(rival.id)
           ? organizationResult.pressure.youthProgressBonus
-          : 0,
+          : 0) + shockAggressionBonus,
       existingActivities: rivalActivities,
       existingMessages: inbox,
     });
@@ -146,6 +149,11 @@ function applyYouthRivalClaims(
       }
     }
 
+    const exclusivityActive = isProspectExclusivityActive(state, youth.player.id);
+    const blockedByExclusivity = exclusivityActive
+      && (state.prospectRivalExclusivity?.[youth.player.id]?.rivalBlockedIds?.includes(rival.id) ?? false);
+    if (blockedByExclusivity) continue;
+
     const claim = resolveRivalYouthClaim(
       createRNG(
         `${state.seed}-youth-rival-claim-${rival.id}-${youth.id}-s${state.currentSeason}w${state.currentWeek}`,
@@ -153,7 +161,7 @@ function applyYouthRivalClaims(
       {
         rival: pressureResult.updatedRival,
         youth: pressureResult.updatedYouth,
-        familyIntroduction: getActiveAccessAgreementsForStakeholder(
+        familyIntroduction: exclusivityActive || getActiveAccessAgreementsForStakeholder(
           state.accessAgreements, { kind: "family", id: youth.player.id },
           { week: state.currentWeek, season: state.currentSeason },
         ).some(agreement => agreement.scope === "playerEarlyAccess" && agreement.subject?.id === youth.player.id

@@ -248,6 +248,29 @@ export function collectGameSystemsHealth(state: GameState, completedSeasons: num
       lastRecruitmentAllocation: club.lastRecruitmentAllocation ?? null,
       budget: club.budget, weeklyWageBudget: club.weeklyWageBudget ?? null, weeklyPayroll: payroll.get(club.id) ?? 0 };
   });
+  if (clubs.length >= 20) {
+    for (const depth of clubDepth) {
+      const league = state.leagues[depth.leagueId];
+      const isFullCoverage = Boolean(league)
+        && league.coverageTier !== "abstract"
+        && league.coverageTier !== "contactOnly";
+      if (!isFullCoverage) continue;
+      if (depth.seniorCount < 11) {
+        fail("simulated-club-below-11-seniors", depth.clubId, `seniors=${depth.seniorCount};registered=${depth.registeredCount}`);
+      }
+      if (depth.registeredKeepers === 0) {
+        fail("simulated-club-zero-registered-gk", depth.clubId, `registeredKeepers=0`);
+      }
+      if (depth.availableKeepers === 0) {
+        fail("simulated-club-zero-available-gk", depth.clubId, `registeredKeepers=${depth.registeredKeepers};availableKeepers=0`);
+      }
+    }
+  }
+  const freeAgentCount = state.freeAgentPool?.agents.length ?? 0;
+  const maxAllowedFreeAgents = Math.max(500, Math.round(active.length * 0.12));
+  if (active.length >= 1000 && freeAgentCount > maxAllowedFreeAgents) {
+    fail("free-agent-pool-overflow", "freeAgentPool", `agents=${freeAgentCount};limit=${maxAllowedFreeAgents}`);
+  }
   return {
     schemaVersion: 1 as const,
     completedSeasons,
@@ -270,7 +293,7 @@ export function collectGameSystemsHealth(state: GameState, completedSeasons: num
       clubsWithoutAvailableKeeper: clubDepth.filter((club) => club.availableKeepers === 0).length,
       clubsWithoutRegisteredKeeper: clubDepth.filter((club) => club.registeredKeepers === 0).length,
       clubDepth,
-      freeAgents: state.freeAgentPool?.agents.length ?? 0,
+      freeAgents: freeAgentCount,
       activeLoans: state.activeLoans?.length ?? 0,
     },
     movements: {

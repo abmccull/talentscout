@@ -39,9 +39,9 @@ export function CareerCommandBridge({
 
   return (
     <section className="mb-5 bg-[var(--surface)] p-4 sm:p-6" data-testid="career-command-bridge" aria-labelledby="career-command-bridge-title">
-      <header className="flex items-start gap-4">
+      <header className="flex flex-col items-start gap-3 sm:flex-row sm:gap-4">
         <ScoutAvatar avatarId={avatarId} size={64} />
-        <div className="min-w-0 flex-1">
+        <div className="min-w-0 w-full flex-1 [overflow-wrap:anywhere]">
           <p className="text-xs text-zinc-400">{viewModel.pathLabel.replace(/command bridge/i, "career")} · {viewModel.seasonLabel}</p>
           <h1 id="career-command-bridge-title" className="mt-1 font-editorial text-3xl text-white sm:text-4xl">{scoutName}</h1>
           <p className="mt-2 text-sm font-medium text-zinc-200" data-testid="career-role-title">{viewModel.roleTitle}</p>

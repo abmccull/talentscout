@@ -4,6 +4,7 @@
  * automatic producer routes through these helpers before perception runs.
  */
 
+import { getSeasonalAttributeRevealBonus } from "@/engine/core/seasonEventModifiers";
 import { getObservationRegionalAccuracy } from "@/engine/world/regions";
 import type {
   ActivityType,
@@ -101,24 +102,40 @@ export function produceWeeklyPlayerObservation(
     activityInstanceId: input.activityInstanceId,
     occurrenceKey: input.occurrenceKey,
   });
+  const seasonalRevealBonus = getSeasonalAttributeRevealBonus(input.state);
+  const seasonalExtraAttributes = seasonalRevealBonus >= 0.35 ? 2 : seasonalRevealBonus >= 0.15 ? 1 : 0;
+  const baseRegionalAccuracy = getObservationRegionalAccuracy(
+    input.scout,
+    evidence.situation.countryId,
+    input.state.regionalKnowledge,
+  );
+  const effectiveRegionalAccuracy = seasonalRevealBonus !== 0
+    ? Math.max(0.2, Math.min(1, baseRegionalAccuracy + seasonalRevealBonus * 0.35))
+    : baseRegionalAccuracy;
   const observation = observePlayerLight(
     input.rng,
     input.player,
     input.scout,
     input.context,
     playerObservations,
-    (input.extraAttributes ?? 0) + memoryDetailBonus + masteryEffect.extraAttributes,
+    (input.extraAttributes ?? 0) + memoryDetailBonus + masteryEffect.extraAttributes + seasonalExtraAttributes,
     {
       situation: evidence.situation,
       watchSourceId: input.watchSourceId,
-      regionalAccuracy: getObservationRegionalAccuracy(input.scout, evidence.situation.countryId, input.state.regionalKnowledge),
+      regionalAccuracy: effectiveRegionalAccuracy,
       activityInstanceId: evidence.activityInstanceId,
       difficulty: input.state.difficulty,
     },
   );
   return {
     ...observation,
-    notes: [...observation.notes, ...masteryEffect.notes],
+    notes: [
+      ...observation.notes,
+      ...masteryEffect.notes,
+      ...(seasonalExtraAttributes > 0
+        ? [`Seasonal exposure sharpened observation clarity (+${Math.round(seasonalRevealBonus * 100)}%).`]
+        : []),
+    ],
     week: input.state.currentWeek,
     season: input.state.currentSeason,
   };

@@ -101,7 +101,8 @@ export function autoScheduleWeek(
     return enforceForcedRestSchedule(schedule, scout.fatigue);
   }
 
-  // Get engine-available activities for this week
+  // Get engine-available activities for this week across all unplayed fixtures
+  // so watchlist and mandate targets beyond the first 5 fixtures are always considered.
   const available = getAvailableActivities(
     scout,
     state.currentWeek,
@@ -110,7 +111,7 @@ export function autoScheduleWeek(
         isFixtureInSeason(f, state.currentSeason) &&
         f.week === state.currentWeek &&
         !f.played,
-    ).slice(0, SUGGESTED_MATCH_LIMIT),
+    ),
     Object.values(state.contacts),
     state.subRegions,
     state.observations,

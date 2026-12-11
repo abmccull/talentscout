@@ -15,6 +15,7 @@ import { parseConceptText } from "@/components/ui/GameTerm";
 import { isHalfTimePhase } from "@/engine/observation/session";
 import { useDialogFocusTrap } from "@/lib/a11y/useDialogFocusTrap";
 import { placeMentorWithoutCoveringTarget } from "./mentorPlacement";
+import { CastPortrait, getMentorPortraitId } from "@/components/game/CastPortrait";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -40,14 +41,6 @@ type ActiveMode =
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
-
-/** Derive two-letter initials from a full name. */
-function getInitials(name: string): string {
-  const parts = name.trim().split(/\s+/);
-  if (parts.length === 0) return "?";
-  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
-  return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
-}
 
 const TARGET_SELECTOR_SEPARATOR = "\u001f";
 
@@ -553,12 +546,13 @@ export function MentorOverlay() {
       >
         {/* Mentor identity row */}
         <div className="mb-2 flex items-center gap-2">
-          <div
-            aria-hidden="true"
-            className="flex h-8 w-8 shrink-0 items-center justify-center rounded bg-[color:var(--surface-selected)] text-xs font-bold text-[color:var(--primary)]"
-          >
-            {getInitials(mentorName)}
-          </div>
+          <CastPortrait
+            entityId={getMentorPortraitId(mentorName)}
+            name={mentorName}
+            role="director"
+            size={36}
+            className="rounded-md"
+          />
           <div className="min-w-0">
             <p className="truncate text-sm font-semibold text-white">{mentorName}</p>
             {!canCollapse && <p className="truncate text-xs text-zinc-400">{mentorTitle}</p>}

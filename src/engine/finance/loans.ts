@@ -330,6 +330,8 @@ export function takeLoan(
     season,
     `${type.charAt(0).toUpperCase() + type.slice(1)} loan received (${Math.round(offer.interestRate * 100)}% interest)`,
     `loan:${loan.id}:disbursement`,
+    undefined,
+    "debt",
   );
 
   return {

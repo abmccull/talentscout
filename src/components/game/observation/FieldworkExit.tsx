@@ -8,7 +8,8 @@ import { returnDayAlternative } from "@/engine/observation/returnWatchDecision";
 import { practiceConditions, questionPracticeFormat } from "@/engine/observation/watchQuestionDefinitions";
 import { isUnannotatedBookmark } from "@/engine/observation/frameComparison";
 import { describeFieldVisitResult } from "@/engine/observation/eyeTestRetest";
-import { canScheduleFieldworkPlan, fieldworkDays, fieldworkNamedPlayers, FIELDWORK_DAYS } from "@/engine/observation/fieldworkPlanning";
+import { canScheduleFieldworkPlan, fieldworkDays, FIELDWORK_DAYS } from "@/engine/observation/fieldworkPlanning";
+import { fieldworkNamedPlayers } from "@/engine/observation/eyeTestPossessions";
 import { useGameStore } from "@/stores/gameStore";
 import { Button } from "@/components/ui/button";
 

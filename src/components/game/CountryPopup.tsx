@@ -529,7 +529,7 @@ export function CountryPopup({
                 Archetype <span className="font-medium text-emerald-200">{territoryIdentity.archetype.replace(/([A-Z])/g, " $1").toLowerCase()}</span>
               </div>
               <div className="rounded bg-zinc-950/60 px-2 py-1 text-zinc-400">
-                Club focus <span className="font-medium text-emerald-200">{territoryIdentity.clubDemandMix.dominantFocus ?? "mixed"}</span>
+                Club focus <span className="font-medium capitalize text-emerald-200">{territoryIdentity.clubDemandMix.dominantFocus ? territoryIdentity.clubDemandMix.dominantFocus.replace(/([A-Z])/g, " $1").toLowerCase() : "mixed"}</span>
               </div>
             </div>
           </div>

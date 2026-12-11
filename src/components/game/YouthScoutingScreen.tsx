@@ -26,7 +26,7 @@ import {
   CalendarPlus,
   ArrowRight,
 } from "lucide-react";
-import type { UnsignedYouth, SubRegion, Observation, TournamentEvent } from "@/engine/core/types";
+import type { GameState, UnsignedYouth, SubRegion, Observation, TournamentEvent } from "@/engine/core/types";
 import { getPerceivedAbility, type PerceivedAbility } from "@/engine/scout/perceivedAbility";
 import { confidenceLabel } from "./player-profile/playerProfileFormatting";
 import { listYouthCases, type YouthCaseListItem } from "@/engine/youth/youthCaseList";
@@ -34,6 +34,7 @@ import { getScoutHomeCountry } from "@/engine/world/travel";
 import { getCountryDisplayName } from "@/lib/country";
 import { IS_YOUTH_EARLY_ACCESS } from "@/lib/demo";
 import { PlacementDecisions } from "./youth/PlacementDecisions";
+import { TournamentBracketPanel } from "./youth/TournamentBracketPanel";
 
 
 // ─── Types ───────────────────────────────────────────────────────────────────
@@ -746,7 +747,17 @@ const PRESTIGE_COLORS: Record<string, string> = {
   international: "text-purple-400",
 };
 
-function TournamentsTab({ currentWeek, tournaments }: { currentWeek: number; tournaments: Record<string, TournamentEvent> }) {
+function TournamentsTab({
+  gameState,
+  currentWeek,
+  tournaments,
+  onSelectYouth,
+}: {
+  gameState: GameState;
+  currentWeek: number;
+  tournaments: Record<string, TournamentEvent>;
+  onSelectYouth: (playerId: string) => void;
+}) {
   const tournamentList = Object.values(tournaments);
   const discovered = tournamentList.filter(t => t.discovered);
   const upcoming = discovered.filter(t => !t.attended && t.endWeek >= currentWeek).sort((a, b) => a.startWeek - b.startWeek);
@@ -755,6 +766,7 @@ function TournamentsTab({ currentWeek, tournaments }: { currentWeek: number; tou
 
   return (
     <div className="space-y-6">
+      <TournamentBracketPanel gameState={gameState} onSelectPlayer={onSelectYouth} />
       {/* Upcoming / Active */}
       <div>
         <h3 className="mb-3 text-sm font-semibold text-zinc-300">Upcoming & Active ({upcoming.length})</h3>
@@ -1030,7 +1042,12 @@ export function YouthScoutingScreen() {
               {activeTab === "subRegions" && <SubRegionsTab subRegions={subRegionList} />}
               {activeTab === "venues" && <VenuesTab />}
               {activeTab === "tournaments" && (
-                <TournamentsTab currentWeek={gameState.currentWeek} tournaments={gameState.youthTournaments ?? {}} />
+                <TournamentsTab
+                  gameState={gameState}
+                  currentWeek={gameState.currentWeek}
+                  tournaments={gameState.youthTournaments ?? {}}
+                  onSelectYouth={handleSelectYouth}
+                />
               )}
             </div>
           </>

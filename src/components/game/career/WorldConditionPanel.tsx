@@ -177,7 +177,7 @@ export function WorldConditionPanel({ state }: WorldConditionPanelProps) {
         </details>
       )}
 
-      <div className="grid gap-3 lg:grid-cols-3">
+      <div className="grid gap-3 [grid-template-columns:repeat(auto-fit,minmax(min(100%,16rem),1fr))]">
         {conditionState.active.map((condition) => (
           <ConditionCard key={condition.id} condition={condition} />
         ))}

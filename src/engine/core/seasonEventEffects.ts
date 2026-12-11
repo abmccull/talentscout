@@ -26,120 +26,54 @@ import type { RNG } from "../rng/index";
 // PUBLIC TYPES
 // =============================================================================
 
-/**
- * Aggregated modifiers from all currently active season events.
- * Only reputationBonus and fatigueModifier currently affect simulation.
- * Remaining fields retain the compatibility query shape, not implemented buffs.
- */
-export interface ActiveEffectModifiers {
-  /** Multiplicative modifier on transfer prices (e.g., 0.3 = +30%). */
-  transferPriceModifier: number;
-  /** Multiplicative modifier on scouting costs (e.g., -0.4 = -40%). */
-  scoutingCostModifier: number;
-  /** Additive modifier on weekly fatigue change (positive = more fatigue). */
-  fatigueModifier: number;
-  /** Flat reputation bonus applied this week. */
-  reputationBonus: number;
-  /** Multiplicative modifier on youth intake quality. */
-  youthIntakeModifier: number;
-  /** Fraction of players unavailable (e.g., 0.15 = 15% unavailable). */
-  playerAvailabilityReduction: number;
-  /** Multiplicative modifier on injury risk (e.g., 0.2 = +20%). */
-  injuryRiskModifier: number;
-  /** Multiplicative bonus on attribute reveal quality. */
-  attributeRevealBonus: number;
-}
+import {
+  getActiveEffectModifiers,
+  getEffectiveSeasonEventEffects,
+  type ActiveEffectModifiers,
+} from "./seasonEventModifiers";
 
-// =============================================================================
-// EFFECT AGGREGATION
-// =============================================================================
+export type { ActiveEffectModifiers };
+export { getActiveEffectModifiers };
 
-/**
- * Create a zero-value modifiers object (no effects active).
- */
-function emptyModifiers(): ActiveEffectModifiers {
-  return {
-    transferPriceModifier: 0,
-    scoutingCostModifier: 0,
-    fatigueModifier: 0,
-    reputationBonus: 0,
-    youthIntakeModifier: 0,
-    playerAvailabilityReduction: 0,
-    injuryRiskModifier: 0,
-    attributeRevealBonus: 0,
-  };
-}
+const LIVE_PERCENT_PRECISION = 100;
+const roundPct = (value: number): number => Math.round(value * LIVE_PERCENT_PRECISION);
 
-/**
- * Accumulate a single effect into the modifiers aggregate.
- */
-function accumulateEffect(
-  mods: ActiveEffectModifiers,
-  effect: SeasonEventEffect,
-): ActiveEffectModifiers {
-  const result = { ...mods };
-
-  switch (effect.type) {
-    case "transferPriceModifier":
-      result.transferPriceModifier += effect.value;
-      break;
-    case "scoutingCostModifier":
-      result.scoutingCostModifier += effect.value;
-      break;
-    case "fatigueModifier":
-      result.fatigueModifier += effect.value;
-      break;
-    case "reputationBonus":
-      result.reputationBonus += effect.value;
-      break;
-    case "youthIntake":
-      result.youthIntakeModifier += effect.value;
-      break;
-    case "playerAvailability":
-      // value is negative (reduction), flip to positive for the reduction field
-      result.playerAvailabilityReduction += Math.abs(effect.value);
-      break;
-    case "injuryRiskModifier":
-      result.injuryRiskModifier += effect.value;
-      break;
-    case "attributeRevealBonus":
-      result.attributeRevealBonus += effect.value;
-      break;
-  }
-
-  return result;
-}
-
-/**
- * Get the effective effects for a season event, considering whether a choice
- * has been made. If the event has been resolved with a choice, use that
- * choice's effects; otherwise use the event's base effects.
- */
-function getEffectiveEffects(event: SeasonEvent): SeasonEventEffect[] {
-  if (
-    event.resolved &&
-    event.choiceSelected !== undefined &&
-    event.choices &&
-    event.choices[event.choiceSelected]
-  ) {
-    return event.choices[event.choiceSelected].effects;
-  }
-  return event.effects ?? [];
-}
-
-/** Aggregate only effects that actually reach scout state at the weekly tick. */
+/** Aggregate all seasonal effects that have live simulation consumers. */
 export function getSupportedSeasonEventEffects(effects: readonly SeasonEventEffect[]): SeasonEventEffect[] {
-  const reputation = effects.filter((effect) => effect.type === "reputationBonus")
+  const reputation = effects
+    .filter((effect) => effect.type === "reputationBonus")
     .reduce((total, effect) => total + effect.value, 0);
-  const fatigue = effects.filter((effect) => effect.type === "fatigueModifier")
+  const fatigue = effects
+    .filter((effect) => effect.type === "fatigueModifier")
     .reduce((total, effect) => total + effect.value, 0);
+  const scoutingCost = effects
+    .filter((effect) => effect.type === "scoutingCostModifier")
+    .reduce((total, effect) => total + effect.value, 0);
+  const reveal = effects
+    .filter((effect) => effect.type === "attributeRevealBonus")
+    .reduce((total, effect) => total + effect.value, 0);
+  const transferPrice = effects
+    .filter((effect) => effect.type === "transferPriceModifier")
+    .reduce((total, effect) => total + effect.value, 0);
+  const youthIntake = effects
+    .filter((effect) => effect.type === "youthIntake")
+    .reduce((total, effect) => total + effect.value, 0);
+  const availability = effects
+    .filter((effect) => effect.type === "playerAvailability")
+    .reduce((total, effect) => total + effect.value, 0);
+
   return [
     ...(reputation !== 0 ? [{ type: "reputationBonus" as const, value: reputation }] : []),
     ...(Math.round(fatigue * 10) !== 0 ? [{ type: "fatigueModifier" as const, value: fatigue }] : []),
+    ...(roundPct(scoutingCost) !== 0 ? [{ type: "scoutingCostModifier" as const, value: scoutingCost }] : []),
+    ...(roundPct(reveal) !== 0 ? [{ type: "attributeRevealBonus" as const, value: reveal }] : []),
+    ...(roundPct(transferPrice) !== 0 ? [{ type: "transferPriceModifier" as const, value: transferPrice }] : []),
+    ...(roundPct(youthIntake) !== 0 ? [{ type: "youthIntake" as const, value: youthIntake }] : []),
+    ...(roundPct(availability) !== 0 ? [{ type: "playerAvailability" as const, value: availability }] : []),
   ];
 }
 
-/** Preserve authored indices; only real, non-dominated tradeoffs form a decision. */
+/** Preserve authored indices; only real, non-dominated tradeoffs across live effects form a decision. */
 export function getSeasonEventChoiceOptions(event: SeasonEvent) {
   const seen = new Set<string>();
   const options = (event.choices ?? []).flatMap((choice, index) => {
@@ -148,23 +82,57 @@ export function getSeasonEventChoiceOptions(event: SeasonEvent) {
     const trust = choice.contactTrust;
     if (trust && (!trust.contactId || !Number.isSafeInteger(trust.delta) || Math.abs(trust.delta) > 3)) return [];
     const supported = getSupportedSeasonEventEffects(choice.effects ?? []);
-    const signature = JSON.stringify([cost, trust && [trust.contactId, trust.delta], supported.map((effect) => [effect.type,
-      effect.type === "fatigueModifier" ? Math.round(effect.value * 10) : effect.value])]);
+    const signature = JSON.stringify([cost, trust && [trust.contactId, trust.delta], supported.map((effect) => [
+      effect.type,
+      effect.type === "fatigueModifier"
+        ? Math.round(effect.value * 10)
+        : effect.type === "reputationBonus"
+          ? effect.value
+          : roundPct(effect.value),
+    ])]);
     if (seen.has(signature)) return [];
     seen.add(signature);
-    const reputation = supported.find((effect) => effect.type === "reputationBonus")?.value ?? 0;
-    const fatigue = Math.round((supported.find((effect) => effect.type === "fatigueModifier")?.value ?? 0) * 10);
-    return [{ choice, index, reputation, fatigue, cost, trust }];
+    const getVal = (type: SeasonEventEffect["type"]) =>
+      supported.find((effect) => effect.type === type)?.value ?? 0;
+    return [{
+      choice,
+      index,
+      reputation: getVal("reputationBonus"),
+      fatigue: Math.round(getVal("fatigueModifier") * 10),
+      scoutingCost: roundPct(getVal("scoutingCostModifier")),
+      reveal: roundPct(getVal("attributeRevealBonus")),
+      transferPrice: roundPct(getVal("transferPriceModifier")),
+      youthIntake: roundPct(getVal("youthIntake")),
+      availability: roundPct(getVal("playerAvailability")),
+      cost,
+      trust,
+    }];
   });
-  const tradeoffs = options.filter((option) => !options.some((other) =>
-    (!other.trust || !option.trust || other.trust.contactId === option.trust.contactId)
-    && (other.trust?.delta ?? 0) >= (option.trust?.delta ?? 0)
-    &&
-    other.reputation >= option.reputation && other.fatigue <= option.fatigue && other.cost <= option.cost
-    && (other.reputation > option.reputation || other.fatigue < option.fatigue || other.cost < option.cost
-      || (other.trust?.delta ?? 0) > (option.trust?.delta ?? 0))));
-  // Do not auto-select the winner of a decorative choice. The event's existing
-  // base effects continue, and previously resolved selections remain untouched.
+  const tradeoffs = options.filter((option) => !options.some((other) => {
+    const sameOrNoTrust = (!other.trust || !option.trust || other.trust.contactId === option.trust.contactId)
+      && (other.trust?.delta ?? 0) >= (option.trust?.delta ?? 0);
+    if (!sameOrNoTrust) return false;
+    // Lower cost, lower fatigue, lower scoutingCost, higher reputation/reveal/youthIntake/availability.
+    // Transfer price direction depends on buyer vs seller posture, so differing transferPrice is never dominated.
+    if (other.transferPrice !== option.transferPrice) return false;
+    const atLeastAsGood =
+      other.reputation >= option.reputation
+      && other.fatigue <= option.fatigue
+      && other.cost <= option.cost
+      && other.scoutingCost <= option.scoutingCost
+      && other.reveal >= option.reveal
+      && other.youthIntake >= option.youthIntake
+      && other.availability >= option.availability;
+    if (!atLeastAsGood) return false;
+    return other.reputation > option.reputation
+      || other.fatigue < option.fatigue
+      || other.cost < option.cost
+      || other.scoutingCost < option.scoutingCost
+      || other.reveal > option.reveal
+      || other.youthIntake > option.youthIntake
+      || other.availability > option.availability
+      || (other.trust?.delta ?? 0) > (option.trust?.delta ?? 0);
+  }));
   return tradeoffs.length > 1 ? tradeoffs.map(({ choice, index }) => ({ choice, index })) : [];
 }
 
@@ -232,7 +200,7 @@ export function canResolveSeasonEvent(
 
 /** Aggregate before rounding fatigue, matching the actual combined weekly effect. */
 export function getActiveSeasonEventDisplayEffects(activeEvents: SeasonEvent[]): SeasonEventEffect[] {
-  return getSupportedSeasonEventEffects(activeEvents.flatMap(getEffectiveEffects));
+  return getSupportedSeasonEventEffects(activeEvents.flatMap(getEffectiveSeasonEventEffects));
 }
 
 // =============================================================================
@@ -240,42 +208,12 @@ export function getActiveSeasonEventDisplayEffects(activeEvents: SeasonEvent[]):
 // =============================================================================
 
 /**
- * Compute the aggregated effect modifiers from all currently active season
- * events. This is a read-only query — it does not modify state.
- *
- * @param activeEvents - Events that are currently active this week.
- * @returns Aggregated modifiers for use by other systems.
- */
-export function getActiveEffectModifiers(
-  activeEvents: SeasonEvent[],
-): ActiveEffectModifiers {
-  let mods = emptyModifiers();
-
-  for (const event of activeEvents) {
-    const effects = getEffectiveEffects(event);
-    for (const effect of effects) {
-      mods = accumulateEffect(mods, effect);
-    }
-  }
-
-  return mods;
-}
-
-/**
  * Apply season event effects to the game state. Called once per week during
  * processWeeklyTick for each active event.
  *
- * This applies the "instant" effects that modify state directly:
- * - reputationBonus: added to scout reputation
- * - fatigueModifier: adjusts scout fatigue
- *
- * Other serialized modifier types currently have no gameplay consumer and are
- * intentionally excluded from player-facing effects and decision eligibility.
- *
- * @param state        - Current game state (not mutated).
- * @param activeEvents - Events active this week.
- * @param rng          - Seeded PRNG.
- * @returns New game state with direct effects applied, plus any inbox messages.
+ * Direct instant state updates (reputationBonus, fatigueModifier) apply here;
+ * scoutingCostModifier, attributeRevealBonus, transferPriceModifier, youthIntake,
+ * and playerAvailability are consumed live by their respective simulation subsystems.
  */
 export function applySeasonEventEffects(
   state: GameState,
@@ -294,7 +232,7 @@ export function applySeasonEventEffects(
 
   // Reputation bonus (clamped to [0, 100])
   if (mods.reputationBonus !== 0) {
-    const events = activeEvents.filter(event => getEffectiveEffects(event).some(effect => effect.type === "reputationBonus"));
+    const events = activeEvents.filter(event => getEffectiveSeasonEventEffects(event).some(effect => effect.type === "reputationBonus"));
     updatedScout = recordReputationChange(updatedScout, {
       ...careerDate(state), id: `season-events:${state.currentSeason}:${state.currentWeek}`,
       label: events.map(event => event.name).join(" · ") || "Season event",
@@ -412,7 +350,7 @@ export function resolveSeasonEventChoice(
   updatedEvents[eventIndex] = updatedEvent;
   const cost = selected.commitCost ?? 0;
   const finances = cost && state.finances ? applyBalanceTransaction(
-    state.finances, -cost, state.currentWeek, state.currentSeason, `${event.name} · ${selected.label}`, `season-decision:${event.id}`,
+    state.finances, -cost, state.currentWeek, state.currentSeason, `${event.name} · ${selected.label}`, `season-decision:${event.id}`, undefined, "operatingCost",
   ) : state.finances;
   const committed = {
     ...state, seasonEvents: updatedEvents,
@@ -420,6 +358,77 @@ export function resolveSeasonEventChoice(
     ...(contact && trustChange !== 0 && { contacts: { ...state.contacts, [contact.id]: { ...contact, trustLevel: trustAfter } } }),
   };
   if (!event.decisionPrompt) return committed;
+
+  const decisionId = `season-event:${event.id}`;
+  const nowDate = { season: state.currentSeason, week: state.currentWeek };
+  const factId = `fact:${decisionId}:resolved`;
+  const supportedSelectedEffects = getSupportedSeasonEventEffects(selected.effects);
+  const reputationDelta = supportedSelectedEffects.find((eff) => eff.type === "reputationBonus")?.value;
+  const fatigueModifier = supportedSelectedEffects.find((eff) => eff.type === "fatigueModifier")?.value;
+  const fatigueDelta = fatigueModifier !== undefined ? Math.round(fatigueModifier * 10) : undefined;
+  const updatedConsequenceState = state.consequenceState
+    ? {
+        ...state.consequenceState,
+        decisions: {
+          ...state.consequenceState.decisions,
+          [decisionId]: {
+            id: decisionId,
+            source: { kind: "seasonEvent", id: event.type },
+            offeredAt: { season: state.currentSeason, week: event.startWeek },
+            deadlineAt: { season: state.currentSeason, week: event.endWeek },
+            status: "resolved" as const,
+            selectedOptionId: `choice-${choiceIndex}`,
+            selectedAt: nowDate,
+            resolvedAt: nowDate,
+            selectionKind: "player" as const,
+            visibility: "stakeholders" as const,
+            stakeholders: contact ? [{ kind: "contact", id: contact.id }] : [],
+            options: (event.choices ?? []).map((opt, idx) => ({
+              id: `choice-${idx}`,
+              label: opt.label,
+              knownTradeoffs: opt.description ? [opt.description] : [],
+              immediateEffects: [],
+              scheduledConsequences: [],
+            })),
+            defaultOptionId: "choice-0",
+            outcomeRoll: 0,
+            consequenceIds: [],
+            metadata: {
+              title: event.name,
+              premise: event.decisionPrompt,
+              eventType: event.type,
+              ...(event.decisionContext?.evidence?.playerId
+                ? { playerId: event.decisionContext.evidence.playerId }
+                : {}),
+              ...(event.decisionContext?.evidence?.reportId
+                ? { reportId: event.decisionContext.evidence.reportId }
+                : {}),
+            },
+          },
+        },
+        facts: {
+          ...state.consequenceState.facts,
+          [factId]: {
+            id: factId,
+            kind: "SeasonalEventResolution",
+            subject: { kind: "seasonEvent", id: event.type },
+            value: {
+              eventName: event.name,
+              eventType: event.type,
+              choiceLabel: selected.label,
+              posture: selected.posture ?? null,
+              cost,
+              trustChange,
+              ...(reputationDelta !== undefined ? { reputationDelta } : {}),
+              ...(fatigueDelta !== undefined ? { fatigueDelta } : {}),
+            },
+            observedAt: nowDate,
+            visibility: "stakeholders" as const,
+            sourceDecisionId: decisionId,
+          },
+        },
+      }
+    : state.consequenceState;
 
   const paid = cost ? ` You paid £${cost.toLocaleString("en-GB")} on commitment.` : "";
   const relationship = trust
@@ -439,6 +448,7 @@ export function resolveSeasonEventChoice(
   };
   return {
     ...committed,
+    ...(updatedConsequenceState && { consequenceState: updatedConsequenceState }),
     ...(selected.posture && isSeasonalDecisionType(event.type) && { seasonalDecisionMemory: {
       ...state.seasonalDecisionMemory,
       [event.type]: {

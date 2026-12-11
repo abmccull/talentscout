@@ -253,6 +253,9 @@ import { planCasePractice, resolveCasePractice } from "@/engine/scout/developmen
 import { prepareWeeklyActivityResolution } from "./weeklyActivityPreparation";
 import { runWeeklyRivalLifecycle } from "./weeklyRivalLifecycle";
 import { completeWeeklyHandoff } from "./weeklyCompletionHandoff";
+import { advanceTournamentBrackets } from "@/engine/youth/tournamentBrackets";
+import { advanceProspectMarketExposureWeekly } from "@/engine/scout/visibilityRace";
+import { createCounterplayActions } from "./counterplayActions";
 
 export { projectExpiredNarrativeDefaults } from "./weeklyNarrativeConsequences";
 export {
@@ -1337,6 +1340,20 @@ export function createWeeklyActions(
       }
     }
 
+    // 1b. Advance multi-round youth showcase tournament brackets & weekly market exposure drift
+    const bracketTick = advanceTournamentBrackets(stateWithPhase2);
+    stateWithPhase2 = {
+      ...stateWithPhase2,
+      youthTournaments: bracketTick.youthTournaments,
+      unsignedYouth: bracketTick.unsignedYouth,
+      prospectMarketExposure: bracketTick.prospectMarketExposure,
+      inbox: bracketTick.inbox,
+    };
+    stateWithPhase2 = {
+      ...stateWithPhase2,
+      prospectMarketExposure: advanceProspectMarketExposureWeekly(stateWithPhase2),
+    };
+
     // 2. Process the persistent organization layer before individual rivals.
     // The resulting pressure is ephemeral for this week, while the action,
     // agenda progression, opportunity, and fact all survive save/load.
@@ -1552,6 +1569,7 @@ export function createWeeklyActions(
   // ── Quick Scout Mode (F17) ──────────────────────────────────────────────
   // Quick Scout orchestration stays on the canonical weekly transaction.
   ...createWeeklyQuickScoutActions(get, set, { queueAutosave: queueGameplayAutosave }),
+  ...createCounterplayActions(get, set),
   ...createWeekSimulationActions(get, set, {
     buildDaySpanInfo,
     buildDayInteraction,

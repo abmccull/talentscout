@@ -1338,10 +1338,23 @@ function pickInitialTargets(
   if (rivalLeagueId) {
     const league = state.leagues[rivalLeagueId];
     if (league) {
-      const leagueClubIds = new Set(league.clubIds);
-      candidates = Object.values(state.players).filter(
-        (p) => leagueClubIds.has(p.clubId),
-      );
+      const fromRosters: Player[] = [];
+      for (const cid of league.clubIds) {
+        const roster = state.clubs[cid]?.playerIds;
+        if (!roster) continue;
+        for (const pid of roster) {
+          const p = state.players[pid];
+          if (p && p.clubId === cid) fromRosters.push(p);
+        }
+      }
+      if (fromRosters.length > 0) {
+        candidates = fromRosters;
+      } else {
+        const leagueClubIds = new Set(league.clubIds);
+        candidates = Object.values(state.players).filter(
+          (p) => leagueClubIds.has(p.clubId),
+        );
+      }
     } else {
       candidates = Object.values(state.players);
     }
@@ -1399,12 +1412,30 @@ function discoverNewTarget(
 
   let candidates: Player[];
   if (league) {
-    const clubIds = new Set(league.clubIds);
-    candidates = Object.values(state.players).filter(
-      (p) => clubIds.has(p.clubId)
-        && !existingSet.has(p.id)
-        && isRivalTargetEligible(rival, p, state),
-    );
+    const fromRosters: Player[] = [];
+    let sawRoster = false;
+    for (const cid of league.clubIds) {
+      const roster = state.clubs[cid]?.playerIds;
+      if (!roster || roster.length === 0) continue;
+      sawRoster = true;
+      for (const pid of roster) {
+        if (existingSet.has(pid)) continue;
+        const p = state.players[pid];
+        if (p && p.clubId === cid && isRivalTargetEligible(rival, p, state)) {
+          fromRosters.push(p);
+        }
+      }
+    }
+    if (sawRoster) {
+      candidates = fromRosters;
+    } else {
+      const clubIds = new Set(league.clubIds);
+      candidates = Object.values(state.players).filter(
+        (p) => clubIds.has(p.clubId)
+          && !existingSet.has(p.id)
+          && isRivalTargetEligible(rival, p, state),
+      );
+    }
   } else {
     candidates = Object.values(state.players).filter(
       (p) => !existingSet.has(p.id) && isRivalTargetEligible(rival, p, state),

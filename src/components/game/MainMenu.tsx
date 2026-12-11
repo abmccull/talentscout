@@ -327,6 +327,19 @@ export function MainMenu() {
           data-testid="main-menu-actions"
         >
           <Button
+            variant="default"
+            size="lg"
+            className={hasLoadableSave ? "w-full justify-between text-base" : "hidden"}
+            disabled={!hasLoadableSave}
+            onClick={() => void handleContinue()}
+          >
+            {continueSave?.recovery
+              ? "Continue Career from Verified Backup"
+              : continueSave?.localUnavailable
+                ? "Continue Career from Cloud Recovery"
+                : "Continue Career"}
+          </Button>
+          <Button
             size="lg"
             variant={hasLoadableSave ? "outline" : "default"}
             className="w-full justify-between text-base"
@@ -338,19 +351,6 @@ export function MainMenu() {
             }}
           >
             {IS_YOUTH_EARLY_ACCESS ? "Start Youth Scout Career" : "New Game"}
-          </Button>
-          <Button
-            variant="default"
-            size="lg"
-            className={hasLoadableSave ? "order-first w-full justify-between text-base" : "hidden"}
-            disabled={!hasLoadableSave}
-            onClick={() => void handleContinue()}
-          >
-            {continueSave?.recovery
-              ? "Continue Career from Verified Backup"
-              : continueSave?.localUnavailable
-                ? "Continue Career from Cloud Recovery"
-                : "Continue Career"}
           </Button>
           <Button
             variant="outline"

@@ -223,8 +223,11 @@ test.describe("Academy placement case", () => {
     expect(resolved.briefStatus, resolved.briefFailures.join(", ")).toBe("fulfilled");
     expect(resolved.fulfilledBriefIds).toEqual([setup.briefId]);
     expect(resolved.reviewCheckpoints).toEqual(["oneSeason", "twoSeasons"]);
-    expect(resolved.placementMessageBody).toContain("increased by 5.0 reputation");
-    expect(resolved.reputation).toBeGreaterThan(pending.reputation);
+    const earnedReputation = resolved.reputation - pending.reputation;
+    expect(earnedReputation).toBeGreaterThanOrEqual(5);
+    expect(resolved.placementMessageBody).toContain(
+      `increased by ${earnedReputation.toFixed(1)} reputation`,
+    );
 
     // Introduce a family enquiry on the registration just earned. Scheduling,
     // visiting and establishing the new club facts all run through the live UI.

@@ -577,7 +577,7 @@ export function resolvePlayerMovements(
         weeklyWageCommitment: signedWage,
       });
       const canAfford = intent.type === "freeAgentSigning" && intent.relaxWeeklyWageCap
-        ? affordability.remainingBudgetAfterReserve >= 0
+        ? (signingBonus === 0 || affordability.remainingBudgetAfterReserve >= 0)
         : affordability.affordable;
       if (!canAfford) {
         const pressure = affordability.remainingBudgetAfterReserve < 0

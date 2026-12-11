@@ -180,7 +180,7 @@ for (const item of cases) test("career retests " + item.id + " at a second fixtu
   await saveFilmMark(page,{playerName:name,note:returnNote,nextTest:question,interpretation:"noConclusion"});
   await finishFilmWatch(page);
   await fileFilmReflection(page);
-  await page.getByRole("button", { name: "Skip remaining days and complete the week" }).click();
+  await page.getByRole("button", { name: "Skip to Results" }).click();
   await page.getByRole("button", { name: "Close week summary", exact: true }).click({ timeout: 60_000 });
   await dismissCareerMomentOverlays(page);
   await page.locator('[data-tutorial-id="nav-reportHistory"]').click();

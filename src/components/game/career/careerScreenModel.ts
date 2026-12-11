@@ -267,7 +267,9 @@ export function buildCareerTimeline(input: {
   return [
     ...discoveryRecords.map((record) => {
       const player =
-        gameState.players[record.playerId] ?? gameState.retiredPlayers?.[record.playerId];
+        gameState.players[record.playerId]
+        ?? gameState.unsignedYouth?.[record.playerId]?.player
+        ?? gameState.retiredPlayers?.[record.playerId];
       const summary = playerFacingDiscoveryById.get(record.playerId);
         return {
           id: `discovery-${record.playerId}`,
@@ -287,7 +289,9 @@ export function buildCareerTimeline(input: {
       .filter((record) => record.placementSeason != null && record.placementWeek != null)
       .map((record) => {
         const player =
-          gameState.players[record.playerId] ?? gameState.retiredPlayers?.[record.playerId];
+          gameState.players[record.playerId]
+          ?? gameState.unsignedYouth?.[record.playerId]?.player
+          ?? gameState.retiredPlayers?.[record.playerId];
         const club = record.placementClubId
           ? gameState.clubs[record.placementClubId]
           : undefined;

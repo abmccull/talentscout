@@ -115,11 +115,11 @@ const LEGEND_ITEMS = [
 function LegendHUD() {
   return (
     <details
-      className="group absolute bottom-3 left-3 z-20 max-h-[65%] max-w-[18rem] overflow-y-auto rounded border border-[var(--border)] bg-[var(--surface)] px-3"
+      className="group relative z-20 mx-3 my-2 rounded border border-[var(--border)] bg-[var(--surface)] px-3 sm:absolute sm:bottom-3 sm:left-3 sm:m-0 sm:max-h-[65%] sm:max-w-[18rem] sm:overflow-y-auto"
       aria-label="World map legend"
       title={worldTermSummary()}
     >
-      <summary className="flex min-h-11 cursor-pointer items-center text-sm font-medium text-zinc-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--accent)]">Map key &amp; local knowledge<ChevronDown size={14} className="ml-2 transition group-open:rotate-180" aria-hidden="true" /></summary>
+      <summary className="flex min-h-11 cursor-pointer items-center justify-between gap-2 text-sm font-medium text-zinc-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--accent)]">Map key &amp; local knowledge<ChevronDown size={14} className="ml-2 shrink-0 transition group-open:rotate-180" aria-hidden="true" /></summary>
       <div className="border-t border-[var(--border)] pb-3 pt-2">
       <p className="text-xs font-semibold uppercase tracking-[0.14em] text-zinc-300">
         {WORLD_TERMS.familiarity.label} marker tiers
@@ -269,7 +269,7 @@ function CountryBrowser({
         aria-expanded={open}
         aria-controls="country-browser"
         onClick={() => setOpen((value) => !value)}
-        className="col-span-2 flex min-h-[44px]! min-w-0 items-center justify-center gap-2 rounded border border-[var(--accent)] bg-[var(--accent)] px-[8px] py-[8px] text-center text-xs font-semibold text-[var(--accent-foreground)] transition hover:brightness-110 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]"
+        className="flex min-h-[44px]! w-full min-w-0 items-center justify-center gap-2 rounded border border-[var(--accent)] bg-[var(--accent)] px-[8px] py-[8px] text-center text-xs font-semibold text-[var(--accent-foreground)] transition hover:brightness-110 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] md:w-auto"
       >
         <Globe2 size={16} className="hidden shrink-0 md:block" aria-hidden="true" />
         <span className="[overflow-wrap:anywhere]">Choose a scouting destination</span>
@@ -1017,7 +1017,7 @@ export function InternationalScreen() {
     <GameLayout>
       <div
         ref={containerRef}
-        className="relative h-full w-full overflow-hidden bg-[var(--background)]"
+        className="relative flex min-h-full w-full flex-col overflow-x-clip bg-[var(--background)] sm:block sm:h-full sm:overflow-hidden"
         onPointerDownCapture={(event) => {
           const target = event.target instanceof Element
             ? event.target.closest('[role="button"]')
@@ -1033,35 +1033,21 @@ export function InternationalScreen() {
           }
         }}
       >
-        {/* ── SVG Map ──────────────────────────────────────────── */}
-        <div data-tutorial-id="travel-world-map">
-        <WorldMap
-          countries={travelEligibleCountryKeys}
-          familiarityLevels={familiarityLevels}
-          knowledgeLevels={knowledgeLevels}
-          currentLocation={currentCountry ?? homeCountry}
-          activeAssignments={assignmentCountries}
-          travelDestination={booking && !booking.isAbroad ? booking.destinationCountry : undefined}
-          onCountryClick={interactiveMap ? handleCountrySelect : undefined}
-          svgRef={svgRef}
-        />
-        </div>
-
-        <div className="absolute inset-x-3 top-[8px] z-30">
-          <div className="flex items-center justify-between gap-[6px] sm:items-start">
+        <div className="relative z-30 border-b border-[var(--border)] bg-[var(--background)]/95 px-3 py-2 sm:absolute sm:inset-x-3 sm:top-[8px] sm:border-0 sm:bg-transparent sm:p-0">
+          <div className="flex flex-wrap items-center justify-between gap-[6px] sm:flex-nowrap sm:items-start">
             <div className="min-w-0" data-tutorial-id="travel-location-hud">
               <LocationHUD location={locationName} week={currentWeek} />
             </div>
             <BudgetHUD balance={scoutBalance} />
           </div>
-          <div role="group" aria-label="World actions" className="mt-[8px] grid grid-cols-2 gap-[8px] md:flex md:flex-wrap md:justify-end">
+          <div role="group" aria-label="World actions" className="mt-[8px] flex flex-wrap gap-[8px] md:justify-end">
             <button
               ref={worldOutlookTriggerRef}
               type="button"
               aria-expanded={worldOutlookOpen}
               aria-controls="world-outlook-drawer"
               onClick={() => setWorldOutlookOpen(true)}
-              className="flex min-h-[44px]! min-w-0 items-center justify-center gap-2 rounded border border-[var(--border)] bg-[var(--surface)] px-[8px] py-[8px] text-center text-xs font-semibold text-zinc-200 transition hover:bg-[var(--surface-interactive)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--accent)]"
+              className="flex min-h-[44px]! min-w-[7.5rem] flex-1 items-center justify-center gap-2 rounded border border-[var(--border)] bg-[var(--surface)] px-[8px] py-[8px] text-center text-xs font-semibold text-zinc-200 transition hover:bg-[var(--surface-interactive)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--accent)] md:flex-none"
               data-testid="open-world-outlook"
             >
               <Globe2 size={16} className="hidden shrink-0 md:block" aria-hidden="true" />
@@ -1089,6 +1075,21 @@ export function InternationalScreen() {
             />
           </div>
         </div>
+
+        {/* ── SVG Map ──────────────────────────────────────────── */}
+        <div data-tutorial-id="travel-world-map" className="relative min-h-[240px] flex-1 sm:h-full">
+        <WorldMap
+          countries={travelEligibleCountryKeys}
+          familiarityLevels={familiarityLevels}
+          knowledgeLevels={knowledgeLevels}
+          currentLocation={currentCountry ?? homeCountry}
+          activeAssignments={assignmentCountries}
+          travelDestination={booking && !booking.isAbroad ? booking.destinationCountry : undefined}
+          onCountryClick={interactiveMap ? handleCountrySelect : undefined}
+          svgRef={svgRef}
+        />
+        </div>
+
         <LegendHUD />
         {booking && <BookingBanner booking={booking} homeName={homeMeta.name} />}
         <AssignmentPanel

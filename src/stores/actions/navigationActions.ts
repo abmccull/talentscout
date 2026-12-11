@@ -4,7 +4,7 @@
  * Handles screen navigation, selection state, comparison panel,
  * dismiss actions, and other lightweight UI-only actions.
  */
-import { revealGamePortraits } from "@/engine/players/portraits/gameIntegration";
+import { revealGamePortraits } from "@/engine/players/portraits/portraitRuntime";
 import { queueGameplayAutosave, snapshotPersistedGameState } from "./persistGameplayAutosave";
 import type { GetState, SetState } from "./types";
 import type { GameScreen, PendingCalendarActivity } from "../gameStoreTypes";

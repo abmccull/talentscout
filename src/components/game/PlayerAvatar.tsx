@@ -31,7 +31,7 @@ export function PlayerAvatar({ playerId, size = 48, age, atAge, className, alt }
     ? resolvePortrait(identity, displayAge, ledger, bundledPortraitCatalog)
     : undefined;
   const name = alt ?? (player ? `${player.firstName} ${player.lastName}` : reservation?.displayName ?? "Player");
-  return <PlayerPortraitFrame portrait={portrait} size={size} name={name} className={className} />;
+  return <PlayerPortraitFrame portrait={portrait} size={size} name={name} clubId={player?.clubId || undefined} className={className} />;
 }
 
 export default PlayerAvatar;

@@ -74,6 +74,12 @@ export interface PortraitBinding {
   /** Authoritative, immutable photographic anchors adopted before the first face is shown. */
   anchors: VisualDNA;
 }
+export interface RecycledPortraitFallback {
+  lineageId: string;
+  packId: string;
+  revision: number;
+  recycledFromSeason: number;
+}
 export interface PortraitReservation {
   identity: PlayerVisualIdentity;
   playerId: string;
@@ -83,6 +89,8 @@ export interface PortraitReservation {
   firstSeenAge?: number;
   reason: VisibilityReason;
   binding?: PortraitBinding;
+  /** Safe long-retired fallback populated ONLY after all unique catalog faces are claimed. */
+  recycledFallback?: RecycledPortraitFallback;
 }
 export interface PlayerPortraitState {
   version: 1;
@@ -96,7 +104,9 @@ export interface PortraitWorld {
   unsignedYouth?: Record<string, { player: PortraitPlayer; discoveredBy?: string[] }>;
   retiredPlayers?: Record<string, PortraitPlayer>;
   playerPortraits?: PlayerPortraitState;
+  alumniRecords?: ReadonlyArray<{ playerId: string }>;
+  careerStoryArchive?: { records?: Readonly<Record<string, { playerId?: string }>> | ReadonlyArray<{ playerId?: string }> };
 }
 export type PortraitResolution =
-  | { status: "available"; identityId: string; checkpoint: PortraitAge; binding: PortraitBinding; asset: PortraitImage }
+  | { status: "available"; identityId: string; checkpoint: PortraitAge; binding: PortraitBinding; asset: PortraitImage; recycled?: boolean }
   | { status: "fallback"; identityId: string; checkpoint: PortraitAge; reason: "awaiting-pack" | "pack-unavailable" | "age-unavailable" };

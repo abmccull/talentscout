@@ -48,7 +48,14 @@ import { knownScoutingIds } from "@/lib/playerResolution";
 import { isDemoLimitReached } from "@/lib/demo";
 import { produceWeeklyVenueObservation } from "./weeklyObservationProducer";
 import { createWeekDecisionActions, saveDecisionProgress } from "./weekDecisionActions";
+import { queueGameplayAutosave } from "./persistGameplayAutosave";
 import { restoreDecisionDays } from "@/engine/core/weekDecisions";
+import {
+  applyTouchlineEncounterChoice,
+  rollTouchlineEncounterForDay,
+  type TouchlineEncounterKind,
+} from "@/engine/core/touchlineEncounters";
+import { useSettingsStore } from "../settingsStore";
 
 type SimulationChoiceId = ActivityChoiceId;
 
@@ -615,6 +622,23 @@ export function createWeekSimulationActions(
       }
     }
 
+    // ── Roll at most one high-stakes pitch-side Touchline Encounter per week ──
+    const triggeredEncounterKinds = new Set<TouchlineEncounterKind>();
+    for (const dayResult of dayResults) {
+      if (!dayResult.activity) continue;
+      const encounter = rollTouchlineEncounterForDay({
+        state: gameState,
+        activity: dayResult.activity,
+        dayIndex: dayResult.dayIndex,
+        observedPlayerIds: dayResult.observations.map((o) => o.playerId),
+        alreadyTriggeredKindsThisWeek: triggeredEncounterKinds,
+      });
+      if (encounter) {
+        dayResult.touchlineEncounter = encounter;
+        triggeredEncounterKinds.add(encounter.kind);
+      }
+    }
+
     const workingCaseId = gameState.openingCase?.playerId
       ?? Object.values(gameState.unsignedYouth ?? {}).find((youth) =>
         !youth.placed
@@ -622,16 +646,45 @@ export function createWeekSimulationActions(
         && collectYouthCasePlayerIds(gameState).has(youth.player.id),
       )?.player.id;
 
+    let initialSim = restoreDecisionDays(gameState, {
+      ...(fixturePolicy === "standing" && { settleFixturesWithStandingInstructions: true }),
+      dayResults,
+      currentDay: 0,
+      pendingWorldTick: false,
+      focusedYouthPlayerId: workingCaseId,
+      focusedYouthPlayerIds: workingCaseId ? [workingCaseId] : undefined,
+      youthVenueResults,
+    });
+
+    if (useSettingsStore.getState().autoRunRoutineDays) {
+      const policyId = normalizeWeeklyStrategyState(
+        gameState.weeklyStrategy,
+        gameState.currentWeek,
+        gameState.currentSeason,
+      ).delegationPolicyId;
+      const completedSet = new Set(gameState.completedInteractiveSessions ?? []);
+      const resolvedDays = [...initialSim.dayResults];
+      let landingDay = resolvedDays.length - 1;
+      for (let i = initialSim.currentDay; i < resolvedDays.length; i++) {
+        const d = resolvedDays[i];
+        const hasPendingEncounter = Boolean(d.touchlineEncounter && !d.touchlineEncounter.selectedOptionId);
+        const key = d.activity ? getInteractiveActivityCompletionKey(d.activity, d.dayIndex) : "";
+        const hasMarkedVisit = Boolean(d.activity?.attendPersonally && !completedSet.has(key));
+        resolvedDays[i] = resolveDelegatedDayInteraction(d, policyId);
+        if (hasPendingEncounter || hasMarkedVisit) {
+          landingDay = i;
+          break;
+        }
+      }
+      initialSim = {
+        ...initialSim,
+        dayResults: resolvedDays,
+        currentDay: Math.max(initialSim.currentDay, landingDay),
+      };
+    }
+
     set({
-      weekSimulation: restoreDecisionDays(gameState, {
-        ...(fixturePolicy === "standing" && { settleFixturesWithStandingInstructions: true }),
-        dayResults,
-        currentDay: 0,
-        pendingWorldTick: false,
-        focusedYouthPlayerId: workingCaseId,
-        focusedYouthPlayerIds: workingCaseId ? [workingCaseId] : undefined,
-        youthVenueResults,
-      }),
+      weekSimulation: initialSim,
       currentScreen: "weekSimulation",
     });
   },
@@ -755,11 +808,66 @@ export function createWeekSimulationActions(
     if (gameState.schedule.decisionProgress) saveDecisionProgress(gameState, get().weekSimulation, currentDay, set);
   },
 
+  resolveTouchlineEncounter: (optionId: string) => {
+    const { weekSimulation, gameState } = get();
+    if (!weekSimulation || !gameState) return;
+    const currentDay = weekSimulation.currentDay;
+    const current = weekSimulation.dayResults[currentDay];
+    if (!current?.touchlineEncounter || current.touchlineEncounter.selectedOptionId) return;
+
+    const { state: nextState, encounter: resolvedEncounter } = applyTouchlineEncounterChoice(
+      gameState,
+      current.touchlineEncounter,
+      optionId,
+    );
+    if (!resolvedEncounter.selectedOptionId) return;
+
+    const updatedDayResult: DayResult = {
+      ...current,
+      touchlineEncounter: resolvedEncounter,
+      narrative: resolvedEncounter.outcomeSummary
+        ? `${current.narrative}\n\n${resolvedEncounter.outcomeSummary}`
+        : current.narrative,
+    };
+    const updatedDayResults = [...weekSimulation.dayResults];
+    updatedDayResults[currentDay] = updatedDayResult;
+
+    const savedProgress = nextState.schedule.decisionProgress;
+    const clearedState: GameState = savedProgress?.pauseId === `touchline:${resolvedEncounter.id}`
+      ? {
+          ...nextState,
+          schedule: {
+            ...nextState.schedule,
+            decisionProgress: { ...savedProgress, pauseId: undefined },
+          },
+        }
+      : nextState;
+
+    const nextSim = {
+      ...weekSimulation,
+      dayResults: updatedDayResults,
+    };
+    set({
+      gameState: clearedState,
+      weekSimulation: nextSim,
+    });
+    queueGameplayAutosave(clearedState, set);
+  },
+
   advanceDay: async () => {
     if (get().gameState?.finances?.agencySolvency?.status === "bankrupt") return;
     const sim = get().weekSimulation;
     if (!sim || sim.currentDay >= 7) return;
     let current = sim.dayResults[sim.currentDay];
+    if (current?.touchlineEncounter && !current.touchlineEncounter.selectedOptionId) {
+      const fallback = current.touchlineEncounter.options[current.touchlineEncounter.options.length - 1];
+      if (fallback) {
+        get().resolveTouchlineEncounter(fallback.id);
+        const refreshed = get().weekSimulation;
+        if (!refreshed) return;
+        current = refreshed.dayResults[refreshed.currentDay];
+      }
+    }
 
     // A skipped call follows the player's persisted standing order. The same
     // pure resolver is used by fast-forward, keeping manual skips and batch
@@ -778,10 +886,38 @@ export function createWeekSimulationActions(
     }
 
     // Re-read sim after possible auto-resolve update
-    const updatedSim = get().weekSimulation;
+    let updatedSim = get().weekSimulation;
     if (!updatedSim) return;
 
-    const nextDay = updatedSim.currentDay + 1;
+    let nextDay = updatedSim.currentDay + 1;
+    if (useSettingsStore.getState().autoRunRoutineDays && nextDay < updatedSim.dayResults.length) {
+      const state = get().gameState;
+      const policyId = normalizeWeeklyStrategyState(
+        state?.weeklyStrategy,
+        state?.currentWeek ?? 1,
+        state?.currentSeason ?? 1,
+      ).delegationPolicyId;
+      const completedSet = new Set(state?.completedInteractiveSessions ?? []);
+      const resolvedDays = [...updatedSim.dayResults];
+      let foundStop = false;
+      for (let i = nextDay; i < resolvedDays.length; i++) {
+        const d = resolvedDays[i];
+        const hasPendingEncounter = Boolean(d.touchlineEncounter && !d.touchlineEncounter.selectedOptionId);
+        const key = d.activity ? getInteractiveActivityCompletionKey(d.activity, d.dayIndex) : "";
+        const hasMarkedVisit = Boolean(d.activity?.attendPersonally && !completedSet.has(key));
+        resolvedDays[i] = resolveDelegatedDayInteraction(d, policyId);
+        if (hasPendingEncounter || hasMarkedVisit) {
+          nextDay = i;
+          foundStop = true;
+          break;
+        }
+      }
+      updatedSim = { ...updatedSim, dayResults: resolvedDays };
+      if (!foundStop) {
+        nextDay = resolvedDays.length;
+      }
+    }
+
     const isDone = nextDay >= updatedSim.dayResults.length;
 
     if (isDone) {
@@ -825,6 +961,8 @@ export function createWeekSimulationActions(
     if (get().isAdvancingWeek) return get().advanceWeekAsync();
     const sim = get().weekSimulation;
     if (!sim) return;
+    const activeDay = sim.dayResults[sim.currentDay];
+    if (activeDay?.touchlineEncounter && !activeDay.touchlineEncounter.selectedOptionId) return;
 
     const gameState = get().gameState;
     const policyId = normalizeWeeklyStrategyState(

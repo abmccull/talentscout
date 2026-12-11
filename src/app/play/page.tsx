@@ -10,7 +10,6 @@ import { SettingsApplier } from "@/components/game/SettingsApplier";
 import { useKeyboardNav, setFeedbackOpenHandler, setQuickSaveHandler } from "@/lib/useKeyboardNav";
 import { GameScreenLoading } from "@/components/game/GameScreenLoading";
 import { ScreenErrorBoundary } from "@/components/game/ScreenErrorBoundary";
-import { primeWeeklySimulationWorker, warmWeeklySimulationWorker } from "@/lib/weeklySimulationWorkerClient";
 import { useSettingsStore } from "@/stores/settingsStore";
 import { selectNextCareerMoment } from "@/engine/career/careerMoments";
 
@@ -300,10 +299,22 @@ export default function Home() {
   // stalls without inflating /play startup.
   useEffect(() => {
     if (!activeCareerId || typeof window === "undefined") return;
-    warmWeeklySimulationWorker();
+    let cancelled = false;
+    void import("@/lib/weeklySimulationWorkerClient").then(
+      ({ warmWeeklySimulationWorker }) => {
+        if (!cancelled) warmWeeklySimulationWorker();
+      },
+    );
     const prefetch = () => {
+      if (cancelled) return;
       const career = useGameStore.getState().gameState;
-      if (career) primeWeeklySimulationWorker(career);
+      if (career) {
+        void import("@/lib/weeklySimulationWorkerClient").then(
+          ({ primeWeeklySimulationWorker }) => {
+            if (!cancelled) primeWeeklySimulationWorker(career);
+          },
+        );
+      }
       void Promise.all([
         import("@/components/game/CalendarScreen"),
         import("@/components/game/YouthScoutingScreen"),
@@ -313,7 +324,10 @@ export default function Home() {
       ]);
     };
     const timeoutId = window.setTimeout(prefetch, 500);
-    return () => window.clearTimeout(timeoutId);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timeoutId);
+    };
   }, [activeCareerId]);
 
   // Register global keyboard shortcuts (Esc, 1-8, Space, ?, F1).

@@ -1,9 +1,11 @@
 import type { YouthCountryProfile } from "@/data/types";
 import type { GameState, Player, UnsignedYouth } from "../core/types";
 import { getDifficultyModifiers } from "../core/difficulty";
+import { getSeasonalYouthIntakeMultiplier } from "../core/seasonEventModifiers";
 import { createRNG } from "../rng";
 import { getRunSimulationModifiers } from "../run/worldTraits";
 import { getWorldConditionModifiers } from "../world/worldConditions";
+import { getActiveWorldShockModifiers } from "../world/worldShocks";
 import { countryKeyFromNationality, getCountryDisplayName, normalizeCountryKey } from "@/lib/country";
 import { generateRegionalCohort } from "./generation";
 
@@ -59,12 +61,17 @@ export function regionalIntakeForNextWeek(state: GameState, seasonLength: number
     const base = full ? rng.nextInt(6, 10) : rng.nextInt(2, 4);
     // The year's football climate affects registration volume. Reactions that improve only
     // this scout's access can influence who they meet later, never who joins the cohort.
-    const volume = getWorldConditionModifiers({ worldConditionState: state.worldConditionState }, country.key).discoveryMultiplier;
-    const count = Math.max(1, Math.min(full ? 12 : 5, Math.round(base * volume)));
+    const seasonalYouthMult = getSeasonalYouthIntakeMultiplier(state);
+    const shockYouthMult = getActiveWorldShockModifiers(state).youthIntakeMultiplier;
+    const combinedYouthMult = seasonalYouthMult * shockYouthMult;
+    const volume = getWorldConditionModifiers({ worldConditionState: state.worldConditionState }, country.key).discoveryMultiplier
+      * combinedYouthMult;
+    const count = Math.max(1, Math.min(full ? 14 : 6, Math.round(base * volume)));
     const regions = Object.values(state.subRegions).filter(region =>
       (region.countryKey ?? normalizeCountryKey(region.country)) === country.key).sort((a, b) => a.id.localeCompare(b.id));
     const talent = getDifficultyModifiers(state.difficulty).wonderkidRateMultiplier
-      * getRunSimulationModifiers(state.runManifest).youthTalentMultiplier;
+      * getRunSimulationModifiers(state.runManifest).youthTalentMultiplier
+      * Math.max(0.88, Math.min(1.2, 1 + (combinedYouthMult - 1) * 0.25));
     newcomers.push(...generateRegionalCohort(rng, country, state.currentSeason, week, regions, count, talent, "registration"));
   }
   return newcomers;

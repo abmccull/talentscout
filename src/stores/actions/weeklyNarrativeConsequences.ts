@@ -492,6 +492,32 @@ export function processWeeklyConsequenceLifecycle(state: GameState): GameState {
       if (activeFrontMessage) return [activeFrontMessage];
       const relationshipMessage = createRelationshipCallbackMessage(updated, consequence);
       if (relationshipMessage) return [relationshipMessage];
+      if (consequence.tags.includes("touchline-callback")) {
+        const callbackFact = consequence.effects.find(
+          (effect) => effect.type === "recordFact" && effect.fact.kind === "TouchlineEncounterCallback",
+        );
+        const factVal = callbackFact?.type === "recordFact" && callbackFact.fact.value && typeof callbackFact.fact.value === "object" && !Array.isArray(callbackFact.fact.value)
+          ? callbackFact.fact.value
+          : undefined;
+        const title = typeof factVal?.title === "string"
+          ? `Touchline Echo: ${factVal.title}`
+          : "Touchline Decision Follow-Up";
+        const summary = typeof factVal?.summary === "string"
+          ? factVal.summary
+          : "An earlier touchline decision produced a lasting consequence on your scouting record.";
+        return [{
+          id: `consequence-outcome-${consequence.id}`,
+          week: date.week,
+          season: date.season,
+          type: "feedback" as const,
+          title,
+          body: summary,
+          read: false,
+          actionRequired: false,
+          relatedId: consequence.decisionId,
+          relatedEntityType: "narrative" as const,
+        }];
+      }
       if (!consequence.tags.includes("turning-point")) return [];
       const success = consequence.tags.includes("crossroads-success");
       const reputationEffect = consequence.effects.find((effect) =>

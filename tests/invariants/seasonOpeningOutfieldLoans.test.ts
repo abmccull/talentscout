@@ -186,8 +186,11 @@ it("uses available academy outfield cover when a second keeper masks the missing
 it("can decline, fund or leave uncovered a role-only outfield vacancy without manufacturing a permanent signing", () => {
   const state = world(9, 0);
   const host = state.clubs.host;
+  const parent = state.clubs.parent;
   state.players.spare = { ...state.players["host-keeper"], id: "spare" };
   host.playerIds.push("spare");
+  state.players["parent-spare"] = { ...state.players["parent-keeper"], id: "parent-spare" };
+  parent.playerIds.push("parent-spare");
   expect(repairCompetitiveRosterGaps(state, accepting(), true)).toBe(state);
   const player = { ...state.players["host-0"], id: "agent", firstName: "Lee", lastName: "Young",
     clubId: "", contractClubId: undefined, currentAbility: 60 };

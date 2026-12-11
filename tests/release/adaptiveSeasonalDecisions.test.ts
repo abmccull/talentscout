@@ -178,19 +178,19 @@ describe("seasonal decisions under career pressure", () => {
   });
 
   it("keeps an affordable second reader available while the aggressive strategy protects monthly costs", () => {
-    const initial = atDecision("midSeasonReview", 0, 900);
+    const initial = atDecision("midSeasonReview", 0, 1_150);
     const disputed = {
       ...initial.reports.original, evidenceAssessment: { frameComparison: { challenge: { id: "challenge" }, verdict: "open" } },
     } as unknown as ScoutReport;
     const offered = offerSeasonEventDecisions({ ...initial, reports: { original: disputed } });
     const event = offered.seasonEvents[0];
     const reader = terms(offered, "Hire a second reader")!;
-    expect(event.decisionContext?.monthlyCashCosts).toBe(850);
-    expect(reader.commitCost).toBe(140);
+    expect(event.decisionContext?.monthlyCashCosts).toBe(1_020);
+    expect(reader.commitCost).toBe(180);
     expect(seasonEventChoiceBlockReason(offered, reader)).toBeUndefined();
     expect(chooseContextualSeasonEvent(offered, event, "aggressive", "previous")?.choice.label).toBe(reader.label);
     expect(chooseContextualSeasonEvent(offered, event, "aggressive")?.choice.label).toBe("Lead the review in person");
-    const roomToSpend = { ...offered, finances: { ...offered.finances!, balance: 1_000 } };
+    const roomToSpend = { ...offered, finances: { ...offered.finances!, balance: 1_250 } };
     expect(chooseContextualSeasonEvent(roomToSpend, event, "aggressive")?.choice.label).toBe(reader.label);
   });
 });

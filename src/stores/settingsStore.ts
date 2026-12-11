@@ -31,6 +31,8 @@ export interface AppSettings {
 
   // Gameplay
   autoPlayWeekSimulation: boolean;
+  /** Skip routine daily approach prompts via standing order and pause only for live sessions & touchline encounters. */
+  autoRunRoutineDays: boolean;
   confirmBeforeAdvance: boolean;
 }
 
@@ -56,6 +58,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   emotionalAudioCues: true,
   autoOpenCareerDefiningMoments: true,
   autoPlayWeekSimulation: false,
+  autoRunRoutineDays: false,
   confirmBeforeAdvance: false,
 };
 
@@ -123,6 +126,10 @@ function readPersisted(): AppSettings {
         typeof parsed.autoPlayWeekSimulation === "boolean"
           ? parsed.autoPlayWeekSimulation
           : DEFAULT_SETTINGS.autoPlayWeekSimulation,
+      autoRunRoutineDays:
+        typeof parsed.autoRunRoutineDays === "boolean"
+          ? parsed.autoRunRoutineDays
+          : DEFAULT_SETTINGS.autoRunRoutineDays,
       confirmBeforeAdvance:
         typeof parsed.confirmBeforeAdvance === "boolean"
           ? parsed.confirmBeforeAdvance

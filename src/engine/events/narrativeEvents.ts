@@ -40,6 +40,7 @@ import { gameWeeksBetween } from "@/engine/core/gameDate";
 import {
   getNarrativeCallbackSignals,
   narrativeCallbackEventId,
+  narrativeEventCopyKey,
   resolveNarrativeTruth,
   type NarrativeCallbackSignal,
   type NarrativeTruthResolution,
@@ -324,6 +325,14 @@ function templateIsEligible(template: EventTemplate, state: GameState): boolean 
     && resolveTemplateTruth(template, state) !== null;
 }
 
+function collectPriorNarrativeCopyKeys(state: GameState): Set<string> {
+  const keys = new Set<string>(state.eventDirector?.firedNarrativeCopyKeys ?? []);
+  for (const event of state.narrativeEvents ?? []) {
+    keys.add(narrativeEventCopyKey(event));
+  }
+  return keys;
+}
+
 /** Build a specific eligible authored beat for state-driven director duties. */
 export function generateNarrativeEventOfType(
   rng: RNG,
@@ -335,7 +344,10 @@ export function generateNarrativeEventOfType(
   );
   if (!template) return null;
   const truth = resolveTemplateTruth(template, state);
-  return truth === null ? null : buildTemplateEvent(template, rng, state, truth);
+  if (truth === null) return null;
+  const built = buildTemplateEvent(template, rng, state, truth);
+  if (collectPriorNarrativeCopyKeys(state).has(narrativeEventCopyKey(built))) return null;
+  return built;
 }
 
 // =============================================================================
@@ -433,29 +445,43 @@ export function generateWeeklyEvent(
     }
   }
 
-  // Step 4 — filter to eligible templates
-  const eligible = EVENT_TEMPLATES.filter((template) =>
+  // Step 4 — filter to eligible templates, preferring types not fired recently
+  // and rejecting verbatim repeats of prior narrative events in the career (even after pruning).
+  const rawEligible = EVENT_TEMPLATES.filter((template) =>
     templateIsEligible(template, state)
   );
-  if (eligible.length === 0) {
+  if (rawEligible.length === 0) {
     return { event: generateQuietNarrativeCallback(state) };
   }
-
-  // Step 5 — pick a template with specialization weighting
-  const template = pickWeightedTemplate(
-    rng,
-    [...eligible],
-    state.scout.primarySpecialization,
-    options.typeWeights,
+  const priorCopyKeys = collectPriorNarrativeCopyKeys(state);
+  const recentTypeSet = new Set(
+    (state.narrativeEvents ?? [])
+      .filter((ev) => state.currentSeason - ev.season <= 1)
+      .map((ev) => ev.type),
   );
+  const freshEligible = rawEligible.filter((template) => !recentTypeSet.has(template.type));
+  const candidatePool = freshEligible.length > 0 ? freshEligible : rawEligible;
 
-  // Step 6 — build contextual content
-  const truth = resolveTemplateTruth(template, state);
-  return {
-    event: truth === null
-      ? generateQuietNarrativeCallback(state)
-      : buildTemplateEvent(template, rng, state, truth),
-  };
+  // Step 5-6 — pick a template with specialization weighting and reject verbatim repeats
+  const orderedCandidates = [...candidatePool];
+  while (orderedCandidates.length > 0) {
+    const template = pickWeightedTemplate(
+      rng,
+      orderedCandidates,
+      state.scout.primarySpecialization,
+      options.typeWeights,
+    );
+    const idx = orderedCandidates.indexOf(template);
+    if (idx >= 0) orderedCandidates.splice(idx, 1);
+
+    const truth = resolveTemplateTruth(template, state);
+    if (truth === null) continue;
+    const built = buildTemplateEvent(template, rng, state, truth);
+    if (priorCopyKeys.has(narrativeEventCopyKey(built))) continue;
+    return { event: built };
+  }
+
+  return { event: generateQuietNarrativeCallback(state) };
 }
 
 // =============================================================================

@@ -33,7 +33,7 @@ export function WeekDecisionPrompt({ watch, chooseAudience }: { watch?: () => vo
   const heading = useRef<HTMLHeadingElement>(null);
   const decisionId = choice?.id;
   useEffect(() => { if (decisionId) heading.current?.focus(); }, [decisionId]);
-  if (!choice) return null;
+  if (!choice || choice.kind === "touchline") return null;
   const review = () => {
     const store = useGameStore.getState();
     switch (choice.kind) {
@@ -43,6 +43,7 @@ export function WeekDecisionPrompt({ watch, chooseAudience }: { watch?: () => vo
       case "job": store.setScreen("career"); break;
       case "family": store.setScreen("youthScouting"); break;
       case "inbox": store.setScreen("inbox"); break;
+      case "seasonal": store.setScreen("dashboard"); break;
     }
   };
   return <section aria-label="Decision to make" className="mb-2 border-l-2 border-[var(--primary)] bg-[var(--surface)] px-3 py-2">
@@ -51,7 +52,7 @@ export function WeekDecisionPrompt({ watch, chooseAudience }: { watch?: () => vo
     {day > 0 && <p className="text-xs text-[var(--muted-foreground)]">{day} earlier {day === 1 ? "day" : "days"} completed this week.</p>}
     <div className="mt-1 flex flex-wrap gap-2">
       <Button type="button" variant="outline" className="min-h-11" onClick={review}>
-        {{ watch: "Attend this visit", pitch: "Review recipient", family: "Review family offers", job: "Review contract", inbox: "Open inbox", commission: "Review client assessment", coverage: "Review coverage" }[choice.kind]}
+        {{ watch: "Attend this visit", pitch: "Review recipient", family: "Review family offers", job: "Review contract", inbox: "Open inbox", commission: "Review client assessment", coverage: "Review coverage", seasonal: "Review seasonal decision" }[choice.kind]}
       </Button>
       <Button type="button" variant="ghost" className="min-h-11" onClick={() => useGameStore.getState().deferWeekDecision(choice.id)}>
         {choice.kind === "watch" ? "Use standing instructions" : "Leave for this week"}

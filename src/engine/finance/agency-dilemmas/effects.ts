@@ -72,6 +72,7 @@ function optionEffects(input: {
   decisionId: string;
   dilemmaId: AgencyDilemmaId;
   optionId: string;
+  label: string;
   stakeholders: readonly EntityRef[];
   premiseTag: string;
   immediateReputation?: number;
@@ -80,6 +81,12 @@ function optionEffects(input: {
   const offeredAt = gameDate(input.state);
   const reckoningAt = addGameWeeksWithSeasonLength(offeredAt, 6, seasonLength(input.state));
   const callbackAt = addGameWeeksWithSeasonLength(offeredAt, 24, seasonLength(input.state));
+  const reckoningSummary = `Six weeks after choosing “${input.label}”, agency stakeholders audited the early operational impact across staff and clients.`;
+  const callbackSummary = input.callbackReputation && input.callbackReputation > 0
+    ? `Twenty-four weeks after choosing “${input.label}”, the long-term payoff settled cleanly and strengthened your agency's market standing (+${input.callbackReputation} reputation).`
+    : input.callbackReputation && input.callbackReputation < 0
+      ? `Twenty-four weeks after choosing “${input.label}”, the deferred trade-offs came due and weighed on your agency's standing (${input.callbackReputation} reputation).`
+      : `Twenty-four weeks after choosing “${input.label}”, stakeholders revisited the long-term agency fallout on your permanent record.`;
   return [
     {
       id: "reckoning",
@@ -93,7 +100,10 @@ function optionEffects(input: {
           {
             dilemmaId: input.dilemmaId,
             optionId: input.optionId,
+            optionLabel: input.label,
             stage: "reckoning",
+            summary: reckoningSummary,
+            ...(input.immediateReputation !== undefined ? { reputationDelta: input.immediateReputation } : {}),
           },
           reckoningAt,
         ),
@@ -112,7 +122,10 @@ function optionEffects(input: {
           {
             dilemmaId: input.dilemmaId,
             optionId: input.optionId,
+            optionLabel: input.label,
             stage: "callback",
+            summary: callbackSummary,
+            ...(input.callbackReputation !== undefined ? { reputationDelta: input.callbackReputation } : {}),
           },
           callbackAt,
           "public",
@@ -186,6 +199,7 @@ export function buildImmediateOption(input: {
       decisionId,
       dilemmaId: input.context.id,
       optionId: input.optionId,
+      label: input.label,
       stakeholders: input.context.cast.slice(0, 2),
       premiseTag: input.premiseTag,
       immediateReputation: input.immediateReputation,

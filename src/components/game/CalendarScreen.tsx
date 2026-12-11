@@ -171,6 +171,7 @@ export function CalendarScreen() {
 
   // Week preview panel collapsed state
   const [previewCollapsed, setPreviewCollapsed] = useState(true);
+  const [showAllPreviewMatches, setShowAllPreviewMatches] = useState(false);
 
   // Click-to-place: selected activity + pending day for targetPool activities
   const [selectedActivity, setSelectedActivity] = useState<Activity | null>(() =>
@@ -1101,11 +1102,27 @@ export function CalendarScreen() {
                 {/* Relevant matches */}
                 {weekPreview.relevantMatches.length > 0 && (
                   <div>
-                    <p className="mb-1.5 text-xs font-semibold uppercase tracking-wider text-zinc-500">
-                      Key Matches This Week
-                    </p>
+                    <div className="mb-1.5 flex items-center justify-between gap-2">
+                      <p className="text-xs font-semibold uppercase tracking-wider text-zinc-500">
+                        Key Matches This Week ({weekPreview.relevantMatches.length})
+                      </p>
+                      {weekPreview.relevantMatches.length > 5 && (
+                        <button
+                          type="button"
+                          onClick={() => setShowAllPreviewMatches((prev) => !prev)}
+                          className="text-xs font-medium text-[var(--primary)] underline-offset-4 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--ring)]"
+                        >
+                          {showAllPreviewMatches
+                            ? "Show top 5"
+                            : `Show all ${weekPreview.relevantMatches.length} fixtures`}
+                        </button>
+                      )}
+                    </div>
                     <div className="space-y-1.5">
-                      {weekPreview.relevantMatches.slice(0, 5).map((pm) => {
+                      {(showAllPreviewMatches
+                        ? weekPreview.relevantMatches
+                        : weekPreview.relevantMatches.slice(0, 5)
+                      ).map((pm) => {
                         const home = gameState.clubs[pm.homeClubId];
                         const away = gameState.clubs[pm.awayClubId];
                         const league = gameState.leagues[pm.leagueId];

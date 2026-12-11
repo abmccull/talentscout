@@ -58,6 +58,7 @@ test("a generated season decision fits a short phone and records the selected ch
   await gamePage.dismissBlockingDialogs();
   await gamePage.setScreen("dashboard");
   await page.addStyleTag({ content: "html { font-size: 32px; }" });
+  expect(await page.evaluate(() => getComputedStyle(document.documentElement).fontSize)).toBe("32px");
 
   const open = page.getByRole("button", { name: "Choose how to handle Early Season Assessment" });
   const dialog = page.getByRole("dialog", { name: "Early Season Assessment" });

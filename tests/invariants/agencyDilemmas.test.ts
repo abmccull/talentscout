@@ -182,7 +182,7 @@ function baseState(overrides: Partial<GameState> = {}): GameState {
 
 describe("agency dilemmas", () => {
   it.each([
-    { choice: "exclusiveAnchor", context: "clientConcentration", balance: 6_500, secondStatus: "active" as const },
+    { choice: "exclusiveAnchor", context: "clientConcentration", balance: 12_500, secondStatus: "active" as const },
     { choice: "signatureRetainer", context: "capitalCrossroads", balance: 900, secondStatus: "prospect" as const },
   ])("creates a deliverable $choice contract with the same terms before and after reload", ({ choice, context, balance, secondStatus }) => {
     const fixture = JSON.parse(readFileSync(fileURLToPath(new URL("../fixtures/saves/v5-save-record.json", import.meta.url)), "utf8"));

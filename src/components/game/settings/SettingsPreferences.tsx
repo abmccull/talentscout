@@ -45,6 +45,7 @@ export function SettingsPreferences() {
       emotionalAudioCues: state.emotionalAudioCues,
       autoOpenCareerDefiningMoments: state.autoOpenCareerDefiningMoments,
       autoPlayWeekSimulation: state.autoPlayWeekSimulation,
+      autoRunRoutineDays: state.autoRunRoutineDays,
       confirmBeforeAdvance: state.confirmBeforeAdvance,
     })),
   );
@@ -187,6 +188,7 @@ export function SettingsPreferences() {
               <p className="text-sm font-medium text-zinc-300">Interface scale</p>
               <RadioGroup<AppSettings["fontSize"]>
                 name="fontSize"
+                ariaLabel="Interface scale"
                 value={settings.fontSize}
                 onChange={(value) => setSetting("fontSize", value)}
                 options={[
@@ -201,6 +203,7 @@ export function SettingsPreferences() {
               <p className="text-sm font-medium text-zinc-300">Background detail</p>
               <RadioGroup<AppSettings["backgroundIntensity"]>
                 name="backgroundIntensity"
+                ariaLabel="Background detail"
                 value={settings.backgroundIntensity}
                 onChange={(value) => setSetting("backgroundIntensity", value)}
                 options={[
@@ -218,6 +221,7 @@ export function SettingsPreferences() {
               <p className="text-sm font-medium text-zinc-300">UI contrast</p>
               <RadioGroup<AppSettings["uiContrast"]>
                 name="uiContrast"
+                ariaLabel="UI contrast"
                 value={settings.uiContrast}
                 onChange={(value) => setSetting("uiContrast", value)}
                 options={[
@@ -250,6 +254,17 @@ export function SettingsPreferences() {
             </h2>
           </CardHeader>
           <CardContent className="space-y-5">
+            <SettingRow
+              title="Auto-run routine days"
+              description="Apply your standing order on routine days and pause only for live visits and high-stakes touchline encounters"
+            >
+              <PillToggle
+                checked={settings.autoRunRoutineDays}
+                onChange={(value) => setSetting("autoRunRoutineDays", value)}
+                label="Toggle auto-run routine days"
+              />
+            </SettingRow>
+
             <SettingRow
               title="Auto-play week simulation"
               description="Advance resolved days automatically after their consequences appear"

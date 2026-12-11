@@ -19,10 +19,36 @@ const pounds = new Intl.NumberFormat("en-GB", {
 });
 
 export function seasonEffectLabel(effect: SeasonEventEffect) {
-  if (effect.type !== "reputationBonus" && effect.type !== "fatigueModifier") return null;
-  const label = effect.type === "reputationBonus" ? "Reputation" : "Scout fatigue";
-  const value = effect.type === "fatigueModifier" ? Math.round(effect.value * 10) : effect.value;
-  return `${label} ${value > 0 ? "+" : ""}${value} / week`;
+  switch (effect.type) {
+    case "reputationBonus":
+      return `Reputation ${effect.value > 0 ? "+" : ""}${effect.value} / week`;
+    case "fatigueModifier": {
+      const value = Math.round(effect.value * 10);
+      return `Scout fatigue ${value > 0 ? "+" : ""}${value} / week`;
+    }
+    case "scoutingCostModifier": {
+      const pct = Math.round(effect.value * 100);
+      return `Scouting costs ${pct > 0 ? "+" : ""}${pct}%`;
+    }
+    case "attributeRevealBonus": {
+      const pct = Math.round(effect.value * 100);
+      return `Observation clarity ${pct > 0 ? "+" : ""}${pct}%`;
+    }
+    case "transferPriceModifier": {
+      const pct = Math.round(effect.value * 100);
+      return `Market fees ${pct > 0 ? "+" : ""}${pct}%`;
+    }
+    case "youthIntake": {
+      const pct = Math.round(effect.value * 100);
+      return `Youth discovery ${pct > 0 ? "+" : ""}${pct}%`;
+    }
+    case "playerAvailability": {
+      const pct = Math.round(Math.abs(effect.value) * 100);
+      return `International call-ups ${pct}%`;
+    }
+    default:
+      return null;
+  }
 }
 
 function effectSummary(effects: readonly SeasonEventEffect[]) {

@@ -145,10 +145,10 @@ body {
 
 /* ── Accessibility & QoL settings ─────────────────────────────────────────── */
 
-/* Font size scaling */
-html.font-small { font-size: 14px; }
-html.font-medium { font-size: 16px; }
-html.font-large { font-size: 18px; }
+/* Font size scaling — zero-specificity relative rules so both browser font-size
+   preferences and plain `html { font-size: ... }` user stylesheets scale rem cleanly */
+:where(html.font-small) { font-size: 87.5%; }
+:where(html.font-large) { font-size: 112.5%; }
 
 html.bg-intensity-low { --screen-bg-overlay: 0.88; }
 html.bg-intensity-medium { --screen-bg-overlay: 0.68; }

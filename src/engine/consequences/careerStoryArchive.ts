@@ -20,6 +20,7 @@ export interface ArchivedOutcomeFact {
   value: JsonValue;
   observedAt: GameDate;
   subject?: EntityRef;
+  metadata?: Record<string, JsonValue>;
 }
 
 export interface ArchivedStakeholderReaction {
@@ -189,6 +190,7 @@ function buildArchiveRecord(input: {
       value: fact.value,
       observedAt: gameDate(fact.observedAt),
       subject: fact.subject ? { ...fact.subject } : undefined,
+      ...(fact.metadata ? { metadata: { ...fact.metadata } } : {}),
     }));
   const reactions: ArchivedStakeholderReaction[] = Object.values(state.memories)
     .filter((memory) => memory.sourceDecisionId === decision.id && memory.visibility !== "private")

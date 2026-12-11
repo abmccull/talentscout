@@ -1840,7 +1840,7 @@ function followUpEffectRecords(input: {
         ),
         value: effect.value,
         observedAt: { ...input.dueAt },
-        visibility: effect.visibility ?? "private",
+        visibility: effect.visibility ?? "stakeholders",
         sourceDecisionId: input.decisionId,
         metadata: {
           ...baseMetadata,

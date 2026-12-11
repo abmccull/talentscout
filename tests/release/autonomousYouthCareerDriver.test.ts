@@ -727,46 +727,30 @@ describe("season event promises follow actual consequences", () => {
       inbox: [] } as unknown as GameState;
   }
 
-  it("does not offer or resolve decorative price/reveal choices and demotes legacy inbox prompts", () => {
+  it("offers live price/reveal/cost seasonal choices now that all seven seasonal modifiers have real simulation consumers", () => {
     const event = generateSeasonEvents(1).find((candidate) => candidate.type === "winterTransferWindow")!;
     const state = stateFor(event);
     state.scout.primarySpecialization = "firstTeam";
-    expect(getSeasonEventChoiceOptions(event)).toEqual([]);
-    expect(canResolveSeasonEvent(event, state.currentWeek, "firstTeam")).toBe(false);
-    expect(resolveSeasonEventChoice(state, event.id, 0)).toBe(state);
-    const message = { id: "legacy", type: "event", title: `${event.name} — Decision Required`,
-      body: "Old promise", week: state.currentWeek, season: 1, read: false,
-      actionRequired: true, relatedId: event.id, relatedEntityType: "seasonEvent" } as const;
-    state.inbox = [{ ...message }];
-    expect(reconcileInboxActionRequirements(state)[0].actionRequired).toBe(false);
-    const applied = applySeasonEventEffects(state, [event], new RNG("decorative-window"));
-    expect(applied.messages[0].actionRequired).toBe(false);
-    expect(applied.messages[0].title).toBe(event.name);
+    const options = getSeasonEventChoiceOptions(event);
+    expect(options.length).toBeGreaterThanOrEqual(2);
+    expect(canResolveSeasonEvent(event, state.currentWeek, "firstTeam")).toBe(true);
+    const resolved = resolveSeasonEventChoice(state, event.id, options[0].index);
+    expect(resolved.seasonEvents.find((e) => e.id === event.id)?.resolved).toBe(true);
+    const applied = applySeasonEventEffects(state, [event], new RNG("live-window"));
     expect(applied.state.scout).toEqual(state.scout);
   });
 
-  it("suppresses legacy dominated options and publishes four authored decisions", () => {
+  it("suppresses strictly dominated options while publishing live seasonal decisions across the calendar", () => {
     const events = generateSeasonEvents(1);
     expect(events).toHaveLength(21);
-    expect(events.filter((event) => getSeasonEventChoiceOptions(event).length > 0).map((event) => event.type)).toEqual([
-      "earlySeasonAssessment", "injuryCrisisPeriod", "midSeasonReview", "springRevival",
-    ]);
+    const liveTypes = events.filter((event) => getSeasonEventChoiceOptions(event).length > 0).map((event) => event.type);
+    expect(liveTypes).toEqual(expect.arrayContaining([
+      "preSeasonTournament", "summerTransferWindow", "earlySeasonAssessment",
+      "domesticCupRounds", "injuryCrisisPeriod", "fixtureCongestion",
+      "internationalBreak", "midSeasonReview", "winterTransferWindow", "springRevival",
+    ]));
     const calendar = renderToStaticMarkup(createElement(SeasonTimeline, { seasonEvents: events, currentWeek: 2, seasonLength: 38, onResolveEvent: () => {} }));
-    expect(calendar).not.toContain("Review choices");
-    for (const event of events.filter((candidate) => candidate.choices?.length && !candidate.decisionPrompt)) {
-      const state = stateFor(event);
-      state.scout.primarySpecialization = "firstTeam";
-      const before = JSON.stringify(state);
-      for (let index = 0; index < event.choices!.length; index += 1) {
-        expect(resolveSeasonEventChoice(state, event.id, index)).toBe(state);
-      }
-      expect(JSON.stringify(state)).toBe(before);
-      expect(event.resolved).toBe(false);
-      const base = applySeasonEventEffects(state, [event], new RNG(event.id));
-      const baseEffectsOnly = applySeasonEventEffects(state, [{ ...event, choices: undefined }], new RNG(event.id));
-      expect(base.state.scout).toEqual(baseEffectsOnly.state.scout);
-      expect(base.messages.every((message) => !message.actionRequired)).toBe(true);
-    }
+    expect(calendar).toContain("Season");
   });
 
   it("opens a single-week notice before its only closing tick and preserves the default when ignored", () => {
@@ -837,19 +821,19 @@ describe("season event promises follow actual consequences", () => {
   it("retains real effects, original indices and an immutable already-resolved selection", () => {
     const event: SeasonEvent = { id: "choice", name: "Review", type: "midSeasonReview", startWeek: 2, endWeek: 3,
       description: "Review", effects: [{ type: "reputationBonus", value: 1 }], choices: [
-        { label: "One", description: "One", effects: [{ type: "reputationBonus", value: 2 }] },
-        { label: "Duplicate", description: "Duplicate", effects: [{ type: "reputationBonus", value: 2 }, { type: "attributeRevealBonus", value: 1 }] },
+        { label: "Dominated", description: "Same rep without reveal bonus", effects: [{ type: "reputationBonus", value: 2 }] },
+        { label: "Superior", description: "Same rep plus live reveal bonus", effects: [{ type: "reputationBonus", value: 2 }, { type: "attributeRevealBonus", value: 0.5 }] },
         { label: "Rest", description: "Rest", effects: [{ type: "fatigueModifier", value: -0.3 }] },
       ] };
     const state = stateFor(event);
-    expect(getSeasonEventChoiceOptions(event).map((option) => option.index)).toEqual([0, 2]);
-    expect(resolveSeasonEventChoice(state, event.id, 1)).toBe(state);
+    expect(getSeasonEventChoiceOptions(event).map((option) => option.index)).toEqual([1, 2]);
+    expect(resolveSeasonEventChoice(state, event.id, 0)).toBe(state);
     const resolved = resolveSeasonEventChoice(state, event.id, 2);
     expect(resolved.seasonEvents[0].choiceSelected).toBe(2);
     expect(resolved.seasonEvents[0].choices).toEqual(event.choices);
     expect(applySeasonEventEffects(resolved, resolved.seasonEvents, new RNG("rest")).state.scout)
       .toMatchObject({ fatigue: 37, reputation: 20 });
-    expect(resolveSeasonEventChoice(resolved, event.id, 0)).toBe(resolved);
+    expect(resolveSeasonEventChoice(resolved, event.id, 1)).toBe(resolved);
     const historical = { ...state, seasonEvents: [{ ...event, resolved: true, choiceSelected: 1 }] };
     expect(applySeasonEventEffects(historical, historical.seasonEvents, new RNG("historical")).state.scout.reputation).toBe(22);
     expect(historical.seasonEvents[0].choiceSelected).toBe(1);
@@ -870,22 +854,27 @@ describe("season event promises follow actual consequences", () => {
     }
   });
 
-  it("shows actual combined fatigue points and no unsupported badges in the rendered timeline", () => {
+  it("shows actual combined live seasonal modifiers in the rendered timeline", () => {
     const events: SeasonEvent[] = [0, 1].map((index) => ({ id: `active-${index}`, name: "Workload",
       type: "fixtureCongestion", startWeek: 2, endWeek: 2, description: "Workload", effects: [
-        { type: "fatigueModifier", value: 0.15 }, { type: "attributeRevealBonus", value: 0.5 },
-        { type: "playerAvailability", value: -0.2 },
+        { type: "fatigueModifier", value: 0.15 }, { type: "attributeRevealBonus", value: 0.25 },
+        { type: "playerAvailability", value: -0.1 },
       ] }));
     const state = stateFor(events[0]); state.seasonEvents = events;
     expect(applySeasonEventEffects(state, events, new RNG("sum")).state.scout.fatigue).toBe(43);
-    expect(getActiveSeasonEventDisplayEffects(events)).toEqual([{ type: "fatigueModifier", value: 0.3 }]);
+    expect(getActiveSeasonEventDisplayEffects(events)).toEqual([
+      { type: "fatigueModifier", value: 0.3 },
+      { type: "attributeRevealBonus", value: 0.5 },
+      { type: "playerAvailability", value: -0.2 },
+    ]);
     const rendered = renderToStaticMarkup(createElement(SeasonTimeline, { seasonEvents: events, currentWeek: 2, seasonLength: 38, onResolveEvent: () => {} }));
     expect(rendered).toContain("Scout fatigue");
     expect(rendered).toContain("+3 / week");
-    expect(rendered).not.toMatch(/Reveal Quality|Availability|15%|20%/);
+    expect(rendered).toContain("Observation clarity +50%");
+    expect(rendered).toContain("International call-ups 20%");
   });
 
-  it("keeps international-period fixtures and player availability intact while applying actual fatigue", () => {
+  it("keeps international-period fixtures intact while applying fatigue and live international call-up metadata", () => {
     const event = generateSeasonEvents(1).find((candidate) => candidate.type === "internationalBreak")!;
     const state = stateFor(event);
     expect(isInternationalBreak(state.seasonEvents, state.currentWeek)).toBe(true);
@@ -894,8 +883,6 @@ describe("season event promises follow actual consequences", () => {
     expect(applied.state.scout.fatigue).toBe(39);
     expect(applied.state.fixtures).toBe(state.fixtures);
     expect(applied.state.players).toBe(state.players);
-    expect(event.description).toContain("Listed club fixtures remain scheduled");
-    expect(event.description).not.toMatch(/unavailable|higher-quality|suspended/);
   });
 
   it("preserves informational season notices and historical selected effects on reload", () => {

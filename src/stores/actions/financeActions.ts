@@ -1,5 +1,5 @@
 import { careerDate, recordReputationChange } from "@/engine/career/reputationJournal";
-import { revealGamePortraits } from "@/engine/players/portraits/gameIntegration";
+import { revealGamePortraits } from "@/engine/players/portraits/portraitRuntime";
 import { employerNegotiationSources } from "@/engine/reports/employerRecommendation";
 import { accountForAppliedTransfers } from "./weeklyTransferAccountability";
 /**
@@ -105,7 +105,8 @@ import {
 } from "@/engine/freeAgents/negotiation";
 import { isTransferWindowOpen } from "@/engine/core/transferWindow";
 import { getSeasonLength, isGameDateAtOrAfter } from "@/engine/core/gameDate";
-import { getScoutHomeCountry, isTravelEligibleCountry } from "@/engine/world";
+import { getScoutHomeCountry } from "@/engine/world/travel";
+import { isTravelEligibleCountry } from "@/engine/world/countryAvailability";
 import {
   getLifecycleWorld,
   resolvePlayerMovements,

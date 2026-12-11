@@ -18,6 +18,7 @@ import { calculatePlayerWeeklyWage } from "@/engine/finance/wages";
 import { generatePlayer } from "@/engine/players/generation";
 import { getClubAbilityMidpoint } from "@/engine/players/clubAbility";
 import {
+  COMPETITIVE_KEEPER_FLOOR,
   COMPETITIVE_REGISTERED_FLOOR,
   listRegisteredAtClub,
 } from "@/engine/match/eligibleRoster";
@@ -36,8 +37,9 @@ const EMERGENCY_OUTFIELD_ORDER: readonly Position[] = [
 ];
 
 /**
- * After advanceWeek, ensure every funded club still has a competitive
- * registered XI and at least one registered keeper.
+ * After advanceWeek, ensure every club maintains a competitive senior XI
+ * (>=11 contracted seniors), at least two registered keepers, and at least one
+ * fit available goalkeeper.
  */
 export function repairCompetitiveRosterGaps(state: GameState, rng: RNG, openingWindow = false): GameState {
   if (!state.freeAgentPool) return state;
@@ -61,19 +63,31 @@ export function repairCompetitiveRosterGaps(state: GameState, rng: RNG, openingW
     emergency: boolean;
   }> = [];
 
+  const isPlayerAvailable = (player: Player): boolean =>
+    !player.injured
+    && (state.disciplinaryRecords?.[player.id]?.suspensionWeeksRemaining ?? 0) <= 0;
+
   const thinTargets = Object.values(state.clubs)
     .map((club) => {
       const remaining = listRegisteredAtClub(club, state.players);
+      const remainingKeepers = remaining.filter((player) => player.position === "GK");
       return {
         club,
         registered: remaining.length,
-        keepers: remaining.filter((player) => player.position === "GK").length,
+        seniors: club.playerIds.length,
+        keepers: remainingKeepers.length,
+        availableKeepers: remainingKeepers.filter(isPlayerAvailable).length,
       };
     })
     .filter((entry) =>
-      entry.registered < COMPETITIVE_REGISTERED_FLOOR || entry.keepers === 0 ||
-      (openingWindow && entry.registered < 30 && entry.registered - entry.keepers < COMPETITIVE_REGISTERED_FLOOR - 1))
-    .sort((left, right) => left.registered - right.registered
+      entry.registered < COMPETITIVE_REGISTERED_FLOOR
+      || entry.seniors < COMPETITIVE_REGISTERED_FLOOR
+      || entry.keepers < COMPETITIVE_KEEPER_FLOOR
+      || entry.availableKeepers < 1
+      || (openingWindow && entry.registered < 30 && entry.registered - entry.keepers < COMPETITIVE_REGISTERED_FLOOR - 1))
+    .sort((left, right) => left.availableKeepers - right.availableKeepers
+      || left.seniors - right.seniors
+      || left.registered - right.registered
       || left.keepers - right.keepers
       || left.club.id.localeCompare(right.club.id));
 
@@ -81,7 +95,9 @@ export function repairCompetitiveRosterGaps(state: GameState, rng: RNG, openingW
 
   for (const target of thinTargets) {
     let registered = target.registered;
+    let seniors = target.seniors;
     let keepers = target.keepers;
+    let availableKeepers = target.availableKeepers;
 
     const claimNext = (requireKeeper: boolean, emergency = true): boolean => {
       let chosenIndex = -1;
@@ -92,17 +108,19 @@ export function repairCompetitiveRosterGaps(state: GameState, rng: RNG, openingW
         if (agent.releasedFrom === target.club.id) continue;
         const player = state.players[agent.playerId];
         if (!player) continue;
-        if (!emergency && (player.clubId || player.contractClubId || player.onLoan || player.injured ||
-          (state.disciplinaryRecords?.[player.id]?.suspensionWeeksRemaining ?? 0) > 0 || player.age < 18)) continue;
+        if (player.clubId || player.contractClubId || player.onLoan || player.age < 18) continue;
+        if (!emergency && (player.injured ||
+          (state.disciplinaryRecords?.[player.id]?.suspensionWeeksRemaining ?? 0) > 0)) continue;
         if ((player.position === "GK") !== requireKeeper) continue;
+        if (requireKeeper && availableKeepers < 1 && !isPlayerAvailable(player)) continue;
         const entry = affordabilityContext[target.club.id];
         if (!entry) continue;
         const affordability = assessClubAffordabilityFromContext(entry, {
           upfrontCost: agent.signingBonusExpectation,
-          weeklyWageCommitment: emergency ? 0 : agent.wageExpectation,
+          weeklyWageCommitment: Math.max(100, agent.wageExpectation),
           contingentReserve: emergency ? 0 : getOutstandingLoanWages(entry.club),
         });
-        if (affordability.remainingBudgetAfterReserve < 0) continue;
+        if (!(emergency && agent.signingBonusExpectation === 0) && affordability.remainingBudgetAfterReserve < 0) continue;
         if (!emergency && (entry.club.budget <= 0 || !affordability.affordable)) continue;
         if (!requireKeeper) {
           const playerReputation = player.currentAbility / 2;
@@ -136,24 +154,31 @@ export function repairCompetitiveRosterGaps(state: GameState, rng: RNG, openingW
         entry.club = { ...entry.club, budget: entry.club.budget - agent.signingBonusExpectation };
       }
       registered += 1;
-      if (player.position === "GK") keepers += 1;
+      seniors += 1;
+      if (player.position === "GK") {
+        keepers += 1;
+        if (isPlayerAvailable(player)) availableKeepers += 1;
+      }
       return true;
     };
 
     const spawnEmergency = (requireKeeper: boolean): boolean => {
       const entry = affordabilityContext[target.club.id];
       if (!entry) return false;
+      const acuteEmergency = requireKeeper
+        ? (keepers < 1 || availableKeepers < 1)
+        : (seniors < COMPETITIVE_REGISTERED_FLOOR || registered < COMPETITIVE_REGISTERED_FLOOR);
       const affordability = assessClubAffordabilityFromContext(entry, {
         upfrontCost: 0,
         weeklyWageCommitment: 0,
       });
-      if (affordability.remainingBudgetAfterReserve < 0) return false;
+      if (!acuteEmergency && affordability.remainingBudgetAfterReserve < 0) return false;
 
       const midpoint = getClubAbilityMidpoint(target.club.reputation);
       const ability = Math.max(20, Math.round(midpoint * 0.75));
       const position: Position = requireKeeper
         ? "GK"
-        : EMERGENCY_OUTFIELD_ORDER[registered % EMERGENCY_OUTFIELD_ORDER.length]!;
+        : EMERGENCY_OUTFIELD_ORDER[seniors % EMERGENCY_OUTFIELD_ORDER.length]!;
       const nationality = state.leagues[target.club.leagueId]?.country ?? "English";
       const spawned = generatePlayer(rng, {
         position,
@@ -168,10 +193,12 @@ export function repairCompetitiveRosterGaps(state: GameState, rng: RNG, openingW
       spawned.clubId = "";
       spawned.contractClubId = undefined;
       spawned.contractExpiry = 0;
-      const wage = Math.max(
-        MIN_WAGE,
-        calculatePlayerWeeklyWage(spawned.currentAbility, target.club.reputation),
-      );
+      const wage = acuteEmergency && affordability.remainingBudgetAfterReserve < 0
+        ? MIN_WAGE
+        : Math.max(
+            MIN_WAGE,
+            calculatePlayerWeeklyWage(spawned.currentAbility, target.club.reputation),
+          );
       spawned.wage = wage;
       spawnedPlayers.push(spawned);
       claimedAgentIds.add(spawned.id);
@@ -180,20 +207,24 @@ export function repairCompetitiveRosterGaps(state: GameState, rng: RNG, openingW
         clubId: target.club.id,
         wage,
         signingBonus: 0,
-        contractLength: spawned.age >= 29 ? 2 : 3,
+        contractLength: acuteEmergency && requireKeeper && keepers >= COMPETITIVE_KEEPER_FLOOR ? 1 : (spawned.age >= 29 ? 2 : 3),
         emergency: true,
       });
       entry.currentWeeklyCommitment += wage;
       registered += 1;
-      if (position === "GK") keepers += 1;
+      seniors += 1;
+      if (position === "GK") {
+        keepers += 1;
+        availableKeepers += 1;
+      }
       return true;
     };
 
-    while (keepers === 0) {
+    while (keepers < COMPETITIVE_KEEPER_FLOOR || availableKeepers < 1) {
       if (claimNext(true)) continue;
       if (!spawnEmergency(true)) break;
     }
-    while (registered < COMPETITIVE_REGISTERED_FLOOR) {
+    while (registered < COMPETITIVE_REGISTERED_FLOOR || seniors < COMPETITIVE_REGISTERED_FLOOR) {
       if (claimNext(false)) continue;
       if (!spawnEmergency(false)) break;
     }

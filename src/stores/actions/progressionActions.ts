@@ -52,21 +52,25 @@ import {
 } from "@/engine/finance";
 import {
   bookTravel,
-  getTravelDuration,
+  getEmployerTravelBudget,
   getScoutHomeCountry as getScoutHome,
+  getTravelDuration,
+} from "@/engine/world/travel";
+import {
   isInternationalAssignmentEligibleCountry,
   isTravelEligibleCountry,
-  getRegionalTravelQuote,
+} from "@/engine/world/countryAvailability";
+import { getRegionalTravelQuote } from "@/engine/world/regionalPresence";
+import {
   createWorldConditionArcState,
   reconcileWorldConditionArcDecisions,
-} from "@/engine/world/index";
-import { getEmployerTravelBudget } from "@/engine/world/travel";
+} from "@/engine/world/worldConditionArcs";
 import { isBankruptcyRecoveryActive } from "@/engine/finance/distress";
 import {
   addActivity,
   canScheduleActivity,
 } from "@/engine/core/calendar";
-import { getSeasonLength } from "@/engine/core/gameLoop";
+import { getSeasonLength } from "@/engine/core/gameDate";
 import {
   resolveEventChoice,
   acknowledgeEvent,
@@ -154,6 +158,9 @@ export function applyConsequences(state: GameState, consequences: ChainConsequen
               updated.currentWeek,
               updated.currentSeason,
               "Narrative event financial consequence",
+              undefined,
+              undefined,
+              c.value >= 0 ? "bonus" : "operatingCost",
             ),
           };
         }

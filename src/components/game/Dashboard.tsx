@@ -485,7 +485,7 @@ export function Dashboard() {
         <div className="mb-4 md:mb-6 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <div className="flex items-center gap-3" data-tutorial-id="dashboard-club-header">
-              <ScoutAvatar avatarId={scout.avatarId ?? 1} size={48} />
+              <ScoutAvatar avatarId={scout.avatarId ?? 1} age={scout.age} size={48} />
               {scout.currentClubId && gameState.clubs[scout.currentClubId] && (
                 <ClubCrest
                   clubId={scout.currentClubId}

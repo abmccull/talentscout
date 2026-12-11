@@ -33,17 +33,19 @@ export function PillToggle({
 
 export function RadioGroup<T extends string>({
   name,
+  ariaLabel,
   options,
   value,
   onChange,
 }: {
   name: string;
+  ariaLabel?: string;
   options: { value: T; label: string }[];
   value: T;
   onChange: (value: T) => void;
 }) {
   return (
-    <div className="flex flex-wrap gap-2" role="radiogroup" aria-label={name}>
+    <div className="flex flex-wrap gap-2" role="radiogroup" aria-label={ariaLabel ?? name}>
       {options.map((option) => (
         <label
           key={option.value}

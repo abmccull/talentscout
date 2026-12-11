@@ -175,7 +175,7 @@ const AUTONOMOUS_CHOOSER_PROFILES: Record<
       "evidenceDepth",
       "relationshipCapital",
       "assignmentDelivery",
-      "balancedDesk",
+      "discoveryBreadth",
       "evidenceDepth",
     ],
     delegationRotation: [
@@ -262,6 +262,9 @@ export interface AutonomousCareerTelemetry {
   narrativeAcknowledgements: number;
   consequenceChoices: number;
   meaningfulDecisions: number;
+  employeesHired: number;
+  employeesDismissed: number;
+  officeUpgrades: number;
 }
 
 export interface AutonomousWorldHealthSnapshot {
@@ -370,6 +373,9 @@ function createTelemetry(
     narrativeAcknowledgements: 0,
     consequenceChoices: 0,
     meaningfulDecisions: 0,
+    employeesHired: 0,
+    employeesDismissed: 0,
+    officeUpgrades: 0,
   };
 }
 
@@ -781,7 +787,8 @@ function authorReports(telemetry: AutonomousCareerTelemetry): void {
   let state = store.gameState;
   if (!state) return;
 
-  const maxReportsThisWeek = state.scout.careerPathChosen ? 2 : 1;
+  const activeAgencyStaff = (state.finances?.employees ?? []).filter((emp) => !emp.onLeave).length;
+  const maxReportsThisWeek = state.scout.careerPathChosen ? 2 + Math.min(2, activeAgencyStaff) : 1;
   const ready = getReportCandidates(state);
   const due = retainerWorkByDeadline(state)[0]?.brief;
   if (due) {
@@ -789,7 +796,15 @@ function authorReports(telemetry: AutonomousCareerTelemetry): void {
     const inBrief = new Set(ready.filter(candidate => fitsRetainerBrief(current, candidate.playerId, due)).map(candidate => candidate.playerId));
     ready.sort((a, b) => Number(inBrief.has(b.playerId)) - Number(inBrief.has(a.playerId)));
   }
-  if (needsBroaderEmploymentPortfolio(state, telemetry.chooserProfile)) {
+  const clubScoutId = state.scout.id;
+  const clubSeason = state.currentSeason;
+  const needsClubFreshCases = state.scout.careerPath === "club"
+    && Object.values(state.reports).filter(
+      (report) => report.scoutId === clubScoutId
+        && report.submittedSeason === clubSeason
+        && (report.revision ?? 1) === 1,
+    ).length < 8;
+  if (needsBroaderEmploymentPortfolio(state, telemetry.chooserProfile) || needsClubFreshCases) {
     ready.sort((a, b) => Number(!!a.priorReport) - Number(!!b.priorReport));
   }
   const candidates = ready.slice(0, maxReportsThisWeek);
@@ -988,17 +1003,19 @@ function pitchForServiceableRetainer(telemetry: AutonomousCareerTelemetry): void
   const state = store.gameState;
   const finances = state?.finances;
   if (!state || !finances || !state.scout.careerPathChosen || state.scout.careerPath !== "independent"
-    || state.scout.careerTier !== 2 || (finances.pendingRetainerOffers?.length ?? 0)
-    || finances.retainerContracts.some(contract => contract.status !== "cancelled")
+    || state.scout.careerTier < 2 || (finances.pendingRetainerOffers?.length ?? 0)
     || isForcedRestRequired(state.scout.fatigue)
     || finances.balance < chooserProfile(telemetry.chooserProfile).highTierCourseReserve + CLIENT_PITCH_COST) return;
+  const activeRetainers = (finances.retainerContracts ?? []).filter(contract => contract.status !== "cancelled").length;
+  const desiredPitchRetainers = telemetry.chooserProfile === "aggressive" && state.scout.careerTier >= 3 ? 2 : 1;
+  if (activeRetainers >= desiredPitchRetainers) return;
   const date = { season: state.currentSeason, week: state.currentWeek };
   if (finances.clientPitchHistory?.some(pitch => !isGameDateAtOrAfter(date, pitch.eligibleAt))) return;
-  const contacts = Object.values(state.contacts);
-  const shareable = Object.values(state.reports).filter(report => report.scoutId === state.scout.id && !report.retainerDelivery
+  const contacts = Object.values(state.contacts ?? {});
+  const shareable = Object.values(state.reports ?? {}).filter(report => report.scoutId === state.scout.id && !report.retainerDelivery
     && !report.creditedClientClubId && !report.staffVacancySource && report.qualityScore >= 60);
   if (!shareable.length) return;
-  const clubs = Object.values(state.clubs).filter(club => !isClubBlacklisted(finances, club.id))
+  const clubs = Object.values(state.clubs ?? {}).filter(club => !isClubBlacklisted(finances, club.id))
     .map(club => ({ club, referral: contacts.some(contact => canIntroduceAtClub(contact, club, date)) }))
     .sort((a, b) => Number(b.referral) - Number(a.referral) || a.club.id.localeCompare(b.club.id));
   for (const { club, referral } of clubs) {
@@ -1024,23 +1041,34 @@ function resolveAgencyOffers(telemetry: AutonomousCareerTelemetry): void {
   const profile = chooserProfile(telemetry.chooserProfile);
 
   const finances = state.finances;
-  const activeRetainers = finances.retainerContracts.filter((contract) => contract.status !== "cancelled").length;
+  const liveRetainers = finances.retainerContracts.filter((contract) => contract.status !== "cancelled");
+  const activeRetainers = liveRetainers.length;
+  const activeStaff = (finances.employees ?? []).filter((emp) => !emp.onLeave).length;
   const profileCap = state.scout.careerTier >= 4 ? 3 : state.scout.careerTier >= 3 ? 2 : 1;
-  const maxRetainers = Math.max(1, profileCap + profile.retainerLimitOffset);
+  const effectiveOffset = profile.retainerLimitOffset > 0
+    ? (activeStaff >= 2 ? profile.retainerLimitOffset : 0)
+    : profile.retainerLimitOffset;
+  const maxRetainers = Math.max(1, Math.min(3, profileCap + effectiveOffset));
   let accepted = activeRetainers;
+  let committedMonthlyReports = liveRetainers.reduce((sum, c) => sum + c.requiredReportsPerMonth, 0);
+  const monthlyReportBudget = 8 + activeStaff * 3;
 
   const independent = state.scout.careerPathChosen === true && state.scout.careerPath === "independent";
   const offers = independent ? (finances.pendingRetainerOffers ?? []).map(contract => ({
     contract, ready: eligibleRetainerOfferReports(state, contract).length,
   })).sort((a, b) => b.ready - a.ready) : [];
   for (const { contract, ready } of offers) {
-    if (accepted < maxRetainers && ready > 0) {
+    const withinWorkload = telemetry.chooserProfile !== "aggressive"
+      || accepted === 0
+      || committedMonthlyReports + contract.requiredReportsPerMonth <= monthlyReportBudget;
+    if (accepted < maxRetainers && ready > 0 && withinWorkload) {
       store.acceptRetainerContract(contract);
       if (useGameStore.getState().gameState?.finances?.retainerContracts.some(current => current.id === contract.id)) {
         accepted += 1;
+        committedMonthlyReports += contract.requiredReportsPerMonth;
         recordMeaningfulDecision(telemetry, "acceptedRetainerOffers");
       }
-    } else if (accepted >= maxRetainers) {
+    } else if (accepted >= maxRetainers || !withinWorkload) {
       store.declineRetainerOffer(contract.id);
       if (!useGameStore.getState().gameState?.finances?.pendingRetainerOffers.some(offer => offer.id === contract.id)) {
         recordMeaningfulDecision(telemetry, "declinedRetainerOffers");
@@ -1365,6 +1393,12 @@ export function adviseAutonomousPlacementFamilies(state: GameState, profile: Aut
       return terms.domestic ? 2 : terms.support === "Family liaison requested" ? 1 : 0;
     };
     const preferred = [...offers].sort((a, b) => rank(b) - rank(a) || a.targetClubId.localeCompare(b.targetClubId))[0];
+    if (state.scout.careerPath === "independent" && preferred.offer.agencyTerms) {
+      const desiredTerms = profile === "aggressive" ? "upside" : "guaranteed";
+      if (preferred.offer.agencyTerms.selected !== desiredTerms) {
+        useGameStore.getState().chooseYouthAgencyTerms(preferred.id, desiredTerms);
+      }
+    }
     useGameStore.getState().adviseYouthPlacement(youthId, { kind: "recommend", offerId: preferred.id });
   }
 }
@@ -1456,6 +1490,109 @@ export async function driveAutonomousYouthCareerWeek(
   };
 }
 
+function investInAgencyGrowth(telemetry: AutonomousCareerTelemetry): void {
+  if (telemetry.chooserProfile !== "aggressive") return;
+  const store = useGameStore.getState();
+  const state = store.gameState;
+  const finances = state?.finances;
+  if (!state || !finances || !state.scout.careerPathChosen || state.scout.careerPath !== "independent"
+    || state.scout.careerTier < 3 || isForcedRestRequired(state.scout.fatigue)
+    || (finances.bankruptcyRecoveryCooldown ?? 0) > 0) return;
+
+  // Step 0: Review & sign off hired staff work products so they deliver retainer reports
+  // and do not accumulate review debt that degrades agencyHealth.
+  const pendingStaffWork = [...(finances.staffWorkProducts ?? [])]
+    .filter((item) => item.status === "awaitingReview")
+    .sort((a, b) => (b.qualityScore ?? 0) - (a.qualityScore ?? 0));
+  for (const product of pendingStaffWork) {
+    store.approveStaffWorkProduct(product.id);
+  }
+
+  const latestState = useGameStore.getState().gameState;
+  const latestFinances = latestState?.finances;
+  if (!latestState || !latestFinances) return;
+
+  const activeRetainers = latestFinances.retainerContracts.filter((c) => c.status === "active").length;
+
+  // Downside management: if aggressive payroll leverage pushes cash under £2,500,
+  // trim the highest-salary employee (and downsize an empty leased office) before insolvency.
+  if (latestFinances.balance < 2_500) {
+    if (latestFinances.employees.length > 0) {
+      const highestPaid = [...latestFinances.employees].sort((a, b) => b.salary - a.salary)[0];
+      if (highestPaid) {
+        const beforeCount = latestFinances.employees.length;
+        store.fireAgencyEmployee(highestPaid.id);
+        if ((useGameStore.getState().gameState?.finances?.employees.length ?? beforeCount) < beforeCount) {
+          telemetry.employeesDismissed += 1;
+        }
+        return;
+      }
+    } else if (latestFinances.office?.tier && latestFinances.office.tier !== "home") {
+      store.upgradeAgencyOffice("home");
+      return;
+    }
+  }
+
+  // Step 1: Upgrade office when cash cushion & recurring client base support lease rent
+  const officeTier = latestFinances.office?.tier ?? "home";
+  if ((officeTier === "home" || officeTier === "coworking")
+    && ((activeRetainers >= 1 && latestFinances.balance >= 9_000) || latestFinances.balance >= 20_000)) {
+    store.upgradeAgencyOffice("small");
+    if (useGameStore.getState().gameState?.finances?.office?.tier === "small") {
+      telemetry.officeUpgrades += 1;
+    }
+  } else if (officeTier === "small" && latestState.scout.careerTier >= 4
+    && latestFinances.employees.length >= 2 && activeRetainers >= 2 && latestFinances.balance >= 32_000) {
+    store.upgradeAgencyOffice("professional");
+    if (useGameStore.getState().gameState?.finances?.office?.tier === "professional") {
+      telemetry.officeUpgrades += 1;
+    }
+  }
+
+  // Step 2: Reinvest surplus into scouts & analysts backed by retainer revenue
+  const refreshed = useGameStore.getState().gameState;
+  const updatedFinances = refreshed?.finances;
+  if (!refreshed || !updatedFinances) return;
+  const currentActiveRetainers = updatedFinances.retainerContracts.filter((c) => c.status === "active").length;
+  const maxDesiredStaff = refreshed.scout.careerTier >= 4 ? 3 : 2;
+  const openSlots = (updatedFinances.office?.maxEmployees ?? 0) - updatedFinances.employees.length;
+  const requiredRetainers = updatedFinances.employees.length === 0 ? 1 : 2;
+  const hireCashThreshold = 13_000 + updatedFinances.employees.length * 9_000;
+  if (openSlots > 0 && updatedFinances.employees.length < maxDesiredStaff
+    && currentActiveRetainers >= requiredRetainers
+    && updatedFinances.balance >= hireCashThreshold) {
+    const beforeCount = updatedFinances.employees.length;
+    const hasAnalyst = updatedFinances.employees.some((emp) => emp.role === "analyst");
+    const desiredRole = updatedFinances.employees.length === 1 && !hasAnalyst ? "analyst" : "scout";
+    store.hireAgencyEmployee(desiredRole);
+    if ((useGameStore.getState().gameState?.finances?.employees.length ?? beforeCount) > beforeCount) {
+      telemetry.employeesHired += 1;
+    }
+  }
+
+  // Step 3: Put any idle agency staff to work in home territory or analysis
+  const staffed = useGameStore.getState().gameState;
+  if (!staffed?.finances) return;
+  const homeRegion = staffed.scout.homeCountry || "england";
+  for (const emp of staffed.finances.employees) {
+    if (emp.currentAssignment || emp.onLeave || emp.activeTraining) continue;
+    if (emp.role === "analyst") {
+      store.assignAgencyEmployee(emp.id, {
+        type: "analyzeReports",
+        assignedWeek: staffed.currentWeek,
+        assignedSeason: staffed.currentSeason,
+      });
+    } else if (emp.role === "scout" || emp.role === "mentee") {
+      store.assignAgencyEmployee(emp.id, {
+        type: "scoutRegion",
+        targetRegion: homeRegion,
+        assignedWeek: staffed.currentWeek,
+        assignedSeason: staffed.currentSeason,
+      });
+    }
+  }
+}
+
 export function stabilizeAutonomousCareerState(
   telemetry: AutonomousCareerTelemetry,
 ): void {
@@ -1463,6 +1600,7 @@ export function stabilizeAutonomousCareerState(
   resolveNarrativeAndConsequenceChoices(telemetry);
   authorReports(telemetry);
   chooseCareerPathIfReady(telemetry);
+  investInAgencyGrowth(telemetry);
   pitchForServiceableRetainer(telemetry);
   resolveAgencyOffers(telemetry);
   deliverDueRetainerReports(telemetry);
