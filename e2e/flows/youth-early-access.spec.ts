@@ -1,25 +1,7 @@
 import { saveFilmMark, finishFilmWatch, fileFilmReflection } from "../helpers/eyeTestWatch";
-import type { Page } from "@playwright/test";
 import type { GamePage } from "../fixtures";
 import { test, expect } from "../fixtures";
-import { SELECTORS } from "../helpers/selectors";
 import { dismissTutorials, navigateToGame } from "../helpers/state-injection";
-
-async function allocateYouthPoints(page: Page) {
-  const allocations: Record<string, number> = {
-    technicalEye: 2,
-    physicalAssessment: 1,
-    psychologicalRead: 1,
-    playerJudgment: 1,
-    potentialAssessment: 3,
-  };
-
-  for (const [skill, amount] of Object.entries(allocations)) {
-    for (let i = 0; i < amount; i++) {
-      await page.getByRole("button", { name: `Increase ${skill}` }).click();
-    }
-  }
-}
 
 async function startFreshYouthCareer(
   gamePage: GamePage,
@@ -29,28 +11,9 @@ async function startFreshYouthCareer(
   // Dismissing before the wizard marks this player as experienced and selects
   // a veteran prologue. Enter with the fresh profile; dismiss after creation.
   await navigateToGame(gamePage.page);
-  await gamePage.page.locator(SELECTORS.newGameButton).first().click();
-
-  await gamePage.page.locator(SELECTORS.firstNameInput).fill("Youth");
-  await gamePage.page.locator(SELECTORS.lastNameInput).fill(scoutLastName);
-  await gamePage.page.getByRole("button", { name: /^Continue$/ }).click();
-
-  await expect(
-    gamePage.page.getByText(/Assign all 8 bonus skill points to continue/i),
-  ).toBeVisible();
-  await expect(gamePage.page.getByRole("button", { name: /^Continue$/ })).toBeDisabled();
-
-  await allocateYouthPoints(gamePage.page);
-  await gamePage.page.getByRole("button", { name: /^Continue$/ }).click();
-
-  await expect(
-    gamePage.page.getByRole("heading", { name: "Build Your World" }),
-  ).toBeVisible();
-  await gamePage.page.getByRole("button", { name: /^Continue$/ }).click();
-  await expect(
-    gamePage.page.getByRole("heading", { name: /Review & Begin/i }),
-  ).toBeVisible();
-  await gamePage.page.getByRole("button", { name: /^Begin Career$/ }).click();
+  await gamePage.page.getByRole("button", { name: "Custom Setup", exact: true }).click();
+  await gamePage.page.getByRole("textbox", { name: "Scout Name" }).fill(`Youth ${scoutLastName}`);
+  await gamePage.page.getByRole("button", { name: /Follow the New Lead|Start My Career/i }).click();
 
   // Every new Youth EA career begins inside the authored discovery session.
   // Dismissing tutorial overlays must not skip that gameplay hook.
@@ -64,8 +27,8 @@ async function createListedFirstReport(gamePage: GamePage, scoutLastName: string
   // The authored opening owns the first watch; workspace navigation returns
   // after its observation, access decision, and initial assessment.
   await expect(page.locator('[data-tutorial-id="nav-calendar"]')).toHaveCount(0);
-  await page.getByRole("button", { name: "Watch the match", exact: true }).click();
-  await saveFilmMark(page, { interpretation: "noConclusion" });
+  await page.getByTestId("fieldwork-begin").click();
+  await saveFilmMark(page, { interpretation: "noConclusion", nextTest: "Check balance under pressure" });
   await finishFilmWatch(page, "confirm");
   await fileFilmReflection(page);
   await gamePage.waitForScreen("openingDiscovery");
@@ -188,7 +151,7 @@ test.describe("Youth Early Access", () => {
     ).toBeVisible();
     await expect(gamePage.page.getByTestId("fieldwork-reader")).toBeVisible();
     await expect(gamePage.page.getByRole("group", { name: "What are you here to learn?" })).toHaveCount(0);
-    await expect(gamePage.page.getByRole("button", { name: "Watch the match", exact: true })).toBeEnabled();
+    await expect(gamePage.page.getByRole("button", { name: /^Watch the match$/i })).toBeEnabled();
     await expect(gamePage.page.getByRole("dialog", { name: "Mentor: Take the first look" })).toHaveCount(0);
     await expect(gamePage.page.locator('[data-tutorial-id="nav-calendar"]')).toHaveCount(0);
     await expect(gamePage.page.getByRole("button", { name: "Open navigation menu" })).toHaveCount(0);

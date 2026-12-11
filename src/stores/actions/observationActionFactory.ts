@@ -1217,7 +1217,13 @@ export function createObservationActionFactory(get: GetState, set: SetState, run
 
     draftFieldReading: (factId:string,reading:import("@/engine/fieldwork/account").FieldReading) => {
       const {activeSession,gameState}=get();
-      if(!activeSession?.fieldAccount || activeSession.state!=="active" || !activeSession.eyeTestMarks?.some(m=>m.factId===factId && m.phaseIndex===activeSession.currentPhaseIndex)) return;
+      if(!activeSession?.fieldAccount || activeSession.state!=="active") return;
+      const currentWitnessed = activeSession.fieldAccount.witnessed.find(w=>w.phaseIndex===activeSession.currentPhaseIndex);
+      const validFact = Boolean(
+        activeSession.eyeTestMarks?.some(m=>m.factId===factId && m.phaseIndex===activeSession.currentPhaseIndex)
+        || currentWitnessed?.facts.some(f=>f.factId===factId && f.subject),
+      );
+      if(!validFact) return;
       if(typeof reading.note!=="string" || typeof reading.nextTest!=="string") return;
       commitSessionUpdate({...activeSession,fieldReadingDraft:{factId,reading:{...reading,note:reading.note.slice(0,500),nextTest:reading.nextTest.slice(0,300)}}},gameState);
     },

@@ -30,7 +30,7 @@ async function prepareObservedYouthPlayer(gamePage: GamePage) {
   ).toBe(true);
 
   await gamePage.openFirstYouthPlayerProfile();
-  await gamePage.page.getByRole("button", { name: "Write the report", exact: true }).click();
+  await gamePage.page.getByRole("button", { name: /^(File Report|Write the report)$/i }).click();
   await gamePage.waitForScreen("reportWriter");
 }
 
@@ -200,7 +200,7 @@ test.describe("Report Writing", () => {
     });
 
     await gamePage.waitForScreen("playerProfile");
-    await expect(gamePage.page.getByRole("button", { name: "Plan next observation", exact: true })).toBeEnabled();
+    await expect(gamePage.page.getByRole("button", { name: /^(Plan next observation|Plan Next Watch|Plan First Watch)$/i })).toBeEnabled();
     await gamePage.page.getByText("Player actions & contacts", { exact: true }).click();
     await expect(
       gamePage.page.getByRole("button", { name: "Build report evidence first" }),

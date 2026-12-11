@@ -275,6 +275,7 @@ export function MainMenu() {
         </div>
         <button
           type="button"
+          aria-label="Skip intro"
           onClick={() => setShowSplash(false)}
           className="atelier-pill absolute bottom-[calc(1.5rem+var(--safe-bottom,env(safe-area-inset-bottom)))] right-6 z-10 min-h-11 px-4 text-xs font-bold backdrop-blur-md transition hover:border-[var(--primary)]/50 hover:text-white"
         >
@@ -443,6 +444,23 @@ export function MainMenu() {
                     Load Saves
                   </Button>
                 </div>
+                <div className="flex items-center justify-center gap-4 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => openCareerSetup(true)}
+                    className="min-h-10 px-2 text-xs font-semibold text-[#c5d4c8] underline-offset-4 transition hover:text-white hover:underline"
+                  >
+                    Custom Setup
+                  </button>
+                  <span className="text-white/20" aria-hidden="true">·</span>
+                  <button
+                    type="button"
+                    onClick={() => setScreen("futureRoadmap")}
+                    className="min-h-10 px-2 text-xs font-semibold text-[#c5d4c8] underline-offset-4 transition hover:text-white hover:underline"
+                  >
+                    What&apos;s Coming
+                  </button>
+                </div>
               </>
             ) : (
               <>
@@ -462,6 +480,14 @@ export function MainMenu() {
                     className="min-h-10 px-2 text-xs font-semibold text-[#c5d4c8] underline-offset-4 transition hover:text-white hover:underline"
                   >
                     Custom Setup
+                  </button>
+                  <span className="text-white/20" aria-hidden="true">·</span>
+                  <button
+                    type="button"
+                    onClick={() => setScreen("futureRoadmap")}
+                    className="min-h-10 px-2 text-xs font-semibold text-[#c5d4c8] underline-offset-4 transition hover:text-white hover:underline"
+                  >
+                    What&apos;s Coming
                   </button>
                   {hasSaveEntries && (
                     <>

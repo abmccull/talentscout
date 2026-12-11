@@ -179,9 +179,9 @@ export const NETWORK_SELECTORS = {
 
 export const SELECTORS = {
   // Main Menu
-  newGameButton: 'button:has-text("New Game"), button:has-text("Start Youth Scout Career")',
+  newGameButton: 'button:has-text("Start Career"), button:has-text("New Career"), button:has-text("New Game"), button:has-text("Start Youth Scout Career")',
   continueButton: 'button:has-text("Continue")',
-  loadGameButton: 'button:has-text("Load Career")',
+  loadGameButton: 'button:has-text("Load Career"), button:has-text("Load Saves")',
 
   // New Game Wizard
   wizardContinueButton: 'button:has-text("Continue")',

@@ -101,9 +101,9 @@ test.describe("Workspace semantic quality", () => {
     const workspaces = [
       {
         screen: "dashboard",
-        headingName: /^The scouting desk$/i,
-        primaryObject: () => gamePage.page.getByRole("region", { name: "Active case", exact: true }),
-        action: () => gamePage.page.getByRole("region", { name: "Active case", exact: true }).getByRole("button", { name: "Open planner", exact: true }),
+        headingName: /^(The scouting desk|Test Scout)$/i,
+        primaryObject: () => gamePage.page.getByRole("region", { name: /^Active case$/i }),
+        action: () => gamePage.page.getByRole("region", { name: /^Active case$/i }).getByRole("button", { name: "Open planner", exact: true }),
       },
       {
         screen: "calendar",

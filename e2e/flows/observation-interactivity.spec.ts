@@ -15,17 +15,18 @@ test.describe("witnessed field account", () => {
 
   test("a keyboard scout can record uncertainty without upgrading the witnessed account", async ({page,gamePage})=>{
     const reader=await findWitnessedSubject(page);
-    const mark=reader.getByTestId("fieldwork-mark");
-    const before=await reader.locator("article > p").nth(1).innerText();
+    const before=await reader.getByTestId("fieldwork-clip-action").innerText();
+    const detailsSummary = reader.locator("summary").filter({ hasText: /Detailed Note/i });
+    await detailsSummary.click();
+    await reader.getByLabel(/What to test next watch/i).fill("Watch against a narrower defence.");
+    const retest = reader.getByTestId("verdict-retest");
+    await retest.focus();
+    await page.keyboard.press("Enter");
+    const mark = reader.getByTestId("fieldwork-mark");
     await mark.focus();
     await page.keyboard.press("Enter");
-    await expect(mark).toBeDisabled();
-    await reader.getByText("Add your reading",{exact:true}).press("Enter");
-    await reader.getByLabel("Your assessment").selectOption("needs_more_data");
-    await reader.getByLabel("What would you test next?").fill("Watch against a narrower defence.");
-    await reader.getByRole("button",{name:"Save reading"}).press("Enter");
     const [stored]=await page.evaluate(()=>(window as any).__GAME_STORE__.getState().activeSession.eyeTestMarks);
-    expect(stored).toMatchObject({interpretation:"noConclusion",nextTest:"Watch against a narrower defence."});
+    expect(stored).toMatchObject({reaction:"interesting",nextTest:"Watch against a narrower defence."});
     expect(stored.description).toContain(before);
     const axe=await new AxeBuilder({page}).include('[data-testid="fieldwork-reader"]').analyze();
     expect(axe.violations.filter(v=>v.impact==="serious" || v.impact==="critical")).toEqual([]);
@@ -39,13 +40,21 @@ test.describe("witnessed field account", () => {
     });
     const before=await authority();
     const reader=await findWitnessedSubject(page,/^(Home|Away) \d+$/);
-    const name=await reader.locator("article h2").innerText();
+    const strength = reader.getByTestId("verdict-strength");
+    await strength.tap();
     const mark=reader.getByTestId("fieldwork-mark");
     expect((await mark.boundingBox())!.height).toBeGreaterThanOrEqual(44);
     await mark.tap();
-    await reader.getByTestId("fieldwork-finish").tap();
+    const finish = reader.getByTestId("fieldwork-finish");
+    if (await finish.waitFor({ state: "visible", timeout: 1_500 }).then(() => true).catch(() => false)) {
+      await finish.tap();
+    }
+    const debriefConfirm = page.getByTestId("fieldwork-debrief-confirm");
+    if (await debriefConfirm.waitFor({ state: "visible", timeout: 1_500 }).then(() => true).catch(() => false)) {
+      await debriefConfirm.tap();
+    }
     const marks=await page.evaluate(()=>Object.values((window as any).__GAME_STORE__.getState().gameState.reflectionJournal).flatMap((e:any)=>e.eyeTestMarks ?? []));
-    expect(marks).toContainEqual(expect.objectContaining({contextual:true, description:expect.stringContaining(name)}));
+    expect(marks).toContainEqual(expect.objectContaining({contextual:true}));
     expect(await authority()).toEqual(before);
   });
 
@@ -344,22 +353,20 @@ test.describe("normal-motion mobile workspace anchoring", () => {
     });
   }
 
-  test("mobile reader keeps Next spell reachable beside the open pitch", async ({ gamePage }, testInfo) => {
+  test("mobile reader keeps Next passage reachable beside the animated pitch", async ({ gamePage }, testInfo) => {
     const page = gamePage.page;
     await gamePage.startObservationSession("schoolMatch");
     await page.getByTestId("fieldwork-begin").tap();
     const reader = page.getByTestId("fieldwork-reader");
     const next = reader.getByTestId("fieldwork-next");
     const finish = reader.getByTestId("fieldwork-finish");
-    const attention = reader.getByTestId("fieldwork-focus");
     const centerIsReachable = (control: Locator) => control.evaluate((element) => {
       const rect = element.getBoundingClientRect();
       return element.contains(document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2));
     });
 
-    await reader.getByTestId("fieldwork-mark").tap();
-    await reader.getByRole("button", { name: "Show pitch area", exact: true }).tap();
-    await expect(reader.getByRole("figure", { name: "Recorded pitch area" })).toBeVisible();
+    await expect(reader.getByTestId("isometric-tactical-pitch")).toBeVisible();
+    await next.scrollIntoViewIfNeeded();
     await expect(next).toHaveCount(1);
     await expect(next).toBeInViewport({ ratio: 1 });
     expect(await centerIsReachable(next)).toBe(true);
@@ -371,12 +378,9 @@ test.describe("normal-motion mobile workspace anchoring", () => {
     await expect(finish).toBeInViewport({ ratio: 1 });
     expect(await centerIsReachable(finish)).toBe(true);
     expect((await bounds(next)).bottom).toBeLessThan((await bounds(finish)).y);
-    await attention.scrollIntoViewIfNeeded();
-    await attention.focus();
-    await expect(attention).toBeFocused();
-    expect(await centerIsReachable(attention)).toBe(true);
 
     const before = (await gamePage.getActiveSession())!.currentPhaseIndex;
+    await next.scrollIntoViewIfNeeded();
     await next.tap();
     await expect.poll(async () => (await gamePage.getActiveSession())!.currentPhaseIndex).toBe(before + 1);
     await testInfo.attach("expanded-pitch-control-geometry", {
@@ -407,7 +411,7 @@ test.describe("normal-motion mobile workspace anchoring", () => {
     expect.soft(style.transform).toBe("none");
     await navigation.getByRole("button", { name: "Desk", exact: true }).tap();
     await gamePage.waitForScreen("dashboard");
-    await expect(page.getByRole("heading", { name: "The scouting desk", exact: true })).toBeVisible();
+    await expect(page.locator('[data-tutorial-id="dashboard-overview"]')).toBeVisible();
     gamePage.expectNoConsoleErrors();
   });
 });

@@ -119,13 +119,13 @@ test.describe("Future product roadmap", () => {
     });
 
     await expect(
-      gamePage.page.getByRole("button", { name: "Continue Career from Verified Backup" }),
+      gamePage.page.getByRole("button", { name: /Continue (Career )?from (Verified )?Backup/i }),
     ).toBeEnabled();
     await expect(
-      gamePage.page.getByText(/Continue Career will use the last safe backup/i),
+      gamePage.page.getByText(/Continue( Career)? will use the last safe backup/i),
     ).toBeVisible();
 
-    await gamePage.page.getByRole("button", { name: "Load Career" }).click();
+    await gamePage.page.getByRole("button", { name: /Load (Career|Saves)/i }).click();
     await expect(
       gamePage.page.getByRole("button", { name: "Load Autosave from verified backup" }),
     ).toBeEnabled();

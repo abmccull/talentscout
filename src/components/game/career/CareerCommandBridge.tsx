@@ -52,8 +52,8 @@ export function CareerCommandBridge({
           <h1 id="career-command-bridge-title" className="mt-0.5 text-2xl font-extrabold tracking-tight text-white sm:text-3xl">
             {scoutName}
           </h1>
-          <p className="mt-0.5 text-sm font-semibold text-[#f0d39a]" data-testid="career-role-title">
-            {viewModel.roleTitle} · {viewModel.roleBase}
+          <p className="mt-0.5 text-sm font-semibold text-[#f0d39a]">
+            <span data-testid="career-role-title">{viewModel.roleTitle}</span> · {viewModel.roleBase}
           </p>
           <div className="mt-2 flex flex-wrap gap-1.5">
             <span className="atelier-pill px-2.5 py-0.5 text-[11px] font-bold text-white tabular-nums">

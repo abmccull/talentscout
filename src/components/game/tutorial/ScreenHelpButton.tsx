@@ -50,7 +50,7 @@ export function ScreenHelpButton({ placement = "sidebar" }: ScreenHelpButtonProp
       aria-label={`Ask ${mentorName} for help`}
       title={`Ask ${mentorName}`}
       className={isMobileHeader
-        ? "flex size-[44px] shrink-0 items-center justify-center rounded-lg text-zinc-300 transition hover:bg-white/5 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-400 md:hidden"
+        ? "atelier-glass-icon flex size-[42px] shrink-0 items-center justify-center text-[#d2dfd5] transition hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--primary)] md:hidden"
         : "hidden min-h-11 w-full items-center gap-3 rounded-lg px-3 text-sm text-zinc-300 transition hover:bg-white/5 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-[color:var(--ring)] md:flex"}
     >
       <span className="text-base font-semibold" aria-hidden="true">?</span>

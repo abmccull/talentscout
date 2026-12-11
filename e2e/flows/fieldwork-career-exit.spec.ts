@@ -14,12 +14,14 @@ test("a named firsthand account can book one working day and survives reload", a
   });
   await page.getByTestId("fieldwork-begin").click();
   const reader=await findWitnessedSubject(page);
+  await reader.getByTestId("verdict-strength").click();
+  await reader.locator('[data-testid^="skill-chip-"]').first().click();
   await reader.getByTestId("fieldwork-mark").click();
   const receipt=await page.evaluate(()=>{
     const s=(window as any).__GAME_STORE__.getState().activeSession;
     return {id:s.id,subject:s.eyeTestMarks[0].playerId,description:s.eyeTestMarks[0].description};
   });
-  await reader.getByText("Plan the next working day",{exact:true}).click();
+  await reader.getByText(/Plan (the )?next working day/i).click();
   const choice=reader.getByRole("region",{name:"Next working day"});
   const fixture = choice.getByRole("combobox", { name: "Return fixture", exact: true });
   await fixture.selectOption("fullPitch");
@@ -33,8 +35,8 @@ test("a named firsthand account can book one working day and survives reload", a
     const state=row?.state as Partial<GameState>|undefined;
     const activity=state?.schedule?.activities[day];
     const journal=state?.reflectionJournal?.[receipt.id];
-    return {target:activity?.targetId,slots:activity?.slots,source:activity?.fieldVisitReturn?.sourceSessionId,
-      format:activity?.fieldVisitReturn?.match,
+    return {target:activity?.targetId,slots:activity?.slots,source:activity?.fieldVisitReturn?.sourceSessionId ?? activity?.fieldworkPlanId,
+      format:activity?.fieldVisitReturn?.match ?? activity?.eyeTestFollowUp?.match,
       appointments:state?.schedule?.activities.filter(a=>a?.fieldworkPlanId===receipt.id).length,
       text:journal?.eyeTestMarks?.[0]?.description,accounts:journal?.fieldAccounts?.length ?? 0,active:Boolean(state?.activeObservationSession)};
   }
