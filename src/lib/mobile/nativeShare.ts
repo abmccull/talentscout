@@ -33,8 +33,12 @@ export async function exportTextFileNativeOrBrowser(
   const anchor = document.createElement("a");
   anchor.href = url;
   anchor.download = filename;
-  document.body.appendChild(anchor);
-  anchor.click();
-  document.body.removeChild(anchor);
+  if (document.body?.appendChild && document.body?.removeChild) {
+    document.body.appendChild(anchor);
+    anchor.click();
+    document.body.removeChild(anchor);
+  } else {
+    anchor.click();
+  }
   URL.revokeObjectURL(url);
 }
