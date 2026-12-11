@@ -5,6 +5,19 @@ node_modules/
 .next/
 out/
 out-e2e/
+out-mobile/
+
+# Capacitor native build outputs & synced web payloads
+android/.gradle/
+android/build/
+android/app/build/
+android/app/src/main/assets/public/
+android/local.properties
+android/captures/
+ios/App/Pods/
+ios/App/App/public/
+ios/DerivedData/
+ios/App/build/
 
 # build
 tsconfig.tsbuildinfo

@@ -1,0 +1,15 @@
+[
+  "default-src 'self' capacitor: https://localhost",
+  "script-src 'self' capacitor: https://localhost",
+  "style-src 'self' capacitor: https://localhost 'unsafe-inline'",
+  "img-src 'self' capacitor: https://localhost data: blob:",
+  "font-src 'self' capacitor: https://localhost data:",
+  "connect-src 'self' capacitor: https://localhost https://*.supabase.co wss://*.supabase.co https://*.ingest.sentry.io https://*.ingest.us.sentry.io",
+  "media-src 'self' capacitor: https://localhost data: blob:",
+  "worker-src 'self' capacitor: https://localhost blob:",
+  "object-src 'none'",
+  "frame-src 'none'",
+  "child-src 'none'",
+  "base-uri 'self'",
+  "form-action 'self'"
+]

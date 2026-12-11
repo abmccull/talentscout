@@ -13,6 +13,14 @@
     "clean:build": "node scripts/clean-build-output.mjs",
     "build": "node scripts/build-production.mjs",
     "test:bundle-budget": "node scripts/assert-shipping-bundle-budget.mjs",
+    "build:mobile": "node scripts/build-mobile.mjs",
+    "test:mobile-bundle-budget": "node scripts/assert-mobile-bundle-budget.mjs",
+    "mobile:assets": "node scripts/generate-mobile-brand-assets.mjs",
+    "mobile:sync": "npx cap sync",
+    "mobile:sync:ios": "npx cap sync ios",
+    "mobile:sync:android": "npx cap sync android",
+    "mobile:android:debug": "npm run build:mobile && npx cap sync android && ./android/gradlew -p android assembleDebug",
+    "mobile:android:bundle": "npm run build:mobile && npx cap sync android && ./android/gradlew -p android bundleRelease",
     "build:e2e": "node scripts/build-e2e.mjs",
     "start": "node scripts/serve-static.mjs --dir out",
     "lint": "next lint",
@@ -59,6 +67,15 @@
     "test:e2e:soak": "playwright test e2e/regression/long-career-invariants.spec.ts --workers=1"
   },
   "dependencies": {
+    "@capacitor/app": "^8.1.2",
+    "@capacitor/core": "^8.6.3",
+    "@capacitor/filesystem": "^8.1.6",
+    "@capacitor/haptics": "^8.0.2",
+    "@capacitor/keyboard": "^8.0.6",
+    "@capacitor/preferences": "^8.0.1",
+    "@capacitor/share": "^8.0.3",
+    "@capacitor/splash-screen": "^8.0.2",
+    "@capacitor/status-bar": "^8.0.4",
     "@sentry/nextjs": "^11.20.0",
     "@supabase/supabase-js": "^2.97.0",
     "class-variance-authority": "^0.7.1",
@@ -78,6 +95,9 @@
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.12.1",
+    "@capacitor/android": "^8.6.3",
+    "@capacitor/cli": "^8.6.3",
+    "@capacitor/ios": "^8.6.3",
     "@electron/notarize": "^3.1.1",
     "@playwright/test": "^1.58.2",
     "@tailwindcss/postcss": "^4",
@@ -110,6 +130,9 @@
     },
     "app-builder-lib": {
       "minimatch": "11.0.10",
+      "tar": "8.1.3"
+    },
+    "@capacitor/cli": {
       "tar": "8.1.3"
     },
     "brace-expansion": "5.0.13",
