@@ -572,7 +572,7 @@ export function GameLayout({
       </a>
 
       {watchChrome && (
-        <header className="fixed inset-x-0 top-0 z-30 flex h-12 items-center justify-center border-b border-white/10 bg-[#0b0e12]/90 px-3 backdrop-blur">
+        <header className="fixed inset-x-0 top-0 z-30 flex min-h-[calc(3rem+var(--safe-top,env(safe-area-inset-top)))] items-center justify-center border-b border-white/10 bg-[#0b0e12]/90 px-3 pt-[var(--safe-top,env(safe-area-inset-top))] backdrop-blur">
           <p className="text-sm font-semibold text-white">Watch</p>
           <p className="ml-3 text-xs font-medium uppercase tracking-[0.16em] text-[color:var(--muted-foreground)]">
             Week {currentWeek} · Season {currentSeason}
@@ -583,7 +583,7 @@ export function GameLayout({
 
       {!watchChrome && (
       <>
-      <header className="sticky top-0 z-30 grid min-h-[56px] w-full shrink-0 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-1 border-b border-white/10 bg-[#0b0e12]/95 px-2 py-1 backdrop-blur md:hidden">
+      <header className="sticky top-0 z-30 grid min-h-[calc(56px+var(--safe-top,env(safe-area-inset-top)))] w-full shrink-0 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-1 border-b border-white/10 bg-[#0b0e12]/95 px-2 pb-1 pt-[calc(0.25rem+var(--safe-top,env(safe-area-inset-top)))] backdrop-blur md:hidden">
         <div className="flex items-center">
           <button
             ref={menuButtonRef}
@@ -818,7 +818,10 @@ export function GameLayout({
 
       {/* Main Content — extra top padding on mobile for hamburger button */}
       {useYouthEarlyAccessNav && (
-        <div className="fixed inset-x-0 bottom-0 z-30 border-t border-white/10 bg-[#0b0e12]/98 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden">
+        <div
+          data-mobile-bottom-nav="true"
+          className="fixed inset-x-0 bottom-0 z-30 border-t border-white/10 bg-[#0b0e12]/98 pb-[var(--safe-bottom,env(safe-area-inset-bottom))] backdrop-blur md:hidden"
+        >
           <nav
             ref={mobileNavRef}
             aria-label="Youth Scout workspace"
@@ -864,8 +867,8 @@ export function GameLayout({
         tabIndex={-1}
         className={`relative min-w-0 flex-1 overflow-x-clip lg:overflow-auto bg-[var(--background)] focus:outline-none ${
           watchChrome
-            ? "pt-12"
-            : `game-mobile-safe-scroll ${useYouthEarlyAccessNav ? "pb-[var(--game-mobile-nav-clearance,calc(76px+env(safe-area-inset-bottom)))] md:pb-0" : ""}`
+            ? "pt-[calc(3rem+var(--safe-top,env(safe-area-inset-top)))]"
+            : `game-mobile-safe-scroll ${useYouthEarlyAccessNav ? "pb-[var(--game-mobile-nav-clearance,calc(76px+var(--safe-bottom,env(safe-area-inset-bottom))))] md:pb-0" : ""}`
         }`}
       >
         {!watchChrome && hasActiveWeekSimulation && currentScreen !== "weekSimulation" && (

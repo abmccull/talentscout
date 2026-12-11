@@ -291,11 +291,69 @@ export class AudioEngine {
     this.ambienceId = ambienceId;
   }
 
+  private backgroundSuspended = false;
+  private resumeMusicAfterBackground = false;
+  private resumeAmbienceAfterBackground = false;
+
+  /**
+   * Immediately pause looping channels when the native mobile app enters the
+   * background or is interrupted by a phone call, without modifying saved volume.
+   */
+  pauseForBackground(): void {
+    if (!this.isBrowserEnv() || this.backgroundSuspended) return;
+    this.backgroundSuspended = true;
+    this.resumeMusicAfterBackground = Boolean(this.currentMusic?.playing());
+    this.resumeAmbienceAfterBackground = Boolean(this.currentAmbience?.playing());
+    if (this.currentMusic?.playing()) {
+      this.currentMusic.pause();
+    }
+    if (this.currentAmbience?.playing()) {
+      this.currentAmbience.pause();
+    }
+    for (const [howl, timer] of this.scheduledStops.entries()) {
+      clearTimeout(timer);
+      this.scheduledStops.delete(howl);
+      howl.stop();
+    }
+  }
+
+  /**
+   * Resume WebAudio context and any looping channels that were active prior to
+   * background suspension or an iOS audio interruption.
+   */
+  resumeFromBackground(): void {
+    if (!this.isBrowserEnv()) return;
+    void import("howler")
+      .then(({ Howler }) => {
+        const ctx = Howler.ctx;
+        if (ctx && ctx.state !== "running") {
+          void ctx.resume().catch(() => {});
+        }
+      })
+      .catch(() => {});
+
+    if (!this.backgroundSuspended) return;
+    this.backgroundSuspended = false;
+    if (this.resumeMusicAfterBackground && this.currentMusic && !this.volumes.muted) {
+      if (this.currentMusic.state() === "unloaded") this.currentMusic.load();
+      this.currentMusic.volume(this.effectiveVolume("music"));
+      if (!this.currentMusic.playing()) this.currentMusic.play();
+    }
+    if (this.resumeAmbienceAfterBackground && this.currentAmbience && !this.volumes.muted) {
+      if (this.currentAmbience.state() === "unloaded") this.currentAmbience.load();
+      this.currentAmbience.volume(this.effectiveVolume("ambience"));
+      if (!this.currentAmbience.playing()) this.currentAmbience.play();
+    }
+    this.resumeMusicAfterBackground = false;
+    this.resumeAmbienceAfterBackground = false;
+  }
+
   stopMusic(): void {
     if (!this.isBrowserEnv()) return;
     this.pendingMusicId = null;
+    this.resumeMusicAfterBackground = false;
     if (this.currentMusic) {
-      this.fadeOut(this.currentMusic);
+      this.fadeOut(this.currentMusic, CROSSFADE_DURATION_MS, true);
       this.currentMusic = null;
       this.musicId = null;
       this.currentMusicSrc = null;
@@ -305,8 +363,9 @@ export class AudioEngine {
   stopAmbience(): void {
     if (!this.isBrowserEnv()) return;
     this.pendingAmbienceId = null;
+    this.resumeAmbienceAfterBackground = false;
     if (this.currentAmbience) {
-      this.fadeOut(this.currentAmbience);
+      this.fadeOut(this.currentAmbience, CROSSFADE_DURATION_MS, false);
       this.currentAmbience = null;
       this.ambienceId = null;
     }
@@ -381,11 +440,14 @@ export class AudioEngine {
 
     if (fromHowl && fromHowl !== toHowl) {
       fromHowl.fade(fromHowl.volume(), 0, durationMs);
-      this.scheduleStop(fromHowl, durationMs);
+      this.scheduleStop(fromHowl, durationMs, channel === "music");
     }
 
     // Start new track at 0 and fade in to target volume.
     this.cancelScheduledStop(toHowl);
+    if (typeof toHowl.state === "function" && toHowl.state() === "unloaded") {
+      toHowl.load();
+    }
     toHowl.volume(0);
     if (!toHowl.playing()) {
       toHowl.play();
@@ -395,16 +457,27 @@ export class AudioEngine {
 
   // ── Private helpers ────────────────────────────────────────────────────────
 
-  private fadeOut(howl: HowlType, durationMs = CROSSFADE_DURATION_MS): void {
+  private fadeOut(
+    howl: HowlType,
+    durationMs = CROSSFADE_DURATION_MS,
+    unloadAfterStop = false,
+  ): void {
     howl.fade(howl.volume(), 0, durationMs);
-    this.scheduleStop(howl, durationMs);
+    this.scheduleStop(howl, durationMs, unloadAfterStop);
   }
 
-  private scheduleStop(howl: HowlType, durationMs: number): void {
+  private scheduleStop(
+    howl: HowlType,
+    durationMs: number,
+    unloadAfterStop = false,
+  ): void {
     this.cancelScheduledStop(howl);
     const timer = setTimeout(() => {
       this.scheduledStops.delete(howl);
       howl.stop();
+      if (unloadAfterStop && typeof howl.unload === "function") {
+        howl.unload();
+      }
     }, durationMs);
     this.scheduledStops.set(howl, timer);
   }

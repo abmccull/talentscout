@@ -33,6 +33,10 @@
   --signal-warn: #ddb777;
   --signal-danger: #e49a8e;
   --signal-general: #b4bbb2;
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
 }
 
 /* Shared football editorial vocabulary. Layout, rather than nested cards,
@@ -62,8 +66,37 @@
 
 @media (max-width: 639px) {
   .game-workspace { padding-top: .75rem; }
+}
+
+/* Universal phone + tablet touch ergonomics: enforce 44x44px hit targets on
+   narrow screens and coarse-pointer tablets (iPad, Android tablets), and keep
+   form controls >= 16px on coarse pointers so iOS WKWebView never auto-zooms. */
+@media (max-width: 639px), (pointer: coarse) {
   #game-main :where(button, [role="button"]) { min-height: 2.75rem; min-width: 2.75rem; }
   .game-workspace :where(select, input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="hidden"])) { min-height: 2.75rem; }
+}
+
+@media (pointer: coarse) {
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="hidden"]),
+  textarea,
+  select {
+    font-size: max(16px, 1rem);
+  }
+}
+
+html[data-mobile-native="true"],
+html[data-mobile-native="true"] body {
+  overscroll-behavior: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+html[data-mobile-native="true"] :where(button, [role="button"], nav, header) {
+  -webkit-touch-callout: none;
+  user-select: none;
+}
+
+html[data-mobile-keyboard="open"] [data-mobile-bottom-nav="true"] {
+  display: none;
 }
 
 .text-eyebrow {
@@ -115,16 +148,16 @@ body {
 }
 
 /* Keep focused controls and the end of scrollable gameplay clear of the
-   fixed mobile workspace navigation, including iOS safe-area insets. */
+   fixed mobile workspace navigation, including iOS/Android safe-area insets. */
 .game-mobile-safe-scroll {
-  scroll-padding-top: 4rem;
-  scroll-padding-bottom: var(--game-mobile-nav-clearance, calc(5rem + env(safe-area-inset-bottom)));
+  scroll-padding-top: calc(4rem + var(--safe-top));
+  scroll-padding-bottom: var(--game-mobile-nav-clearance, calc(5rem + var(--safe-bottom)));
 }
 
 @media (min-width: 768px) {
   .game-mobile-safe-scroll {
-    scroll-padding-top: 1rem;
-    scroll-padding-bottom: 1rem;
+    scroll-padding-top: calc(1rem + var(--safe-top));
+    scroll-padding-bottom: calc(1rem + var(--safe-bottom));
   }
 }
 

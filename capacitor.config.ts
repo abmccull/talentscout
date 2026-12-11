@@ -1,4 +1,5 @@
 import type { CapacitorConfig } from "@capacitor/cli";
+import { KeyboardResize } from "@capacitor/keyboard";
 
 const config: CapacitorConfig = {
   appId: "game.talentscout.app",
@@ -32,7 +33,7 @@ const config: CapacitorConfig = {
       splashImmersive: false,
     },
     Keyboard: {
-      resize: "body",
+      resize: KeyboardResize.Body,
       resizeOnFullScreen: true,
     },
     StatusBar: {

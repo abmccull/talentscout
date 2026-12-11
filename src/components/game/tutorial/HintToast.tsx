@@ -70,7 +70,7 @@ export function HintToast() {
 
   return (
     <div
-      className="pointer-events-none fixed bottom-4 left-4 z-60 w-full max-w-[360px]"
+      className="pointer-events-none fixed inset-x-3 bottom-[var(--game-mobile-nav-clearance,calc(5rem+var(--safe-bottom,env(safe-area-inset-bottom))))] z-60 md:inset-x-auto md:bottom-4 md:left-4 md:w-full md:max-w-[360px]"
       aria-live="polite"
       aria-atomic="true"
     >

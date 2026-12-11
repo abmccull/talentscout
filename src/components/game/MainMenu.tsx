@@ -287,7 +287,7 @@ export function MainMenu() {
   const conflictCopy = saveConflict && saveConflictCopy(saveConflict.conflict, getSaveSourceLabel(saveConflict.conflict.cloud.source));
 
   return (
-    <main className="relative isolate flex min-h-dvh flex-col items-start justify-center bg-[var(--background)] px-6 py-10 sm:px-12 lg:px-24">
+    <main className="relative isolate flex min-h-dvh flex-col items-start justify-center bg-[var(--background)] px-6 pb-[calc(2.5rem+var(--safe-bottom,env(safe-area-inset-bottom)))] pt-[calc(2.5rem+var(--safe-top,env(safe-area-inset-top)))] sm:px-12 lg:px-24">
       <div className="absolute inset-0 -z-10 bg-cover bg-center" style={{ backgroundImage: "url('/images/backgrounds/activities/touchline-documentary.webp')" }} aria-hidden="true" />
       <div className="absolute inset-0 -z-10 bg-[linear-gradient(90deg,rgba(16,20,17,.97)_0%,rgba(16,20,17,.88)_40%,rgba(16,20,17,.28)_100%)] max-sm:bg-black/65" aria-hidden="true" />
       {/* Title */}

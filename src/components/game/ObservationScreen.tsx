@@ -1277,8 +1277,8 @@ export function ObservationScreen() {
   return (
     <GameLayout chrome="watch">
       <div className={`relative flex min-w-0 flex-col bg-[var(--background)] ${filmWatch
-        ? "h-[calc(100dvh-3rem)] min-h-0 overflow-hidden"
-        : "min-h-[calc(100dvh-3rem)] overflow-x-hidden lg:h-[calc(100dvh-3rem)] lg:min-h-0 lg:overflow-hidden"}`}>
+        ? "h-[calc(100dvh-3rem-var(--safe-top,env(safe-area-inset-top)))] min-h-0 overflow-hidden"
+        : "min-h-[calc(100dvh-3rem-var(--safe-top,env(safe-area-inset-top)))] overflow-x-hidden lg:h-[calc(100dvh-3rem-var(--safe-top,env(safe-area-inset-top)))] lg:min-h-0 lg:overflow-hidden"}`}>
         <ScreenBackground
           src={isOpeningWatch
             ? "/images/backgrounds/activities/touchline-documentary.webp"
