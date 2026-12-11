@@ -28,6 +28,15 @@ import {
   validateSkillAllocations,
 } from "@/engine/scout/creation";
 import { ScreenBackground } from "@/components/ui/screen-background";
+import { TacticalAmbientBackdrop } from "@/components/game/TacticalAmbientBackdrop";
+import { CastPortrait, getMentorPortraitId } from "@/components/game/CastPortrait";
+import { ScoutCardSurface, type ScoutCardValues } from "@/components/game/new-game/ScoutCardSignOverlay";
+import {
+  CUSTOM_SETUP_REQUEST_KEY,
+  YOUTH_INSTINCT_PRESETS,
+  markPendingScoutCard,
+} from "@/components/game/new-game/scoutCardPresets";
+import { ChevronLeft, ChevronRight, Radio, SlidersHorizontal, Sparkles } from "lucide-react";
 import {
   readLegacyProfile,
   getAvailablePerks,
@@ -358,10 +367,22 @@ export function NewGameScreen() {
   // Wizard navigation
   const [step, setStep] = useState(1);
   const [direction, setDirection] = useState<"forward" | "back">("forward");
+  const [showCustomSetup, setShowCustomSetup] = useState(() => {
+    if (!IS_YOUTH_EARLY_ACCESS) return true;
+    if (isExperiencedYouthPlayer) return true;
+    if (typeof window === "undefined") return false;
+    try {
+      const requested = window.sessionStorage.getItem(CUSTOM_SETUP_REQUEST_KEY) === "1";
+      if (requested) window.sessionStorage.removeItem(CUSTOM_SETUP_REQUEST_KEY);
+      return requested;
+    } catch {
+      return false;
+    }
+  });
 
-  // Identity
-  const [firstName, setFirstName] = useState("");
-  const [lastName, setLastName] = useState("");
+  // Identity — pre-filled realistic defaults so primary CTA is never blocked
+  const [firstName, setFirstName] = useState("Sam");
+  const [lastName, setLastName] = useState("Mercer");
   const [age, setAge] = useState(28);
   const [nationality, setNationality] = useState<string>("English");
   const [avatarId, setAvatarId] = useState(1);
@@ -378,12 +399,23 @@ export function NewGameScreen() {
     setSelectedSkillPreset("custom");
   };
 
-  // Skill allocations
-  const [skillAllocations, setSkillAllocations] = useState<Partial<Record<ScoutSkill, number>>>({});
-  const [selectedSkillPreset, setSelectedSkillPreset] = useState<YouthSkillPresetId>("custom");
-  const [originId, setOriginId] = useState<ScoutOriginId>(DEFAULT_SCOUT_ORIGIN_ID);
-  const [flawId, setFlawId] = useState<ScoutFlawId>(DEFAULT_SCOUT_FLAW_ID);
-  const [doctrineId, setDoctrineId] = useState<ScoutDoctrineId>(DEFAULT_SCOUT_DOCTRINE_ID);
+  // Skill allocations — default to Eye for Talent so Scout Card is immediately ready
+  const defaultPreset = YOUTH_SKILL_PRESETS[0]!;
+  const [skillAllocations, setSkillAllocations] = useState<Partial<Record<ScoutSkill, number>>>(() =>
+    IS_YOUTH_EARLY_ACCESS ? { ...defaultPreset.allocations } : {},
+  );
+  const [selectedSkillPreset, setSelectedSkillPreset] = useState<YouthSkillPresetId>(
+    IS_YOUTH_EARLY_ACCESS ? defaultPreset.id : "custom",
+  );
+  const [originId, setOriginId] = useState<ScoutOriginId>(
+    IS_YOUTH_EARLY_ACCESS ? defaultPreset.originId : DEFAULT_SCOUT_ORIGIN_ID,
+  );
+  const [flawId, setFlawId] = useState<ScoutFlawId>(
+    IS_YOUTH_EARLY_ACCESS ? defaultPreset.flawId : DEFAULT_SCOUT_FLAW_ID,
+  );
+  const [doctrineId, setDoctrineId] = useState<ScoutDoctrineId>(
+    IS_YOUTH_EARLY_ACCESS ? defaultPreset.doctrineId : DEFAULT_SCOUT_DOCTRINE_ID,
+  );
 
   const applyYouthPersona = (preset: (typeof YOUTH_SKILL_PRESETS)[number]) => {
     setSelectedSkillPreset(preset.id);
@@ -527,30 +559,8 @@ export function NewGameScreen() {
     ? "All requirements met. Ready to begin."
     : `Before you can begin: ${startRequirements.join(" ")}`;
 
-  const handleStart = async () => {
-    if (!canStart || startInFlightRef.current) return;
-
-    const config: NewGameConfig = {
-      scoutFirstName: firstName.trim(),
-      scoutLastName: lastName.trim(),
-      scoutAge: age,
-      specialization: effectiveSpecialization,
-      difficulty,
-      worldSeed: seed,
-      worldSeedSource: seedWasEdited ? "explicit" : "generated",
-      selectedCountries,
-      nationality,
-      avatarId,
-      skillAllocations,
-      originId,
-      flawId,
-      doctrineIds: [doctrineId],
-      openingMode: effectiveOpeningMode,
-      guideFirstHour: showGuidedHourChoice ? guideFirstHour : false,
-      ...(effectiveSpecialization === "regional" && { startingCountry }),
-      ...(effectiveStartingPosition === "club" && startingClubId && { startingClubId }),
-    };
-
+  const launchWithConfig = async (config: NewGameConfig) => {
+    if (startInFlightRef.current) return;
     startInFlightRef.current = true;
     setIsStarting(true);
     setStartError(null);
@@ -571,6 +581,92 @@ export function NewGameScreen() {
       startInFlightRef.current = false;
       setIsStarting(false);
     }
+  };
+
+  const handleStart = async () => {
+    if (!canStart || startInFlightRef.current) return;
+    markPendingScoutCard(false);
+    await launchWithConfig({
+      scoutFirstName: firstName.trim(),
+      scoutLastName: lastName.trim(),
+      scoutAge: age,
+      specialization: effectiveSpecialization,
+      difficulty,
+      worldSeed: seed,
+      worldSeedSource: seedWasEdited ? "explicit" : "generated",
+      selectedCountries,
+      nationality,
+      avatarId,
+      skillAllocations,
+      originId,
+      flawId,
+      doctrineIds: [doctrineId],
+      openingMode: effectiveOpeningMode,
+      guideFirstHour: showGuidedHourChoice ? guideFirstHour : false,
+      ...(effectiveSpecialization === "regional" && { startingCountry }),
+      ...(effectiveStartingPosition === "club" && startingClubId && { startingClubId }),
+    });
+  };
+
+  const handleInstantColdOpen = async () => {
+    if (startInFlightRef.current) return;
+    const preset = YOUTH_INSTINCT_PRESETS[0]!;
+    markPendingScoutCard(true);
+    void import("@/lib/mobile/haptics")
+      .then(({ triggerHaptic }) => triggerHaptic("medium"))
+      .catch(() => {});
+    await launchWithConfig({
+      scoutFirstName: "Sam",
+      scoutLastName: "Mercer",
+      scoutAge: 28,
+      specialization: "youth",
+      difficulty: "normal",
+      worldSeed: seed,
+      worldSeedSource: "generated",
+      selectedCountries: ["england"],
+      nationality: "English",
+      avatarId: 1,
+      skillAllocations: { ...preset.allocations },
+      originId: preset.originId,
+      flawId: preset.flawId,
+      doctrineIds: [preset.doctrineId],
+      openingMode: "auto",
+      guideFirstHour: false,
+    });
+  };
+
+  const handleScoutCardSubmit = async (values: ScoutCardValues) => {
+    const preset = YOUTH_INSTINCT_PRESETS.find((p) => p.id === values.presetId) ?? YOUTH_INSTINCT_PRESETS[0]!;
+    setFirstName(values.firstName);
+    setLastName(values.lastName);
+    setAvatarId(values.avatarId);
+    setAge(values.age);
+    setNationality(values.nationality);
+    setSelectedSkillPreset(preset.id);
+    setSkillAllocations({ ...preset.allocations });
+    setOriginId(preset.originId);
+    setFlawId(preset.flawId);
+    setDoctrineId(preset.doctrineId);
+    markPendingScoutCard(false);
+
+    await launchWithConfig({
+      scoutFirstName: values.firstName,
+      scoutLastName: values.lastName,
+      scoutAge: values.age,
+      specialization: effectiveSpecialization,
+      difficulty,
+      worldSeed: seed,
+      worldSeedSource: seedWasEdited ? "explicit" : "generated",
+      selectedCountries,
+      nationality: values.nationality,
+      avatarId: values.avatarId,
+      skillAllocations: { ...preset.allocations },
+      originId: preset.originId,
+      flawId: preset.flawId,
+      doctrineIds: [preset.doctrineId],
+      openingMode: effectiveOpeningMode,
+      guideFirstHour: showGuidedHourChoice ? guideFirstHour : false,
+    });
   };
 
   // ---------------------------------------------------------------------------
@@ -638,27 +734,280 @@ export function NewGameScreen() {
     .join(", ");
 
   // ---------------------------------------------------------------------------
-  // Render
+  // Render — Play-First Incoming Tip & 1-Screen Sign Your Scout Card
   // ---------------------------------------------------------------------------
 
+  if (IS_YOUTH_EARLY_ACCESS && step === 1 && !showCustomSetup) {
+    return (
+      <div className="relative flex min-h-dvh flex-col overflow-x-hidden bg-[var(--background)] text-[var(--foreground)]">
+        <TacticalAmbientBackdrop />
+        <main
+          aria-labelledby="cold-open-tip-heading"
+          className="relative z-10 mx-auto flex min-h-dvh w-full max-w-lg flex-col justify-between px-4 pb-[calc(1.5rem+var(--safe-bottom,env(safe-area-inset-bottom)))] pt-[calc(0.75rem+var(--safe-top,env(safe-area-inset-top)))] sm:px-6"
+        >
+          {/* Top navigation bar */}
+          <div className="flex items-center justify-between gap-3">
+            <button
+              type="button"
+              onClick={() => setScreen("mainMenu")}
+              aria-label="Back to Menu"
+              className="atelier-glass-icon flex h-11 w-11 items-center justify-center transition"
+            >
+              <ChevronLeft size={20} aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowCustomSetup(true)}
+              className="atelier-pill inline-flex min-h-10 items-center gap-1.5 px-3.5 text-xs font-semibold transition hover:border-[var(--primary)]/50 hover:text-white"
+            >
+              <SlidersHorizontal size={13} aria-hidden="true" />
+              Custom setup
+            </button>
+          </div>
+
+          {/* Center dramatic incoming tip */}
+          <div className="my-auto py-6">
+            <div className="mb-4 flex items-center justify-center gap-2">
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--accent)]/40 bg-[var(--accent)]/12 px-3 py-1 text-[11px] font-bold uppercase tracking-[0.15em] text-[#f0d39a]">
+                <Radio size={12} className="animate-pulse text-[var(--accent)]" aria-hidden="true" />
+                Incoming Scout Tip · 10:42 AM
+              </span>
+            </div>
+
+            <div className="atelier-card-active p-6 text-center">
+              <div className="mx-auto mb-4 flex justify-center">
+                <CastPortrait
+                  entityId={getMentorPortraitId("Tommy Reyes")}
+                  name="Tommy Reyes"
+                  role="contact"
+                  size={84}
+                  className="rounded-full ring-2 ring-[var(--primary)]/80 shadow-[0_0_24px_rgba(184,220,159,0.3)]"
+                />
+              </div>
+              <p className="dossier-eyebrow">Tommy Reyes · Meadow Park</p>
+              <h1 id="cold-open-tip-heading" className="mt-2 text-3xl font-extrabold tracking-tight text-white">
+                &ldquo;Get down here.&rdquo;
+              </h1>
+              <p className="mx-auto mt-3 max-w-xs text-base leading-relaxed text-[#d7e2d9]">
+                Nobody from an academy is watching #7. Come see him before the big clubs do.
+              </p>
+
+              <div className="mt-5 flex flex-wrap items-center justify-center gap-2">
+                <span className="atelier-pill inline-flex items-center gap-1.5 px-3 py-1 text-xs font-semibold text-[var(--primary)]">
+                  <Sparkles size={12} aria-hidden="true" />
+                  Live Pitch · First Look
+                </span>
+                <span className="atelier-pill px-3 py-1 text-xs font-semibold">
+                  Sign badge after the call
+                </span>
+              </div>
+            </div>
+
+            {startError && (
+              <p role="alert" className="mt-3 rounded-2xl border border-rose-400/40 bg-rose-950/85 p-3 text-center text-xs text-rose-100">
+                {startError}
+              </p>
+            )}
+          </div>
+
+          {/* Single thumb-zone CTA */}
+          <div className="pt-2">
+            <button
+              type="button"
+              onClick={() => void handleInstantColdOpen()}
+              disabled={isStarting}
+              className="atelier-cta flex min-h-[56px] w-full items-center justify-center gap-2 rounded-2xl px-6 text-sm font-extrabold uppercase tracking-[0.06em] text-[var(--primary-foreground)] transition disabled:opacity-55"
+            >
+              <span>{isStarting ? "Heading to Meadow Park…" : "Head to the Touchline"}</span>
+              {!isStarting && <ChevronRight size={19} aria-hidden="true" />}
+            </button>
+          </div>
+        </main>
+      </div>
+    );
+  }
+
+  if (IS_YOUTH_EARLY_ACCESS && step === 1 && showCustomSetup) {
+    return (
+      <ScoutCardSurface
+        eyebrow={isExperiencedYouthPlayer ? "New Career Setup" : "Scout Registration"}
+        title="Sign Your Scout Card"
+        subtitle={effectiveOpeningMode === "desk" ? "Begin directly at the Scouting Desk." : "Pick your name and touchline instinct."}
+        ctaLabel={
+          effectiveOpeningMode === "dynamic"
+            ? "Follow the New Lead"
+            : effectiveOpeningMode === "desk"
+              ? "Open Scouting Desk"
+              : "Start My Career"
+        }
+        isSubmitting={isStarting}
+        initialValues={{
+          firstName,
+          lastName,
+          avatarId,
+          age,
+          nationality,
+          presetId: selectedSkillPreset === "custom" ? "potential" : selectedSkillPreset,
+        }}
+        onBack={() => {
+          if (!isExperiencedYouthPlayer) {
+            setShowCustomSetup(false);
+          } else {
+            setScreen("mainMenu");
+          }
+        }}
+        onSubmit={(values) => void handleScoutCardSubmit(values)}
+        extraSlot={
+          <details className="atelier-card group overflow-hidden">
+            <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 px-4 py-3 text-xs font-bold uppercase tracking-[0.14em] text-[#b8c6bb]">
+              <span className="flex items-center gap-2">
+                <SlidersHorizontal size={14} className="text-[var(--accent)]" aria-hidden="true" />
+                Advanced &amp; Veteran Options
+              </span>
+              <span className="text-[var(--primary)] group-open:hidden">Expand</span>
+              <span className="hidden text-[var(--muted-foreground)] group-open:inline">Hide</span>
+            </summary>
+            <div className="space-y-4 border-t border-[var(--border)] px-4 py-4">
+              {isExperiencedYouthPlayer && effectiveOpeningMode !== "auto" && (
+                <OpeningModeSelector
+                  value={effectiveOpeningMode}
+                  onChange={(next) => {
+                    setOpeningMode(next);
+                    if (next === "tutorial") setGuideFirstHour(true);
+                  }}
+                />
+              )}
+
+              {!isExperiencedYouthPlayer && (
+                <label className="flex min-h-10 cursor-pointer items-center gap-3 text-xs font-semibold text-[#d5dfd7]">
+                  <input
+                    type="checkbox"
+                    className="h-4 w-4 accent-[var(--primary)]"
+                    checked={effectiveOpeningMode === "desk"}
+                    onChange={(event) => setOpeningMode(event.target.checked ? "desk" : "auto")}
+                  />
+                  Skip opening match and start at the Desk
+                </label>
+              )}
+
+              {showGuidedHourChoice && (
+                <GuidedHourChoice value={guideFirstHour} onChange={setGuideFirstHour} />
+              )}
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label htmlFor="custom-difficulty" className="mb-1 block text-[11px] font-semibold text-[var(--muted-foreground)]">
+                    Difficulty
+                  </label>
+                  <select
+                    id="custom-difficulty"
+                    value={difficulty}
+                    onChange={(e) => setDifficulty(e.target.value as DifficultyLevel)}
+                    className="min-h-10 w-full rounded-xl border border-[var(--border)] bg-[#0f1712]/80 px-2.5 text-xs font-semibold text-white"
+                  >
+                    <option value="casual" className="bg-[#111914]">Casual</option>
+                    <option value="normal" className="bg-[#111914]">Normal</option>
+                    <option value="hard" className="bg-[#111914]">Hard</option>
+                    <option value="ironman" className="bg-[#111914]">Ironman</option>
+                  </select>
+                </div>
+                <div>
+                  <label htmlFor="custom-seed" className="mb-1 block text-[11px] font-semibold text-[var(--muted-foreground)]">
+                    World Seed
+                  </label>
+                  <input
+                    id="custom-seed"
+                    type="text"
+                    value={seed}
+                    onChange={(e) => {
+                      setSeed(e.target.value);
+                      setSeedWasEdited(true);
+                    }}
+                    className="min-h-10 w-full rounded-xl border border-[var(--border)] bg-[#0f1712]/80 px-2.5 font-mono text-xs text-white"
+                  />
+                </div>
+              </div>
+
+              {isNewGamePlusAvailable && (
+                <div className="rounded-xl border border-[var(--accent)]/35 bg-[var(--accent)]/10 p-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-bold text-[#f0d39a]">New Game+ Perks</span>
+                    <button
+                      type="button"
+                      onClick={() => setIsNewGamePlusMode(!isNewGamePlusMode)}
+                      className={`rounded-full px-3 py-1 text-[11px] font-bold ${
+                        isNewGamePlusMode
+                          ? "bg-[var(--accent)] text-[#1a150b]"
+                          : "border border-[var(--accent)]/40 text-[#f0d39a]"
+                      }`}
+                    >
+                      {isNewGamePlusMode ? "Active" : "Enable"}
+                    </button>
+                  </div>
+                  {isNewGamePlusMode && (
+                    <div className="mt-2.5 grid grid-cols-1 gap-2 sm:grid-cols-2">
+                      {availablePerks.filter((p) => p.isUnlocked).map((perk) => {
+                        const isSelected = selectedPerkIds.includes(perk.id);
+                        return (
+                          <button
+                            key={perk.id}
+                            type="button"
+                            onClick={() => togglePerk(perk.id)}
+                            className={`rounded-xl border px-3 py-2 text-left text-xs transition ${
+                              isSelected
+                                ? "border-[var(--accent)] bg-[var(--accent)]/15 text-white"
+                                : "border-[var(--border)] bg-black/20 text-[#b8c6bb]"
+                            }`}
+                          >
+                            <span className="block font-bold">{perk.name}</span>
+                            <span className="mt-0.5 block text-[11px] text-[var(--muted-foreground)]">{perk.description}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              <button
+                type="button"
+                onClick={goNext}
+                className="w-full rounded-xl border border-[var(--border)] py-2.5 text-center text-xs font-bold text-[var(--primary)] transition hover:border-[var(--primary)]/50 hover:bg-[var(--primary)]/10"
+              >
+                Fine-tune skills, doctrine &amp; countries &rarr;
+              </button>
+
+              {startError && (
+                <p role="alert" className="rounded-xl border border-rose-400/40 bg-rose-950/85 p-2.5 text-xs text-rose-100">
+                  {startError}
+                </p>
+              )}
+            </div>
+          </details>
+        }
+      />
+    );
+  }
+
   return (
-    <div className="relative h-dvh bg-[var(--background)] flex flex-col overflow-hidden">
-      <ScreenBackground src="/images/backgrounds/menu-bg-2.png" opacity={0.9} />
+    <div className="relative flex h-dvh flex-col overflow-hidden bg-[var(--background)]">
+      <TacticalAmbientBackdrop />
+      <ScreenBackground src="/images/backgrounds/menu-bg-2.png" opacity={0.92} />
       <main
         aria-labelledby="new-game-heading"
         className="relative z-10 flex min-h-0 flex-1 flex-col"
       >
-      {/* Top bar */}
-      <div className="px-4 pt-4 sm:px-8 sm:pt-6">
+      {/* Top bar — safe-area padded so it never touches OS clock/battery */}
+      <div className="px-4 pt-[calc(0.75rem+var(--safe-top,env(safe-area-inset-top)))] sm:px-8 sm:pt-6">
         <div className="mx-auto flex max-w-6xl items-center justify-between gap-4">
           <button
             onClick={() => setScreen("mainMenu")}
-            className="flex min-h-11 items-center rounded-md px-2 text-sm text-zinc-300 transition hover:bg-white/5 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-400"
+            className="atelier-pill flex min-h-10 items-center gap-1.5 px-3 text-xs font-semibold transition hover:border-[var(--primary)]/50 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--ring)]"
           >
-            &larr; Back to Menu
+            &larr; Menu
           </button>
-          <h1 id="new-game-heading" className="font-editorial text-2xl tracking-tight text-[color:var(--foreground)] sm:text-3xl">
-            {IS_YOUTH_EARLY_ACCESS && step === 1 ? "Take the call" : "Create Your Scout"}
+          <h1 id="new-game-heading" className="font-editorial text-xl tracking-tight text-[var(--foreground)] sm:text-2xl">
+            Create Your Scout
           </h1>
         </div>
       </div>
@@ -916,7 +1265,7 @@ export function NewGameScreen() {
                         value={firstName}
                         onChange={(e) => setFirstName(e.target.value)}
                         className="min-h-11 w-full rounded-md border border-[var(--border)] bg-[var(--muted)] px-3 py-2 text-white focus:outline-none focus:ring-1 focus:ring-[var(--ring)]"
-                        placeholder="Alex"
+                        placeholder="Sam"
                         autoComplete="given-name"
                         autoFocus
                       />
@@ -929,7 +1278,7 @@ export function NewGameScreen() {
                         value={lastName}
                         onChange={(e) => setLastName(e.target.value)}
                         className="min-h-11 w-full rounded-md border border-[var(--border)] bg-[var(--muted)] px-3 py-2 text-white focus:outline-none focus:ring-1 focus:ring-[var(--ring)]"
-                        placeholder="Morgan"
+                        placeholder="Mercer"
                         autoComplete="family-name"
                       />
                     </div>
@@ -2025,7 +2374,7 @@ export function NewGameScreen() {
       </div>
 
       {/* Bottom navigation */}
-      <div className="border-t border-[color:var(--border)] bg-[var(--background)] px-4 py-3 sm:px-8">
+      <div className="border-t border-[var(--border)] bg-[#0a100c]/92 px-4 pb-[calc(0.85rem+var(--safe-bottom,env(safe-area-inset-bottom)))] pt-3 backdrop-blur-xl sm:px-8">
         <div className="mx-auto flex max-w-6xl items-center justify-between gap-4">
           {currentStepIndex > 0 ? (
             <Button variant="outline" onClick={goBack} className="min-h-11 cursor-pointer">

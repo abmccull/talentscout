@@ -632,39 +632,61 @@ export function InitialAssessmentBuilder({
   ];
   const renderStep = [renderEvidenceChoices, renderClaimChoices, renderUnknownChoices, renderNextActionChoices, renderConfidenceChoices];
 
+  const applyQuickVerdict = (recommendation: ReportRecommendedAction) => {
+    if (!evaluation.recommendedValue || disabled) return;
+    void import("@/lib/mobile/haptics")
+      .then(({ triggerHaptic }) => triggerHaptic("selection"))
+      .catch(() => {});
+    setDraft({
+      ...evaluation.recommendedValue,
+      recommendation,
+    });
+    setEditorStep(4);
+  };
+
   const renderPreview = () => (
-    <div className="border-t-2 border-[color:var(--primary)] bg-[color:var(--surface)] px-5 py-5 sm:px-6">
-      <p className="dossier-eyebrow">Scouting dossier · First assessment</p>
-      <h3 className="font-editorial mt-2 text-2xl leading-tight text-[color:var(--foreground)]">{playerName}</h3>
+    <div className="atelier-card-active p-5 sm:p-6">
+      <p className="dossier-eyebrow">Scouting Dossier · First Assessment</p>
+      <h3 className="mt-1.5 text-2xl font-extrabold leading-tight tracking-tight text-white">{playerName}</h3>
       {selectedCard?.eyeTestMark && <div className="mt-4"><EyeTestEvidenceNote mark={selectedCard.eyeTestMark} /></div>}
       {preview ? (
-        <p className="mt-5 text-base leading-7 text-[color:var(--foreground)]">{preview.generatedSummary}</p>
+        <p className="mt-4 text-sm leading-relaxed text-[#dce7de]">{preview.generatedSummary}</p>
       ) : selectedCard ? (
-        <div className="mt-5 space-y-4 text-sm leading-6 text-[color:var(--foreground)]">
-          <p>{selectedCard.sourceType !== "bookedFieldwork" && <span className="font-semibold text-[color:var(--primary)]">{selectedCard.minute}&prime; </span>}{selectedCard.detail}</p>
+        <div className="mt-4 space-y-3 text-sm leading-6 text-[#dce7de]">
+          <p>{selectedCard.sourceType !== "bookedFieldwork" && <span className="font-bold text-[var(--primary)]">{selectedCard.minute}&prime; </span>}{selectedCard.detail}</p>
           {selectedClaim && <p>{selectedClaim.statement}</p>}
-          {selectedUnknown && <p><span className="font-semibold">Still untested. </span>{selectedUnknown.statement}</p>}
-          {selectedNextTest && <p><span className="font-semibold">Next look. </span>{selectedNextTest.description}</p>}
+          {selectedUnknown && <p><span className="font-bold text-white">Still untested. </span>{selectedUnknown.statement}</p>}
+          {selectedNextTest && <p><span className="font-bold text-white">Next look. </span>{selectedNextTest.description}</p>}
         </div>
       ) : (
-        <p className="mt-5 text-sm leading-6 text-[color:var(--muted-foreground)]">
-          Start with the passage you kept. Your evidence and judgment will form the first entry in this player&apos;s case.
+        <p className="mt-4 text-sm leading-relaxed text-[var(--muted-foreground)]">
+          Tap a quick verdict pill or customize each evidence decision below to file your first assessment.
         </p>
       )}
       {(selectedRecommendation || selectedConfidence) && (
-        <dl className="dossier-section mt-5 grid gap-4 pb-0 sm:grid-cols-2">
-          {selectedRecommendation && <div><dt className="dossier-eyebrow">Recommendation</dt><dd className="mt-1 text-sm font-semibold">{selectedRecommendation.label}</dd></div>}
-          {selectedConfidence && <div><dt className="dossier-eyebrow">Confidence</dt><dd className="mt-1 text-sm font-semibold">{selectedConfidence.label}</dd></div>}
+        <dl className="mt-4 grid gap-3 border-t border-[var(--border)] pt-4 sm:grid-cols-2">
+          {selectedRecommendation && (
+            <div className="rounded-xl border border-[var(--border)] bg-black/20 p-3">
+              <dt className="dossier-eyebrow">Verdict</dt>
+              <dd className="mt-1 text-sm font-bold text-white">{selectedRecommendation.label}</dd>
+            </div>
+          )}
+          {selectedConfidence && (
+            <div className="rounded-xl border border-[var(--border)] bg-black/20 p-3">
+              <dt className="dossier-eyebrow">Confidence</dt>
+              <dd className="mt-1 text-sm font-bold text-[var(--primary)]">{selectedConfidence.label}</dd>
+            </div>
+          )}
         </dl>
       )}
       {preview && preview.overclaimCount > 0 && (
-        <p className="mt-5 flex items-start gap-2 text-sm leading-6 text-[color:var(--signal-warn)]">
-          <AlertTriangle size={17} className="mt-1 shrink-0" aria-hidden="true" />
-          {preview.overclaimCount} {preview.overclaimCount === 1 ? "claim needs" : "claims need"} cautious wording. Review the weight you have put on this cue.
+        <p className="mt-4 flex items-start gap-2 rounded-xl border border-[var(--accent)]/35 bg-[var(--accent)]/10 p-3 text-xs leading-5 text-[#f0d39a]">
+          <AlertTriangle size={15} className="mt-0.5 shrink-0" aria-hidden="true" />
+          {preview.overclaimCount} {preview.overclaimCount === 1 ? "claim needs" : "claims need"} cautious wording.
         </p>
       )}
       {evaluation.complete && !evaluation.result.valid && (
-        <ul className="mt-5 space-y-2 text-sm leading-6 text-[color:var(--signal-warn)]">
+        <ul className="mt-4 space-y-1.5 text-xs leading-5 text-[var(--signal-warn)]">
           {evaluation.result.errors.map((error) => <li key={error}>{error}</li>)}
         </ul>
       )}
@@ -673,9 +695,9 @@ export function InitialAssessmentBuilder({
 
   if (cards.length === 0) {
     return (
-      <div className="dossier-section">
-        <h2 className="font-editorial text-2xl">A first-hand cue comes first</h2>
-        <p className="mt-3 max-w-prose text-sm leading-6 text-[color:var(--muted-foreground)]">
+      <div className="atelier-card p-5">
+        <h2 className="text-xl font-extrabold text-white">A first-hand cue comes first</h2>
+        <p className="mt-2 max-w-prose text-sm leading-6 text-[var(--muted-foreground)]">
           Save at least one observation cue before building the first read on {playerName}.
         </p>
       </div>
@@ -683,70 +705,121 @@ export function InitialAssessmentBuilder({
   }
 
   return (
-    <div className="grid items-start gap-7 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] lg:gap-9">
-      <div className="min-w-0">
-        <div className="mb-4 flex items-baseline justify-between gap-4">
-          <h2 className="font-editorial text-2xl text-[color:var(--foreground)]">Your judgment</h2>
-          <p className="shrink-0 text-xs text-[color:var(--muted-foreground)]">{completedSteps} / {ASSESSMENT_STEPS.length} decisions</p>
-        </div>
-        <button type="button" aria-pressed={showSuggestions} onClick={() => setShowSuggestions(value => !value)}
-          className="mb-2 min-h-11 text-sm underline underline-offset-4">{showSuggestions ? "Hide suggestions" : "Show suggestions"}</button>
-        <p className="sr-only" aria-live="polite">{progressText}</p>
-        <div className="border-t border-[color:var(--border)]">
-          {ASSESSMENT_STEPS.map((step, index) => {
-            const active = index === activeStep;
-            const complete = stepCompletion[index];
-            return (
-              <section key={step.id} className="border-b border-[color:var(--border)]">
-                <h3>
+    <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] lg:gap-8">
+      <div className="min-w-0 space-y-4">
+        {/* 2-Tap Quick Scout Verdict Card */}
+        {evaluation.recommendedValue && (
+          <section className="atelier-card p-4 sm:p-5" aria-label="Quick scout verdict">
+            <div className="flex items-center justify-between gap-2">
+              <p className="dossier-eyebrow">Quick Scout Verdict</p>
+              <span className="shrink-0 whitespace-nowrap rounded-full border border-[var(--primary)]/40 bg-[var(--primary)]/12 px-2.5 py-0.5 text-xs font-bold text-[var(--primary)]">
+                Evidence Ready
+              </span>
+            </div>
+            <p className="mt-1.5 text-xs text-[var(--muted-foreground)]">
+              Tap your call to fill a complete dossier immediately, or customize every step below.
+            </p>
+            <div className="mt-3.5 grid grid-cols-3 gap-2">
+              {(
+                [
+                  { value: "monitor" as const, label: "Track" },
+                  { value: "inviteForTrial" as const, label: "Recommend" },
+                  { value: "pass" as const, label: "Pass" },
+                ] as const
+              ).map((pill) => {
+                const active = draft.recommendation === pill.value && evaluation.complete;
+                return (
                   <button
-                    id={`${baseId}-${step.id}-heading`}
+                    key={pill.value}
                     type="button"
-                    aria-expanded={active}
-                    aria-controls={`${baseId}-${step.id}-panel`}
-                    disabled={!canOpenStep(index)}
-                    onClick={() => setEditorStep(index)}
-                    className={cn(
-                      "flex min-h-16 w-full items-start gap-3 py-4 text-left transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--ring)] disabled:cursor-not-allowed",
-                      active ? "text-[color:var(--foreground)]" : "text-[color:var(--muted-foreground)]",
-                    )}
+                    disabled={disabled}
+                    aria-pressed={active}
+                    onClick={() => applyQuickVerdict(pill.value)}
+                    className={`min-h-11 rounded-full border px-3 text-xs font-bold transition-all sm:text-sm ${
+                      active
+                        ? "atelier-pill-active"
+                        : "atelier-pill hover:border-[var(--primary)]/50 hover:text-white"
+                    }`}
                   >
-                    <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center text-xs tabular-nums text-[color:var(--primary)]" aria-hidden="true">
-                      {complete ? <CheckCircle2 size={18} /> : String(index + 1).padStart(2, "0")}
-                    </span>
-                    <span className="min-w-0 flex-1">
-                      <span className="block text-sm font-semibold">{step.label}</span>
-                      {!active && <span className="mt-1 block text-sm leading-5">{stepSummaries[index]}</span>}
-                    </span>
-                    <ChevronDown size={17} className={cn("mt-1 shrink-0 transition-transform", active && "rotate-180")} aria-hidden="true" />
+                    {active ? "✓ " : ""}{pill.label}
                   </button>
-                </h3>
-                <div
-                  id={`${baseId}-${step.id}-panel`}
-                  role="region"
-                  aria-labelledby={`${baseId}-${step.id}-heading`}
-                  hidden={!active}
-                  className="pb-5 sm:pl-8"
-                >
-                  {renderStep[index]()}
-                </div>
-              </section>
-            );
-          })}
+                );
+              })}
+            </div>
+          </section>
+        )}
+
+        {/* Full 5-Step Glass Dossier Accordion */}
+        <div className="atelier-card p-4 sm:p-5">
+          <div className="mb-3 flex items-baseline justify-between gap-4">
+            <h2 className="text-lg font-extrabold text-white">Detailed Judgment</h2>
+            <p className="shrink-0 rounded-full border border-[var(--border)] bg-black/25 px-2.5 py-0.5 text-xs font-bold text-[var(--primary)] tabular-nums">
+              {completedSteps}/{ASSESSMENT_STEPS.length} Ready
+            </p>
+          </div>
+          <button
+            type="button"
+            aria-pressed={showSuggestions}
+            onClick={() => setShowSuggestions((v) => !v)}
+            className="mb-3 min-h-9 text-xs font-bold text-[var(--primary)] underline underline-offset-4"
+          >
+            {showSuggestions ? "Hide suggestions" : "Show suggestions"}
+          </button>
+          <p className="sr-only" aria-live="polite">{progressText}</p>
+          <div className="divide-y divide-[var(--border)] border-t border-[var(--border)]">
+            {ASSESSMENT_STEPS.map((step, index) => {
+              const active = index === activeStep;
+              const complete = stepCompletion[index];
+              return (
+                <section key={step.id}>
+                  <h3>
+                    <button
+                      id={`${baseId}-${step.id}-heading`}
+                      type="button"
+                      aria-expanded={active}
+                      aria-controls={`${baseId}-${step.id}-panel`}
+                      disabled={!canOpenStep(index)}
+                      onClick={() => setEditorStep(index)}
+                      className={cn(
+                        "flex min-h-14 w-full items-start gap-3 py-3.5 text-left transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--ring)] disabled:cursor-not-allowed",
+                        active ? "text-white" : "text-[var(--muted-foreground)]",
+                      )}
+                    >
+                      <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center text-xs font-bold tabular-nums text-[var(--primary)]" aria-hidden="true">
+                        {complete ? <CheckCircle2 size={17} /> : String(index + 1).padStart(2, "0")}
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        <span className="block text-sm font-bold">{step.label}</span>
+                        {!active && <span className="mt-0.5 block text-xs leading-5">{stepSummaries[index]}</span>}
+                      </span>
+                      <ChevronDown size={16} className={cn("mt-1 shrink-0 transition-transform", active && "rotate-180")} aria-hidden="true" />
+                    </button>
+                  </h3>
+                  <div
+                    id={`${baseId}-${step.id}-panel`}
+                    role="region"
+                    aria-labelledby={`${baseId}-${step.id}-heading`}
+                    hidden={!active}
+                    className="pb-4 sm:pl-8"
+                  >
+                    {renderStep[index]()}
+                  </div>
+                </section>
+              );
+            })}
+          </div>
         </div>
-        <p className="mt-4 text-xs leading-5 text-[color:var(--muted-foreground)]">
-          Suggestions guide the read. The final judgment is yours.
-        </p>
       </div>
-      <aside className="hidden min-w-0 lg:sticky lg:top-28 lg:block" aria-label="Dossier preview">
+
+      <aside className="hidden min-w-0 lg:sticky lg:top-24 lg:block" aria-label="Dossier preview">
         {renderPreview()}
       </aside>
-      <details className="group min-w-0 border-t border-[color:var(--border)] lg:hidden" open={Boolean(preview) || undefined}>
-        <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 py-3 text-sm font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-[color:var(--ring)]">
-          Read your dossier
-          <ChevronDown size={17} className="group-open:rotate-180" aria-hidden="true" />
+      <details className="atelier-card group min-w-0 overflow-hidden lg:hidden" open={Boolean(preview) || undefined}>
+        <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 text-xs font-bold uppercase tracking-[0.14em] text-[var(--primary)]">
+          Read Your Dossier Preview
+          <ChevronDown size={16} className="group-open:rotate-180" aria-hidden="true" />
         </summary>
-        {renderPreview()}
+        <div className="p-2">{renderPreview()}</div>
       </details>
     </div>
   );

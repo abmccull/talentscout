@@ -109,28 +109,50 @@ export function SeasonEventDecision({
   const monthlyCashCosts = event.decisionContext?.monthlyCashCosts;
   const singleWeek = currentWeek === event.endWeek;
   return (
-    <div className="min-w-0 space-y-3 break-words">
-      {event.decisionPrompt && <p className="text-sm leading-relaxed">{event.decisionPrompt}</p>}
+    <div className="min-w-0 space-y-3.5 break-words">
+      {event.decisionPrompt && (
+        <p className="text-sm font-medium leading-relaxed text-[#dbe6dd]">{event.decisionPrompt}</p>
+      )}
       {event.decisionContext?.notes.length ? (
-        <ul aria-label="What shapes these choices" className="space-y-1 text-meta text-quiet">
+        <ul aria-label="What shapes these choices" className="space-y-1.5 rounded-xl border border-[var(--border)] bg-black/20 px-3.5 py-2.5 text-meta text-[#b5c4b8]">
           {event.decisionContext.notes.map((note) => <li key={note}>{note}</li>)}
         </ul>
       ) : null}
-      <p className="text-sm font-semibold">Choose before you advance Week {event.endWeek}.</p>
-      <p className="text-meta text-quiet">
+      <p className="text-sm font-bold text-white">Choose before you advance Week {event.endWeek}.</p>
+      <p className="text-meta text-[var(--muted-foreground)]">
         {singleWeek
           ? "Weekly effects apply when you finish this week."
           : `Weekly effects start when you finish this week and run through Week ${event.endWeek}.`}
         {" "}If you skip this choice, the usual calendar effect applies. {effectSummary(event.effects ?? [])}.
       </p>
-      <p className="text-meta text-quiet flex flex-wrap gap-x-3 gap-y-1">
-        {reputation !== undefined && <span>Reputation {formatStanding(reputation)}</span>}
-        {fatigue !== undefined && <span>Fatigue {Math.round(fatigue)}/100</span>}
-        {showBalance && balance !== undefined && <span>Cash {pounds.format(balance)}</span>}
-        {showBalance && monthlyCashCosts !== undefined && <span>Monthly costs at opening {pounds.format(monthlyCashCosts)}</span>}
-      </p>
-      {weekInProgress && <p className="text-sm">Weekly planning is locked. This choice cannot be recorded now.</p>}
-      <ul className="m-0 grid list-none gap-2 p-0" aria-label="Season decision choices">
+      <div className="flex flex-wrap gap-1.5">
+        {reputation !== undefined && (
+          <span className="atelier-pill rounded-full px-2.5 py-0.5 text-[11px] font-semibold">
+            Rep {formatStanding(reputation)}
+          </span>
+        )}
+        {fatigue !== undefined && (
+          <span className="atelier-pill rounded-full px-2.5 py-0.5 text-[11px] font-semibold">
+            Fatigue {Math.round(fatigue)}/100
+          </span>
+        )}
+        {showBalance && balance !== undefined && (
+          <span className="rounded-full border border-[var(--accent)]/40 bg-[var(--accent)]/12 px-2.5 py-0.5 text-[11px] font-bold text-[#f4d799]">
+            Cash {pounds.format(balance)}
+          </span>
+        )}
+        {showBalance && monthlyCashCosts !== undefined && (
+          <span className="atelier-pill rounded-full px-2.5 py-0.5 text-[11px] font-semibold">
+            Monthly costs {pounds.format(monthlyCashCosts)}
+          </span>
+        )}
+      </div>
+      {weekInProgress && (
+        <p className="rounded-xl border border-[var(--accent)]/35 bg-[var(--accent)]/10 px-3 py-2 text-sm text-[#f4d799]">
+          Weekly planning is locked. This choice cannot be recorded now.
+        </p>
+      )}
+      <ul className="m-0 grid list-none gap-2.5 p-0" aria-label="Season decision choices">
         {choices.map(({ choice, index }) => {
           const detailsId = `${id}-terms-${index}`;
           const cost = choice.commitCost ?? 0;
@@ -139,21 +161,45 @@ export function SeasonEventDecision({
           const reducesReserve = cost > 0 && balance !== undefined && monthlyCashCosts !== undefined
             && balance >= cost && balance - cost < monthlyCashCosts;
           return (
-            <li key={index} className="min-w-0 space-y-2 border-t border-[var(--border)] py-2">
-              <div id={detailsId} className="text-meta text-quiet space-y-1">
-                <p>{choice.description}</p>
-                <p>{effectSummary(choice.effects)}.</p>
-                <p>{cost ? `${pounds.format(cost)} paid when you choose.` : "No cash cost."}</p>
-                {reducesReserve && <p>This fee leaves less cash than one month of the costs shown above.</p>}
-                {trust && <p>{trust.name}&apos;s trust can change by {trust.delta > 0 ? "+" : ""}{trust.delta} when you choose.</p>}
-                {blocked && <p>{blocked}</p>}
+            <li key={index} className="atelier-card min-w-0 space-y-2.5 p-3.5">
+              <div id={detailsId} className="space-y-1.5 text-meta text-[#b9c7bc]">
+                <p className="text-sm font-medium text-[#e4eee6]">{choice.description}</p>
+                <p className="text-xs font-semibold text-[var(--primary)]">{effectSummary(choice.effects)}.</p>
+                <div className="flex flex-wrap gap-1.5 pt-0.5">
+                  <span
+                    className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
+                      cost
+                        ? "border border-[var(--accent)]/45 bg-[var(--accent)]/14 text-[#f5dba1]"
+                        : "atelier-pill"
+                    }`}
+                  >
+                    {cost ? `${pounds.format(cost)} paid when you choose.` : "No cash cost."}
+                  </span>
+                  {trust && (
+                    <span
+                      className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
+                        trust.delta >= 0
+                          ? "border border-[var(--primary)]/45 bg-[var(--primary)]/14 text-[var(--primary)]"
+                          : "border border-red-400/40 bg-red-500/12 text-red-300"
+                      }`}
+                    >
+                      {trust.name}&apos;s trust {trust.delta > 0 ? "+" : ""}{trust.delta}
+                    </span>
+                  )}
+                </div>
+                {reducesReserve && (
+                  <p className="text-xs font-medium text-[#f4d799]">
+                    This fee leaves less cash than one month of the costs shown above.
+                  </p>
+                )}
+                {blocked && <p className="text-xs font-semibold text-red-300">{blocked}</p>}
               </div>
               <Button
                 type="button"
-                variant="outline"
+                variant={blocked ? "outline" : "default"}
                 aria-describedby={detailsId}
                 disabled={weekInProgress || Boolean(blocked)}
-                className="h-auto min-h-11 w-full justify-start whitespace-normal break-words px-3 py-2 text-left"
+                className="h-auto min-h-11 w-full justify-between whitespace-normal break-words px-4 py-2.5 text-left"
                 onClick={(eventClick) => {
                   onChoose(index);
                   const selection = useGameStore.getState().gameState?.seasonEvents.find(({ id }) => id === event.id);
@@ -165,13 +211,13 @@ export function SeasonEventDecision({
                   }
                 }}
               >
-                {choice.label}{cost ? ` · ${pounds.format(cost)}` : ""}
+                <span>{choice.label}{cost ? ` · ${pounds.format(cost)}` : ""}</span>
               </Button>
             </li>
           );
         })}
       </ul>
-      {rejected && <p role="status" className="text-sm">This choice could not be recorded. Review the current week and terms.</p>}
+      {rejected && <p role="status" className="text-sm text-red-300">This choice could not be recorded. Review the current week and terms.</p>}
     </div>
   );
 }

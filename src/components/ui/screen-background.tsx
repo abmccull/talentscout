@@ -36,6 +36,13 @@ export function ScreenBackground({
         className="absolute inset-0 bg-[var(--background)]"
         style={{ opacity: `var(--screen-bg-overlay, ${opacity})` }}
       />
+      <div
+        className="absolute inset-0"
+        style={{
+          background:
+            "radial-gradient(95% 60% at 50% 0%, rgba(44, 78, 54, 0.22) 0%, transparent 62%), linear-gradient(180deg, rgba(11,17,13,0.28) 0%, rgba(11,17,13,0.72) 100%)",
+        }}
+      />
     </div>
   );
 }

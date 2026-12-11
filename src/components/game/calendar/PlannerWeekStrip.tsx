@@ -87,62 +87,89 @@ export function PlannerWeekStrip({
       id="planner-itinerary"
       data-tutorial-id="calendar-grid"
       aria-labelledby="itinerary-heading"
-      className="relative mb-6 min-w-0 border-y border-[var(--border)] py-5 [overflow-wrap:anywhere]"
+      className="atelier-card relative mb-6 min-w-0 p-4 sm:p-5 [overflow-wrap:anywhere]"
     >
       <div className="mb-4 flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
-            <h2 id="itinerary-heading" className="text-base font-semibold text-white">
-              Your seven days
+            <h2 id="itinerary-heading" className="text-base font-extrabold tracking-tight text-white">
+              Your Seven Days
             </h2>
-            <span className={`rounded-full border px-2.5 py-1 text-meta font-semibold ${
-              openingShell
-                ? "border-[color:var(--primary)]/25 bg-[color:var(--primary)]/10 text-amber-100"
-                : "border-emerald-400/25 bg-emerald-400/10 text-emerald-200"
-            }`}>
-              {slotsUsed}/7 days committed
+            <span className="inline-flex items-center rounded-full border border-[var(--primary)]/40 bg-[var(--primary)]/12 px-2.5 py-0.5 text-xs font-bold text-[var(--primary)] tabular-nums">
+              {slotsUsed}/7 DAYS
             </span>
-            <span className={`rounded-full border px-2.5 py-1 text-meta font-semibold ${
+            <span className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-bold uppercase tracking-[0.06em] ${
               severity === "danger"
-                ? "border-red-400/25 bg-red-400/10 text-red-200"
+                ? "border-rose-400/45 bg-rose-500/18 text-rose-200"
                 : severity === "warn"
-                  ? "border-amber-400/25 bg-amber-400/10 text-amber-200"
-                  : "border-sky-400/25 bg-sky-400/10 text-sky-200"
+                  ? "border-[var(--accent)]/45 bg-[var(--accent)]/18 text-[#f0d39a]"
+                  : "border-[var(--accent)]/45 bg-[var(--accent)] text-[#1a150b]"
             }`}>
-              {severity === "danger" ? "Fatigue under pressure" : severity === "warn" ? "Fatigue needs room" : "Condition stable"}
+              {severity === "danger" ? "High Fatigue" : severity === "warn" ? "Pace Yourself" : "Fresh"}
             </span>
           </div>
-          <p className="mt-1 text-sm leading-6 text-zinc-300" aria-live="polite">
+          <p className="mt-1.5 text-xs leading-5 text-[var(--muted-foreground)]" aria-live="polite">
             {selectedActivity
-              ? `${selectedLabel ?? "Selected activity"} selected. Choose its start day.`
-              : `${openDayCount} open day${openDayCount === 1 ? "" : "s"}. Choose work below or select an open day.`}
+              ? `${selectedLabel ?? "Selected activity"} selected — tap an available day below.`
+              : `${openDayCount} open day${openDayCount === 1 ? "" : "s"}. Tap a day or pick work below.`}
           </p>
         </div>
         {selectedActivity && (
           <button
             type="button"
             onClick={onClearSelection}
-            className="min-h-11 rounded-lg border border-white/10 px-4 text-sm font-semibold text-zinc-200 transition hover:bg-white/5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-400"
+            className="atelier-pill min-h-10 px-4 text-xs font-bold transition hover:border-[var(--primary)]/50 hover:text-white"
           >
             Clear selection
           </button>
         )}
       </div>
 
+      {/* Compact 7-day visual pill bar (M T W T F S S) with glowing event dots */}
+      <div className="mb-4 grid grid-cols-7 gap-1.5" aria-hidden="true">
+        {dayKeys.map((dayKey, idx) => {
+          const act = activities[idx];
+          const dayInitial = translateDay(dayKey).slice(0, 1).toUpperCase();
+          const isHighlight = Boolean(act) || previewDays.has(idx);
+          return (
+            <div
+              key={`mini-${dayKey}`}
+              className={`flex flex-col items-center justify-center rounded-xl border py-2 transition ${
+                act
+                  ? "border-[var(--primary)]/70 bg-[rgba(34,58,41,0.75)] text-white shadow-[0_0_16px_rgba(184,220,159,0.2)]"
+                  : isHighlight
+                    ? "border-[var(--accent)]/60 bg-[var(--accent)]/15 text-[#f0d39a]"
+                    : "border-[var(--border)] bg-[rgba(14,22,17,0.75)] text-[#7f9184]"
+              }`}
+            >
+              <span className="text-xs font-extrabold">{dayInitial}</span>
+              <span
+                className={`mt-1 h-1.5 w-1.5 rounded-full ${
+                  act
+                    ? act.observationGround
+                      ? "bg-[var(--accent)] shadow-[0_0_8px_rgba(224,190,124,0.9)]"
+                      : "bg-[var(--primary)] shadow-[0_0_8px_rgba(184,220,159,0.9)]"
+                    : "bg-white/10"
+                }`}
+              />
+            </div>
+          );
+        })}
+      </div>
 
       {receiptMessage && (
         <div
           role="status"
           aria-live="polite"
           aria-atomic="true"
-          className="workspace-receipt-pulse mb-4 rounded border border-[color:var(--primary)]/25 bg-[color:var(--primary)]/[0.08] px-3 py-2 text-sm text-amber-50"
+          className="workspace-receipt-pulse mb-4 rounded-xl border border-[var(--primary)]/35 bg-[var(--primary)]/12 px-3.5 py-2 text-xs font-semibold text-[#e6f3dc]"
         >
           {receiptMessage}
         </div>
       )}
 
       <div
-        className="flex snap-x gap-2 overflow-x-auto pb-1 [scrollbar-width:thin] xl:grid xl:grid-cols-4 2xl:grid-cols-7 xl:overflow-visible xl:pb-0"
+        className="flex snap-x gap-2.5 overflow-x-auto pb-1.5 [scrollbar-width:thin] xl:grid xl:grid-cols-4 2xl:grid-cols-7 xl:overflow-visible xl:pb-0"
         tabIndex={0}
         role="region"
         aria-label="Your seven days. Use left and right arrow keys to scroll."
@@ -173,20 +200,20 @@ export function PlannerWeekStrip({
           return (
             <div
               key={dayKey}
-              className={`workspace-interactive relative min-h-11 min-w-[min(15rem,100%)] max-w-full snap-start rounded border p-3 transition sm:min-h-[120px] xl:min-h-[132px] xl:min-w-0 ${
+              className={`workspace-interactive relative min-h-11 min-w-[min(15rem,82vw)] max-w-full snap-start rounded-2xl border p-3.5 transition sm:min-h-[124px] xl:min-h-[136px] xl:min-w-0 ${
                 activity
                   ? openingShell
-                    ? "border-[color:var(--primary)]/30 bg-[color:var(--primary)]/[0.08]"
-                    : "border-emerald-400/25 bg-emerald-400/[0.06]"
+                    ? "border-[var(--primary)]/65 bg-[linear-gradient(155deg,rgba(35,58,42,0.72)_0%,rgba(19,30,23,0.9)_100%)] shadow-[0_0_18px_rgba(184,220,159,0.16)]"
+                    : "border-[var(--primary)]/50 bg-[rgba(26,45,32,0.72)] shadow-[0_0_14px_rgba(184,220,159,0.12)]"
                   : isPreviewed
-                    ? "border-blue-300/45 bg-blue-400/[0.08]"
+                    ? "border-[var(--accent)]/60 bg-[var(--accent)]/12"
                     : canPlaceSelected || isDropTarget
-                      ? "border-blue-400/35 bg-blue-400/[0.06]"
+                      ? "border-[var(--primary)]/55 bg-[var(--primary)]/10"
                       : isPassiveBlankDay
-                        ? "border-transparent bg-transparent xl:px-2"
+                        ? "border-dashed border-[var(--border)] bg-black/15 xl:px-2.5"
                         : isWeekBlank
-                        ? "border-emerald-400/18 bg-emerald-400/[0.04]"
-                        : "border-white/10 bg-black/25"
+                          ? "border-[var(--border-strong)] bg-[rgba(18,28,22,0.72)]"
+                          : "border-[var(--border)] bg-[rgba(15,23,18,0.72)]"
               }`}
               onDragOver={(event) => {
                 event.preventDefault();
@@ -207,19 +234,15 @@ export function PlannerWeekStrip({
             >
               <div className="flex items-start justify-between gap-3">
                 <div>
-                  <p className="text-eyebrow font-bold uppercase tracking-[0.14em] text-quiet">
+                  <p className="text-xs font-bold uppercase tracking-[0.14em] text-[var(--accent)]">
                     {translateDay(dayKey)}
                   </p>
-                  <p className="mt-1 text-xs text-zinc-400">
-                    {elapsed ? "Closed to changes" : activity
-                      ? "Committed"
+                  <p className="mt-0.5 text-xs text-[var(--muted-foreground)]">
+                    {elapsed ? "Complete" : activity
+                      ? "Booked"
                       : canPlaceSelected
-                        ? "Available start"
-                        : canPromptSelection
-                          ? isWeekBlank
-                            ? "Available"
-                            : "Available"
-                          : "Open day"}
+                        ? "Tap to book"
+                        : "Open day"}
                   </p>
                 </div>
                 {activity && display && (

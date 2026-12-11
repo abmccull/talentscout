@@ -42,11 +42,11 @@ interface TierColors {
 }
 
 function getTierColors(familiarity: number): TierColors {
-  if (familiarity >= 80) return { core: "#658658", glow: "#b7d6a0", label: "Master" };
-  if (familiarity >= 50) return { core: "#587287", glow: "#9bbccc", label: "Expert" };
-  if (familiarity >= 25) return { core: "#927a51", glow: "#ddb777", label: "Familiar" };
-  if (familiarity >= 1)  return { core: "#78716c", glow: "#a8a29e", label: "Novice" };
-  return { core: "#3f3f46", glow: "#52525b", label: "Unknown" };
+  if (familiarity >= 80) return { core: "#7bc18f", glow: "#b8dc9f", label: "Master" };
+  if (familiarity >= 50) return { core: "#5c9e8d", glow: "#98d6c2", label: "Expert" };
+  if (familiarity >= 25) return { core: "#c8a15c", glow: "#e4c686", label: "Familiar" };
+  if (familiarity >= 1)  return { core: "#8ca092", glow: "#b8dc9f", label: "Novice" };
+  return { core: "#53695b", glow: "#84a38f", label: "Unknown" };
 }
 
 // =============================================================================
@@ -56,14 +56,23 @@ function getTierColors(familiarity: number): TierColors {
 function GradientDefs() {
   return (
     <defs>
-      {/* Glow filter for hover state */}
-      <filter id="marker-glow" x="-50%" y="-50%" width="200%" height="200%">
-        <feGaussianBlur stdDeviation="2" result="blur" />
+      <filter id="marker-glow" x="-60%" y="-60%" width="220%" height="220%">
+        <feGaussianBlur stdDeviation="2.6" result="blur" />
         <feMerge>
           <feMergeNode in="blur" />
           <feMergeNode in="SourceGraphic" />
         </feMerge>
       </filter>
+      <radialGradient id="world-emerald-bloom" cx="48%" cy="38%" r="60%">
+        <stop offset="0%" stopColor="#3c7856" stopOpacity="0.34" />
+        <stop offset="58%" stopColor="#163023" stopOpacity="0.24" />
+        <stop offset="100%" stopColor="#08110c" stopOpacity="0.72" />
+      </radialGradient>
+      <radialGradient id="world-beacon-gold" cx="50%" cy="50%" r="50%">
+        <stop offset="0%" stopColor="#e4c686" stopOpacity="0.52" />
+        <stop offset="55%" stopColor="#e4c686" stopOpacity="0.14" />
+        <stop offset="100%" stopColor="#e4c686" stopOpacity="0" />
+      </radialGradient>
     </defs>
   );
 }
@@ -112,11 +121,17 @@ function FamiliarityArc({
 }
 
 // =============================================================================
-// CURRENT LOCATION
+// CURRENT LOCATION — luminous concentric gold radar rings
 // =============================================================================
 
 function CurrentLocationRing({ cx, cy }: { cx: number; cy: number }) {
-  return <circle cx={cx} cy={cy} r={16} fill="none" stroke="#ddb777" strokeWidth={1.5} opacity={0.8} />;
+  return (
+    <g aria-hidden="true">
+      <circle cx={cx} cy={cy} r={30} fill="url(#world-beacon-gold)" />
+      <circle cx={cx} cy={cy} r={24} fill="none" stroke="#e4c686" strokeWidth={0.9} opacity={0.35} />
+      <circle cx={cx} cy={cy} r={16} fill="none" stroke="#e4c686" strokeWidth={1.6} opacity={0.85} />
+    </g>
+  );
 }
 
 // =============================================================================
@@ -136,21 +151,20 @@ function FlightPath({
 
   // Quadratic bezier control point — arc above midpoint
   const mx = (from.x + to.x) / 2;
-  const my = (from.y + to.y) / 2 - 40;
+  const my = (from.y + to.y) / 2 - 42;
   const pathD = `M ${from.x} ${from.y} Q ${mx} ${my} ${to.x} ${to.y}`;
 
   return (
     <g>
-      {/* Dashed flight path */}
       <path
         d={pathD}
         fill="none"
-        stroke="#9bbccc"
-        strokeWidth={1.5}
-        strokeDasharray="6 4"
-        opacity={0.6}
+        stroke="#e4c686"
+        strokeWidth={1.8}
+        strokeDasharray="5 4"
+        opacity={0.85}
       />
-      <circle cx={to.x} cy={to.y} r={3} fill="#9bbccc" />
+      <circle cx={to.x} cy={to.y} r={4} fill="#e4c686" />
     </g>
   );
 }
@@ -423,7 +437,10 @@ export function WorldMap({
     >
       <GradientDefs />
 
-      {/* Map background image */}
+      {/* Deep emerald ocean base */}
+      <rect x="0" y="0" width="800" height="450" fill="#09130d" />
+
+      {/* Luminous emerald-tinted world landmass layer */}
       <image
         href="/images/backgrounds/world-map.png"
         x="0"
@@ -431,11 +448,21 @@ export function WorldMap({
         width="800"
         height="450"
         preserveAspectRatio="xMidYMid slice"
-        style={{ filter: "grayscale(0.8) saturate(0.35)" }}
+        style={{
+          filter: "brightness(1.25) contrast(1.15) sepia(0.45) hue-rotate(84deg) saturate(1.55)",
+          opacity: 0.78,
+        }}
       />
 
-      {/* Dark overlay to improve marker contrast */}
-      <rect x="0" y="0" width="800" height="450" fill="#101411" opacity="0.48" />
+      {/* Emerald radar bloom & subtle tactical latitude/longitude grid */}
+      <rect x="0" y="0" width="800" height="450" fill="url(#world-emerald-bloom)" />
+      <g fill="none" stroke="#b8dc9f" strokeOpacity="0.08" strokeWidth="0.8" aria-hidden="true">
+        <circle cx="400" cy="210" r="95" strokeDasharray="3 5" />
+        <circle cx="400" cy="210" r="185" strokeDasharray="4 6" />
+        <circle cx="400" cy="210" r="285" strokeDasharray="5 7" />
+        <line x1="0" y1="225" x2="800" y2="225" />
+        <line x1="400" y1="0" x2="400" y2="450" />
+      </g>
 
       {/* Flight path for active booking */}
       {travelDestination && currentLocation && (

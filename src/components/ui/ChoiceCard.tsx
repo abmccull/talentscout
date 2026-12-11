@@ -21,7 +21,7 @@ export interface ChoiceCardProps {
 const selectedMark = (
   <span
     aria-hidden="true"
-    className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full border border-[color:var(--primary)] bg-[color:var(--primary)] text-[length:var(--text-eyebrow)] font-bold text-[color:var(--primary-foreground)]"
+    className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-[var(--primary)] bg-[var(--primary)] text-xs font-extrabold text-[var(--primary-foreground)] shadow-[0_0_14px_rgba(184,220,159,0.4)]"
   >
     ✓
   </span>
@@ -30,7 +30,7 @@ const selectedMark = (
 const idleMark = (
   <span
     aria-hidden="true"
-    className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full border border-[color:var(--border)] text-transparent"
+    className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-[var(--border-strong)] bg-black/20 text-transparent"
   >
     ✓
   </span>
@@ -52,12 +52,12 @@ export function ChoiceCard({
 }: ChoiceCardProps) {
   const locked = disabled || pending;
   const surface = cn(
-    "relative flex min-h-14 w-full cursor-pointer flex-col rounded border px-4 py-3 text-left transition-colors",
+    "relative flex min-h-14 w-full cursor-pointer flex-col rounded-2xl border px-4 py-3.5 text-left backdrop-blur-md transition-all duration-150 active:scale-[0.99]",
     selected
-      ? "border-[color:var(--primary)]/70 bg-[color:var(--surface-selected)]"
-      : "border-[color:var(--border)] bg-transparent hover:bg-[color:var(--surface-interactive)]",
+      ? "border-[var(--border-active)] bg-[linear-gradient(155deg,rgba(36,61,44,0.82)_0%,rgba(19,30,23,0.92)_100%)] shadow-[0_0_24px_rgba(184,220,159,0.2),inset_0_1px_0_rgba(255,255,255,0.09)]"
+      : "border-[var(--border)] bg-[rgba(18,27,21,0.82)] hover:border-[var(--border-strong)] hover:bg-[rgba(25,38,29,0.9)]",
     pending && "cursor-wait",
-    disabled && !pending && "cursor-not-allowed opacity-55",
+    disabled && !pending && "cursor-not-allowed opacity-50",
     className,
   );
 

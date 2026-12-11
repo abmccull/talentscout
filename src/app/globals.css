@@ -1,57 +1,163 @@
 @import "tailwindcss";
 
 :root {
-  --background: #101411;
-  --foreground: #f2f0e8;
-  --surface: #181e19;
-  --surface-elevated: #222a23;
-  --surface-interactive: #29342b;
-  --surface-selected: #263d2d;
-  --surface-overlay: #141a16;
+  --background: #0b110d;
+  --background-deep: #080d0a;
+  --foreground: #f2f5ef;
+  --surface: rgba(20, 29, 23, 0.86);
+  --surface-solid: #141d17;
+  --surface-elevated: rgba(27, 39, 31, 0.9);
+  --surface-interactive: rgba(34, 49, 39, 0.92);
+  --surface-selected: rgba(38, 63, 45, 0.72);
+  --surface-overlay: rgba(14, 21, 17, 0.92);
   --card: var(--surface);
   --card-foreground: var(--foreground);
-  --primary: #b7d6a0;
-  --primary-foreground: #172216;
+  --primary: #b8dc9f;
+  --primary-foreground: #101912;
   --success: #77ad86;
   --success-foreground: #e8fff4;
   --secondary: var(--surface-interactive);
   --secondary-foreground: var(--foreground);
   --muted: var(--surface-elevated);
-  --muted-foreground: #b4bbb2;
-  --accent: #ddb777;
-  --accent-foreground: #201b12;
-  --destructive: #a33f35;
-  --border: #354137;
-  --ring: #b7d6a0;
-  --radius: 0.375rem;
+  --muted-foreground: #9faea2;
+  --accent: #e0be7c;
+  --accent-foreground: #1d170c;
+  --destructive: #b4463b;
+  --border: rgba(184, 220, 159, 0.15);
+  --border-strong: rgba(184, 220, 159, 0.34);
+  --border-active: rgba(184, 220, 159, 0.78);
+  --ring: #b8dc9f;
+  --radius: 0.875rem;
+  --cta-gradient: linear-gradient(135deg, #b8dc9f 0%, #d4d898 52%, #e4c686 100%);
+  --bar-gradient: linear-gradient(90deg, #77ad86 0%, #b8dc9f 56%, #e4c686 100%);
+  --glow-sage: 0 0 24px rgba(184, 220, 159, 0.18);
+  --glow-gold: 0 0 22px rgba(224, 190, 124, 0.22);
   --text-eyebrow: 0.75rem;
   --text-meta: 0.8125rem;
   --text-ui: 0.875rem;
   --text-body: 1rem;
   --signal-focus: #9bbccc;
-  --signal-moment: #ddb777;
-  --signal-warn: #ddb777;
-  --signal-danger: #e49a8e;
-  --signal-general: #b4bbb2;
+  --signal-moment: #e0be7c;
+  --signal-warn: #e0be7c;
+  --signal-danger: #e99a8e;
+  --signal-general: #a4b2a7;
   --safe-top: env(safe-area-inset-top, 0px);
   --safe-bottom: env(safe-area-inset-bottom, 0px);
   --safe-left: env(safe-area-inset-left, 0px);
   --safe-right: env(safe-area-inset-right, 0px);
 }
 
-/* Shared football editorial vocabulary. Layout, rather than nested cards,
-   separates the subject, the evidence and the decision. */
-.font-editorial { font-family: Georgia, "Times New Roman", serif; font-weight: 400; }
-.dossier-eyebrow { color: var(--muted-foreground); font-size: .75rem; font-weight: 600; line-height: 1.4; letter-spacing: .14em; text-transform: uppercase; }
-.dossier-section { padding-block: 1.5rem; border-top: 1px solid var(--border); }
-/* Solid reading surfaces keep scene art from competing with evidence and controls. */
-.dossier-panel { background: var(--surface); border-block: 1px solid var(--border); }
-.dossier-choice { border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface-overlay); color: var(--foreground); }
-.dossier-choice:hover { border-color: var(--primary); }
-.dossier-choice[data-selected="true"] { border-color: var(--primary); background: var(--surface-selected); box-shadow: inset 0 -3px 0 var(--primary); }
+/* Floodlit Tactical Atelier — unified luminous football strategy vocabulary. */
+.font-editorial {
+  font-family: var(--font-jakarta), "Segoe UI Variable Display", system-ui, -apple-system, sans-serif;
+  font-weight: 700;
+  letter-spacing: -0.025em;
+}
+.dossier-eyebrow {
+  color: var(--accent);
+  font-size: 0.72rem;
+  font-weight: 700;
+  line-height: 1.35;
+  letter-spacing: 0.15em;
+  text-transform: uppercase;
+}
+.dossier-section {
+  padding-block: 1.25rem;
+  border-top: 1px solid rgba(184, 220, 159, 0.12);
+}
+/* Elevated frosted tactical glass surfaces keep evidence luminous and scannable. */
+.dossier-panel {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 1rem;
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.3), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+}
+.dossier-choice {
+  border: 1px solid var(--border);
+  border-radius: 1rem;
+  background: rgba(18, 27, 21, 0.84);
+  color: var(--foreground);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  transition: border-color 150ms ease, background-color 150ms ease, box-shadow 150ms ease, transform 120ms ease;
+}
+.dossier-choice:hover {
+  border-color: var(--border-strong);
+  background: rgba(25, 38, 29, 0.92);
+}
+.dossier-choice[data-selected="true"] {
+  border-color: var(--border-active);
+  background: var(--surface-selected);
+  box-shadow: var(--glow-sage), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
 .dossier-choice:focus-within { outline: 2px solid var(--ring); outline-offset: 2px; }
-.dossier-title { font-family: Georgia, "Times New Roman", serif; font-size: clamp(1.75rem, 2.5vw, 2.5rem); line-height: 1.12; font-weight: 400; letter-spacing: -.025em; }
-.game-workspace { margin-inline: auto; max-width: 1480px; padding: 1.5rem clamp(1rem, 3vw, 3rem) 3rem; }
+.dossier-title {
+  font-family: var(--font-jakarta), "Segoe UI Variable Display", system-ui, -apple-system, sans-serif;
+  font-size: clamp(1.5rem, 2.3vw, 2.25rem);
+  line-height: 1.12;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  color: var(--foreground);
+}
+
+/* Signature Floodlit Tactical Atelier reusable surfaces */
+.atelier-card {
+  border-radius: 1rem;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.32), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+}
+.atelier-card-active {
+  border-radius: 1rem;
+  border: 1px solid var(--border-active);
+  background: linear-gradient(155deg, rgba(35, 58, 42, 0.78) 0%, rgba(19, 30, 23, 0.9) 100%);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  box-shadow: var(--glow-sage), 0 14px 36px rgba(0, 0, 0, 0.36), inset 0 1px 0 rgba(255, 255, 255, 0.09);
+}
+.atelier-cta {
+  background-image: var(--cta-gradient);
+  color: var(--primary-foreground);
+  box-shadow: 0 10px 26px rgba(184, 220, 159, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.45);
+}
+.atelier-cta:hover {
+  filter: brightness(1.05);
+}
+.atelier-cta:active {
+  transform: scale(0.99);
+}
+.atelier-pill {
+  border-radius: 9999px;
+  border: 1px solid var(--border);
+  background: rgba(18, 27, 21, 0.8);
+  color: #cdd8cf;
+}
+.atelier-pill-active {
+  border-radius: 9999px;
+  border: 1px solid var(--border-active);
+  background: var(--primary);
+  color: var(--primary-foreground);
+  box-shadow: 0 0 18px rgba(184, 220, 159, 0.3);
+}
+.atelier-glass-icon {
+  border-radius: 9999px;
+  border: 1px solid rgba(184, 220, 159, 0.2);
+  background: rgba(18, 27, 21, 0.78);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  color: #e4ece4;
+}
+.atelier-glass-icon:hover {
+  border-color: rgba(184, 220, 159, 0.48);
+  background: rgba(29, 43, 33, 0.9);
+  color: #ffffff;
+}
+
+.game-workspace { margin-inline: auto; max-width: 1480px; padding: 1.25rem clamp(1rem, 3vw, 2.75rem) 3rem; }
 @media (min-width: 2200px) {
   .planner-workspace { max-width: min(88vw, 164rem); }
   .planner-schedule-and-opportunities { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); align-items: start; gap: 2rem; }
@@ -116,13 +222,14 @@ html[data-mobile-keyboard="open"] [data-mobile-bottom-nav="true"] {
 body {
   background: var(--background);
   color: var(--foreground);
-  font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif;
+  font-family: var(--font-jakarta), "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif;
   background-image: none;
   text-rendering: optimizeLegibility;
+  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
 }
 
 ::selection {
-  background: rgba(183, 214, 160, 0.28);
+  background: rgba(184, 220, 159, 0.28);
   color: #ffffff;
 }
 
@@ -169,11 +276,11 @@ body {
   background: var(--background);
 }
 ::-webkit-scrollbar-thumb {
-  background: var(--border);
-  border-radius: 4px;
+  background: rgba(184, 220, 159, 0.22);
+  border-radius: 9999px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: var(--muted-foreground);
+  background: rgba(184, 220, 159, 0.42);
 }
 
 /* ── Accessibility & QoL settings ─────────────────────────────────────────── */
@@ -188,12 +295,25 @@ html.bg-intensity-medium { --screen-bg-overlay: 0.68; }
 html.bg-intensity-high { --screen-bg-overlay: 0.48; }
 
 html.ui-contrast-high {
+  --background: #000000;
   --foreground: #ffffff;
   --muted-foreground: #f4f4f5;
   --border: #e4e4e7;
+  --border-strong: #ffffff;
+  --border-active: #ffffff;
+  --surface: #000000;
+  --surface-solid: #000000;
+  --surface-elevated: #09090b;
+  --surface-overlay: #000000;
   --card: #000000;
   --secondary: #09090b;
   --muted: #18181b;
+  --cta-gradient: linear-gradient(135deg, #ffffff 0%, #e4e4e7 100%);
+  --glow-sage: none;
+  --glow-gold: none;
+}
+html.ui-contrast-high .atelier-ambient-backdrop {
+  display: none;
 }
 html.ui-contrast-high body {
   color: #ffffff;
@@ -213,6 +333,8 @@ html.cb-deuteranopia {
   --primary: #f0c14b;
   --accent: #f0c14b;
   --ring: #f0c14b;
+  --cta-gradient: linear-gradient(135deg, #f0c14b 0%, #ffd875 100%);
+  --bar-gradient: linear-gradient(90deg, #5b8def 0%, #f0c14b 100%);
   --signal-focus: #5b8def;
   --signal-moment: #f0c14b;
   --signal-warn: #2aa198;
@@ -220,6 +342,8 @@ html.cb-deuteranopia {
   --signal-general: #d7dce3;
 }
 html.cb-tritanopia {
+  --cta-gradient: linear-gradient(135deg, #2f9e6b 0%, #7ad3a8 100%);
+  --bar-gradient: linear-gradient(90deg, #2f9e6b 0%, #d9893b 100%);
   --signal-focus: #2f9e6b;
   --signal-moment: #c44b6a;
   --signal-warn: #d9893b;

@@ -6,7 +6,7 @@ export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",
-  themeColor: "#101411",
+  themeColor: "#0b110d",
 };
 
 export const metadata: Metadata = {
@@ -19,6 +19,15 @@ export const metadata: Metadata = {
     type: "website",
   },
 };
+
+const plusJakartaSans = localFont({
+  src: "./fonts/PlusJakartaSans-Variable.ttf",
+  weight: "300 800",
+  style: "normal",
+  preload: true,
+  variable: "--font-jakarta",
+  display: "swap",
+});
 
 const caveat = localFont({
   src: "./fonts/Caveat-Variable.ttf",
@@ -36,7 +45,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html lang="en" className={`dark ${caveat.variable}`}>
+    <html lang="en" className={`dark ${plusJakartaSans.variable} ${caveat.variable}`}>
       <body className="min-h-screen antialiased">
         {children}
       </body>

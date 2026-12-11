@@ -567,6 +567,26 @@ export function SettingsScreen() {
         </Card>
         </>
         ) : null}
+
+        {/* About & Roadmap — kept inside Settings so the title screen stays clean */}
+        <Card className="mt-5">
+          <CardContent className="flex flex-wrap items-center justify-between gap-3 pt-5">
+            <div>
+              <p className="dossier-eyebrow">About TalentScout</p>
+              <p className="mt-1 text-sm font-bold text-white">TalentScout · Build 1.0</p>
+              <p className="mt-0.5 text-xs text-[var(--muted-foreground)]">
+                The scout&apos;s eye sees what others miss.
+              </p>
+            </div>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setScreen("futureRoadmap")}
+            >
+              Roadmap &amp; Updates
+            </Button>
+          </CardContent>
+        </Card>
       </div>
   );
 
@@ -602,11 +622,11 @@ export function SettingsScreen() {
 
   return (
     <main
-      className="relative min-h-screen overflow-hidden bg-[#090b0e]"
+      className="relative min-h-dvh overflow-x-hidden bg-[var(--background)] pb-[var(--safe-bottom,env(safe-area-inset-bottom))] pt-[var(--safe-top,env(safe-area-inset-top))]"
       aria-labelledby="settings-title"
     >
       <ScreenBackground src="/images/backgrounds/menu-bg-1.png" opacity={0.88} />
-      <div className="relative z-10 min-h-screen overflow-y-auto">
+      <div className="relative z-10 min-h-dvh overflow-y-auto">
         {content}
       </div>
       {dialogs}

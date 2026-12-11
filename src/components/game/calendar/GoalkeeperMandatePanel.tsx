@@ -37,23 +37,63 @@ export function MandateDeskNotice({ state, open }: { state: GameState; open: () 
     gameDateOrdinal({ season: state.currentSeason, week: state.currentWeek }) <= gameDateOrdinal(firstTeam.expires) &&
     (state.scout.primarySpecialization === "firstTeam" || !mandate || mandate.season !== state.currentSeason || state.currentWeek > mandate.deadlineWeek)) {
     const player = state.players[firstTeam.playerId];
-    return <section aria-label="First-team scouting decision" className="my-4 flex flex-wrap items-center justify-between gap-3 border-y border-[var(--border)] py-3">
-      <div><h2 className="font-semibold">{state.clubs[firstTeam.clubId]?.name} {firstTeam.kind === "openVacancy" ? "has a first-team trial place" : "wants a first-team report"}</h2>
-        <p className={detail}>{firstTeam.kind === "openVacancy" ? "Your recommendation" : [player?.firstName, player?.lastName].join(" ")} · {firstTeam.position} · Due S{firstTeam.expires.season} W{firstTeam.expires.week}</p></div>
-      <button type="button" className={secondary} onClick={() => { requestedMandateId = firstTeam.id; open(); }}>Open scouting calendar</button>
-    </section>;
+    return (
+      <section aria-label="First-team scouting decision" className="mt-4">
+        <button
+          type="button"
+          onClick={() => { requestedMandateId = firstTeam.id; open(); }}
+          className="atelier-card flex w-full items-center justify-between gap-3 p-4 text-left transition hover:border-[var(--accent)]/60"
+        >
+          <div className="min-w-0">
+            <p className="dossier-eyebrow">Urgent Lead</p>
+            <h2 className="mt-1 flex items-center gap-2 text-sm font-bold text-white sm:text-base">
+              <span className="h-2 w-2 shrink-0 rounded-full bg-[var(--accent)] shadow-[0_0_8px_rgba(224,190,124,0.85)]" aria-hidden="true" />
+              <span className="truncate">{state.clubs[firstTeam.clubId]?.name} {firstTeam.kind === "openVacancy" ? "· First-Team Trial" : "· First-Team Report"}</span>
+            </h2>
+            <p className="mt-1 text-xs text-[var(--muted-foreground)]">
+              {firstTeam.kind === "openVacancy" ? "Your recommendation" : [player?.firstName, player?.lastName].join(" ")} · {firstTeam.position} · Due S{firstTeam.expires.season} W{firstTeam.expires.week}
+            </p>
+          </div>
+          <span className="shrink-0 text-sm font-bold text-[var(--accent)]" aria-hidden="true">&rsaquo;</span>
+        </button>
+      </section>
+    );
   }
   if (!mandate || mandate.season !== state.currentSeason || state.currentWeek > mandate.closingWeek || state.scout.careerPath !== "independent") return null;
   const due = mandate.visits.find(v => v.week >= state.currentWeek && v.week <= state.currentWeek + 1 && v.status === "open");
   if (mandate.status !== "offered" && !due && !(mandate.status === "accepted" && state.currentWeek === mandate.deadlineWeek)) return null;
   const club = state.clubs[mandate.clubId]?.name ?? "The club";
-  return <section aria-label="Scouting calendar decision" className="mt-4 flex flex-wrap items-center justify-between gap-x-6 gap-y-1 border-y border-[var(--border)] py-3">
-    <div><h2 className="font-semibold text-white">{mandate.status === "offered" ? club + " needs " + (/^[aeiou]/.test(mandateRoleName(mandate)) ? "an " : "a ") + mandateRoleName(mandate) : "This week’s scouting decision"}</h2>
-      <p className={detail}>{mandate.status === "offered"
-        ? mandate.keeper.name + " and " + mandate.winger.name + " play on the same Saturday."
-        : due ? date(due) + " · " + mandate[due.role].name + " at " + due.ground.groundName : "Your recommendation to " + club + " is due."}</p></div>
-    <button type="button" onClick={() => { requestedMandateId = mandate.id; open(); }} className="min-h-11 text-sm font-semibold text-[var(--accent)] underline underline-offset-4">Open scouting calendar</button>
-  </section>;
+  return (
+    <section aria-label="Scouting calendar decision" className="mt-4">
+      <button
+        type="button"
+        onClick={() => { requestedMandateId = mandate.id; open(); }}
+        className="atelier-card flex w-full items-center justify-between gap-3 p-4 text-left transition hover:border-[var(--accent)]/60"
+      >
+        <div className="min-w-0">
+          <p className="dossier-eyebrow">Urgent Lead</p>
+          <h2 className="mt-1 flex items-center gap-2 text-sm font-bold text-white sm:text-base">
+            <span className="h-2 w-2 shrink-0 rounded-full bg-[var(--accent)] shadow-[0_0_8px_rgba(224,190,124,0.85)]" aria-hidden="true" />
+            <span className="truncate">
+              {mandate.status === "offered"
+                ? `${club} · ${mandateRoleName(mandate).replace(/^./, c => c.toUpperCase())} Needed`
+                : "This Week’s Scouting Decision"}
+            </span>
+          </h2>
+          <p className="mt-1 text-xs text-[var(--muted-foreground)]">
+            {mandate.status === "offered"
+              ? `${mandate.keeper.name} & ${mandate.winger.name} play the same Saturday.`
+              : due
+                ? `${date(due)} · ${mandate[due.role].name} at ${due.ground.groundName}`
+                : `Your recommendation to ${club} is due.`}
+          </p>
+        </div>
+        <span className="shrink-0 rounded-full border border-[var(--accent)]/35 bg-[var(--accent)]/12 px-2.5 py-1 text-xs font-bold text-[#f0d39a]">
+          Open &rsaquo;
+        </span>
+      </button>
+    </section>
+  );
 }
 
 type Decide = (choice: GoalkeeperMandateChoice) => void;
