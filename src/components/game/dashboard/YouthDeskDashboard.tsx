@@ -95,13 +95,13 @@ export function YouthDeskDashboard({
         data-tutorial-id="dashboard-overview"
       >
         <div className="relative z-10 mx-auto max-w-[1480px]">
-          <header className="mb-5 flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
-            <div className="flex flex-col items-start gap-3 sm:flex-row sm:items-center" data-tutorial-id="dashboard-club-header">
-              <div className="flex items-center gap-3 shrink-0">
+          <header className="mb-4 flex flex-col gap-3 sm:mb-5 sm:gap-4 lg:flex-row lg:items-end lg:justify-between">
+            <div className="flex flex-row items-center gap-3" data-tutorial-id="dashboard-club-header">
+              <div className="flex items-center gap-2.5 shrink-0">
                 <ScoutAvatar avatarId={scout.avatarId ?? 1} age={scout.age} size={48} />
                 {club && <ClubCrest clubId={club.id} clubName={club.name} size={48} />}
               </div>
-              <div className="min-w-0 w-full [overflow-wrap:anywhere]">
+              <div className="min-w-0 flex-1 [overflow-wrap:anywhere]">
                 <p className="dossier-eyebrow mb-1">
                   Youth recruitment room
                 </p>
@@ -137,17 +137,8 @@ export function YouthDeskDashboard({
 
           <MandateDeskNotice state={gameState} open={() => setScreen("calendar")} />
           <ReserveDeadlineEntry state={gameState} />
-          {!firstHour && (
-            <div className="mt-4">
-              <WorldShockBanner
-                worldShocks={gameState.worldShocks}
-                currentSeason={currentSeason}
-                compact
-              />
-            </div>
-          )}
 
-          <section aria-labelledby="dashboard-active-case-title" className="mt-5">
+          <section aria-labelledby="dashboard-active-case-title" className="mt-4 sm:mt-5">
             <div className="mb-3 flex flex-wrap items-center justify-between gap-x-3">
 
               <h2 id="dashboard-active-case-title" className="dossier-eyebrow">
@@ -185,6 +176,16 @@ export function YouthDeskDashboard({
               }
             />
           </section>
+
+          {!firstHour && (
+            <div className="mt-5">
+              <WorldShockBanner
+                worldShocks={gameState.worldShocks}
+                currentSeason={currentSeason}
+                compact
+              />
+            </div>
+          )}
 
           <SeasonTimeline
             decisionsOnly
