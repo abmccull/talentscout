@@ -208,12 +208,14 @@ export function BatchSummary({ result, onDismiss }: BatchSummaryProps) {
                           <span className="text-zinc-500">Fatigue: </span>
                           <span
                             className={
-                              ws.fatigueChange >= 0
+                              ws.fatigueChange > 0
                                 ? "text-red-400"
-                                : "text-emerald-400"
+                                : ws.fatigueChange < 0
+                                  ? "text-emerald-400"
+                                  : "text-zinc-300"
                             }
                           >
-                            {ws.fatigueChange >= 0 ? "+" : ""}
+                            {ws.fatigueChange > 0 ? "+" : ""}
                             {ws.fatigueChange}
                           </span>
                         </div>

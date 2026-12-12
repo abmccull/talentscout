@@ -102,7 +102,6 @@ export function FieldVisitReader({ session }: { session: ObservationSession }) {
   const last = phase >= session.phases.length - 1;
   const current = visit.witnessed.find((w) => w.phaseIndex === phase);
   const fact = current?.facts[0];
-  const area = openingFieldArea(fact?.problemId);
   const shirt = visit.participants.find((p) => p.alias === visit.nextFocus);
   const marks = useMemo(() => session.eyeTestMarks ?? [], [session.eyeTestMarks]);
   const latest = marks.at(-1);
@@ -141,6 +140,11 @@ export function FieldVisitReader({ session }: { session: ObservationSession }) {
         ? selection
         : defaultLead;
   const ground = session.observationGround;
+  const isSmallSided = Boolean(
+    (ground?.playersPerSide ?? 11) <= 5
+    || ground?.setting === "street"
+    || ground?.setting === "futsal",
+  );
   const savedMark = marks.find((m) => m.factId === fact?.factId);
   const marked = Boolean(savedMark);
 
@@ -161,9 +165,11 @@ export function FieldVisitReader({ session }: { session: ObservationSession }) {
 
   // Resolve vivid named 3-beat tactical clip + context-matched football skills
   const tacticalClip = useMemo(
-    () => (fact ? resolveTacticalClip(visit, fact, allPlayersById) : null),
-    [visit, fact, allPlayersById],
+    () => (fact ? resolveTacticalClip(visit, fact, allPlayersById, { smallSided: isSmallSided }) : null),
+    [visit, fact, allPlayersById, isSmallSided],
   );
+  const area = tacticalClip?.isShowcase ? tacticalClip.area : openingFieldArea(fact?.problemId);
+  const focusedShirtPosition = shirt?.playerId ? allPlayersById[shirt.playerId]?.position : undefined;
 
   // Play-First Cold Open: drop player directly onto Passage 1 of the live pitch
   useEffect(() => {
@@ -171,6 +177,14 @@ export function FieldVisitReader({ session }: { session: ObservationSession }) {
       useGameStore.getState().beginSession();
     }
   }, [setup, opening]);
+
+  // Scroll back to top on mobile/desktop whenever moving to a new passage or opening Debrief
+  // so the player always sees Beat 1 of the animated tactical pitch.
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    window.scrollTo({ top: 0, behavior: "auto" });
+    document.getElementById("game-main")?.scrollTo({ top: 0, behavior: "auto" });
+  }, [phase, showDebrief]);
 
   // NEVER pre-select a verdict or trait! Every passage starts completely clean & neutral.
   useEffect(() => {
@@ -220,6 +234,57 @@ export function FieldVisitReader({ session }: { session: ObservationSession }) {
   const store = useGameStore.getState;
   const encounter = game && findTouchlineEncounter(game, session);
 
+  const commitPendingCallIfReady = (keyboardTriggered = false) => {
+    if (!fact?.subject || marked || (selectedVerdict === null && selectedSkill === null)) {
+      return false;
+    }
+    moveFocusAfterMark.current = keyboardTriggered;
+    const filed = store().fileFieldFact(fact.factId);
+    if (!filed) {
+      moveFocusAfterMark.current = false;
+      return false;
+    }
+    const verdictToSave: EyeTestMark["reaction"] = selectedVerdict ?? "interesting";
+    const skillToSave = selectedSkill ?? undefined;
+    const supportedInterps = interpretationsForFieldFact(fact);
+    const skillInterp = classificationForSkill(skillToSave);
+    const chosenInterp =
+      verdictToSave === "interesting"
+        ? "noConclusion"
+        : skillToSave && supportedInterps.includes(skillInterp)
+          ? skillInterp
+          : supportedInterps[0] ?? skillInterp;
+    const verdictPrefix =
+      verdictToSave === "promising"
+        ? "+ Strength"
+        : verdictToSave === "concerning"
+          ? "− Red Flag"
+          : "? Re-test";
+    const autoNote =
+      note.trim()
+      || (skillToSave ? `${verdictPrefix}: ${skillLabel(skillToSave)}` : verdictPrefix);
+    if (
+      store().addFieldReading(fact.factId, {
+        comparedPrediction,
+        reaction: verdictToSave,
+        interpretation: chosenInterp,
+        taggedAttribute: skillToSave,
+        clipOutcome: tacticalClip?.actualResolution,
+        clipTestedAttribute: tacticalClip?.testedAttribute,
+        clipSummary: tacticalClip
+          ? [tacticalClip.action, tacticalClip.outcome].filter(Boolean).join(" ")
+          : undefined,
+        witnessedArea: area,
+        note: autoNote,
+        nextTest,
+      })
+    ) {
+      setMessage("Call saved to notebook.");
+      return true;
+    }
+    return false;
+  };
+
   const commitFinish = () => {
     void import("@/lib/mobile/haptics")
       .then(({ triggerHaptic }) => triggerHaptic("medium"))
@@ -236,6 +301,7 @@ export function FieldVisitReader({ session }: { session: ObservationSession }) {
   };
 
   const leave = () => {
+    commitPendingCallIfReady(false);
     const liveMarks = store().activeSession?.eyeTestMarks ?? marks;
     const namedMarks = liveMarks.filter((m) => !m.contextual);
     if (!showDebrief && namedMarks.length > 0) {
@@ -313,50 +379,7 @@ export function FieldVisitReader({ session }: { session: ObservationSession }) {
       .then(({ triggerHaptic }) => triggerHaptic("medium"))
       .catch(() => {});
 
-    if (fact?.subject && !marked && (selectedVerdict !== null || selectedSkill !== null)) {
-      moveFocusAfterMark.current = event.detail === 0;
-      const filed = store().fileFieldFact(fact.factId);
-      if (filed) {
-        const verdictToSave: EyeTestMark["reaction"] = selectedVerdict ?? "interesting";
-        const skillToSave = selectedSkill ?? undefined;
-        const supportedInterps = interpretationsForFieldFact(fact);
-        const skillInterp = classificationForSkill(skillToSave);
-        const chosenInterp =
-          verdictToSave === "interesting"
-            ? "noConclusion"
-            : skillToSave && supportedInterps.includes(skillInterp)
-              ? skillInterp
-              : supportedInterps[0] ?? skillInterp;
-        const verdictPrefix =
-          verdictToSave === "promising"
-            ? "+ Strength"
-            : verdictToSave === "concerning"
-              ? "− Red Flag"
-              : "? Re-test";
-        const autoNote =
-          note.trim()
-          || (skillToSave ? `${verdictPrefix}: ${skillLabel(skillToSave)}` : verdictPrefix);
-        if (
-          store().addFieldReading(fact.factId, {
-            comparedPrediction,
-            reaction: verdictToSave,
-            interpretation: chosenInterp,
-            taggedAttribute: skillToSave,
-            clipOutcome: tacticalClip?.actualResolution,
-            clipTestedAttribute: tacticalClip?.testedAttribute,
-            clipSummary: tacticalClip
-              ? [tacticalClip.action, tacticalClip.outcome].filter(Boolean).join(" ")
-              : undefined,
-            note: autoNote,
-            nextTest,
-          })
-        ) {
-          setMessage("Call saved to notebook.");
-        }
-      } else {
-        moveFocusAfterMark.current = false;
-      }
-    }
+    commitPendingCallIfReady(event.detail === 0);
 
     const liveState = store().gameState;
     const liveSession = store().activeSession;
@@ -388,7 +411,7 @@ export function FieldVisitReader({ session }: { session: ObservationSession }) {
     </div>
   ) : null;
 
-  const venueName = ground?.groundName ?? "Meadow Park";
+  const venueName = ground?.groundName ?? "Local Touchline";
   const totalPassages = Math.max(1, session.phases.length);
   const clockLabel = fact ? `${String(fact.minute).padStart(2, "0")}:00` : "KICK-OFF";
 
@@ -487,7 +510,7 @@ export function FieldVisitReader({ session }: { session: ObservationSession }) {
               {venueName}
             </h1>
             <p className="mt-1 text-xs text-[var(--muted-foreground)]">
-              Your logged Strengths, Red Flags, and specific skills are now updating each prospect&apos;s dossier.
+              Your logged Strengths, Red Flags, and Re-test calls are now updating each prospect&apos;s dossier.
             </p>
           </div>
 
@@ -521,14 +544,14 @@ export function FieldVisitReader({ session }: { session: ObservationSession }) {
           <div className="space-y-3">
             {debriefSummary.prospects.map((prospect) => (
               <div key={prospect.playerId} className="atelier-card-active space-y-3 p-4">
-                <div className="flex items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
                     <h2 className="text-base font-extrabold text-white">{prospect.name}</h2>
                     {prospect.position && (
                       <p className="text-xs font-semibold text-[var(--accent)]">{prospect.position}</p>
                     )}
                   </div>
-                  <div className="flex items-center gap-1.5 text-xs font-bold">
+                  <div className="flex flex-wrap items-center gap-1.5 text-xs font-bold">
                     {prospect.strengths.length > 0 && (
                       <span className="rounded-full border border-[var(--primary)]/45 bg-[var(--primary)]/16 px-2.5 py-0.5 text-[var(--primary)]">
                         +{prospect.strengths.length} Strength{prospect.strengths.length > 1 ? "s" : ""}
@@ -537,6 +560,11 @@ export function FieldVisitReader({ session }: { session: ObservationSession }) {
                     {prospect.redFlags.length > 0 && (
                       <span className="rounded-full border border-rose-400/45 bg-rose-500/16 px-2.5 py-0.5 text-rose-300">
                         −{prospect.redFlags.length} Flag{prospect.redFlags.length > 1 ? "s" : ""}
+                      </span>
+                    )}
+                    {prospect.retests.length > 0 && (
+                      <span className="rounded-full border border-[var(--accent)]/45 bg-[var(--accent)]/16 px-2.5 py-0.5 text-[#f5dba1]">
+                        ?{prospect.retests.length} Re-test{prospect.retests.length > 1 ? "s" : ""}
                       </span>
                     )}
                   </div>
@@ -584,6 +612,24 @@ export function FieldVisitReader({ session }: { session: ObservationSession }) {
                     )}
                   </div>
                 </div>
+
+                {prospect.retests.length > 0 && (
+                  <div className="rounded-xl border border-[var(--accent)]/25 bg-[var(--accent)]/[0.06] p-2.5">
+                    <p className="text-[0.6875rem] font-bold uppercase tracking-[0.12em] text-[#f0d39a]">
+                      Flagged to Re-test
+                    </p>
+                    <div className="mt-1.5 flex flex-wrap gap-1.5">
+                      {prospect.retests.map((m) => (
+                        <span
+                          key={m.id}
+                          className="rounded-full border border-[var(--accent)]/40 bg-[var(--accent)]/14 px-2.5 py-0.5 text-xs font-bold text-[#faecc6]"
+                        >
+                          ? {skillLabel(m.taggedAttribute)}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                )}
 
                 {/* Veteran Hindsight (Tier 2) Call-by-Call Breakdown */}
                 {debriefSummary.hindsight?.tier === 2 && (
@@ -726,7 +772,9 @@ export function FieldVisitReader({ session }: { session: ObservationSession }) {
               participants={pitchPins}
               phaseIndex={0}
               subjectLabel={shirt?.label ?? "PRE-MATCH PITCH"}
-              animationType="throughBall"
+              focusPosition={focusedShirtPosition}
+              smallSided={isSmallSided}
+              animationType={focusedShirtPosition === "GK" ? "keeperAction" : "throughBall"}
               resolution={0}
             />
             <div className="atelier-card-active p-5">
@@ -775,13 +823,18 @@ export function FieldVisitReader({ session }: { session: ObservationSession }) {
                 <IsometricTacticalPitch
                   participants={pitchPins}
                   phaseIndex={phase}
-                  subjectLabel={tacticalClip ? tacticalClip.actorName : fact.subject?.label}
-                  focusPosition={tacticalClip?.playingRole}
+                  subjectLabel={tacticalClip ? tacticalClip.actorName : fact.subject?.label ?? shirt?.label}
+                  focusPosition={tacticalClip?.playingRole ?? focusedShirtPosition}
                   teammatePositions={tacticalClip?.teammatePositions}
                   opponentPositions={tacticalClip?.opponentPositions}
                   clipKey={tacticalClip?.clipKey ?? fact.factId}
-                  animationType={tacticalClip?.animationType ?? "throughBall"}
+                  animationType={
+                    tacticalClip?.animationType
+                    ?? (focusedShirtPosition === "GK" ? "keeperAction" : "throughBall")
+                  }
                   resolution={tacticalClip?.actualResolution ?? 0}
+                  quiet={!fact.subject}
+                  smallSided={isSmallSided}
                   onBeatChange={handleBeatChange}
                   onSelectParticipant={(alias) => {
                     void import("@/lib/mobile/haptics")
@@ -957,7 +1010,7 @@ export function FieldVisitReader({ session }: { session: ObservationSession }) {
                           {(tacticalClip?.contextSkills ?? ["passing", "firstTouch", "positioning", "composure", "pace"]).map((attr) => {
                             const isActive = selectedSkill === attr;
                             const isCore = isCoreAttributeForPosition(
-                              tacticalClip?.actorPosition ?? tacticalClip?.playingRole,
+                              tacticalClip?.playingRole ?? tacticalClip?.actorPosition,
                               attr,
                             );
                             const activeClass =
@@ -1134,6 +1187,7 @@ export function FieldVisitReader({ session }: { session: ObservationSession }) {
                         </button>
                       )}
                     </div>
+                    {diagram && area && <FieldDiagram area={area} />}
                   </div>
                 )}
 
@@ -1198,8 +1252,15 @@ export function FieldVisitReader({ session }: { session: ObservationSession }) {
                   </div>
                 )}
 
-                {diagram && area && <FieldDiagram area={area} />}
-                <FieldTerms text={fact.text} />
+                <FieldTerms
+                  text={
+                    tacticalClip
+                      ? [tacticalClip.setup, tacticalClip.action, tacticalClip.outcome]
+                          .filter(Boolean)
+                          .join(" ")
+                      : fact.text
+                  }
+                />
 
                 {/* Power-User Advanced Controls Drawer */}
                 <details className="atelier-card group overflow-hidden">

@@ -288,7 +288,8 @@ function derivePressures(
     }
   } else {
     const balance = input.finances?.balance ?? 0;
-    if (balance < 4_000) {
+    const lowRunwayThreshold = profile.operatingModel === "agency" ? 4_000 : 1_000;
+    if (balance < lowRunwayThreshold) {
       pressures.push({
         id: "runway",
         label: "Cash runway is short",

@@ -154,6 +154,26 @@ function PlayerRow({ target }: { target: TargetOption }) {
   );
 }
 
+const CONTACT_TYPE_LABELS: Record<string, string> = {
+  agent: "Agent",
+  youthAgent: "Youth Agent",
+  scout: "Scout",
+  localScout: "Local Scout",
+  clubStaff: "Club Staff",
+  journalist: "Journalist",
+  academyCoach: "Academy Coach",
+  schoolCoach: "School Coach",
+  sportingDirector: "Sporting Director",
+  academyDirector: "Academy Director",
+  grassrootsOrganizer: "Grassroots Organizer",
+};
+
+function formatContactType(raw: string): string {
+  if (CONTACT_TYPE_LABELS[raw]) return CONTACT_TYPE_LABELS[raw];
+  const spaced = raw.replace(/([A-Z])/g, " $1").replace(/[_-]+/g, " ").trim();
+  return spaced.replace(/\b\w/g, (ch) => ch.toUpperCase());
+}
+
 function ContactRow({ target }: { target: TargetOption }) {
   return (
     <>
@@ -164,8 +184,8 @@ function ContactRow({ target }: { target: TargetOption }) {
             {target.name}
           </span>
           {target.contactType && (
-            <span className="shrink-0 rounded bg-[#27272a] px-1 py-px text-eyebrow font-medium text-zinc-400">
-              {target.contactType}
+            <span className="shrink-0 rounded bg-[#27272a] px-1.5 py-px text-eyebrow font-medium text-zinc-300">
+              {formatContactType(target.contactType)}
             </span>
           )}
         </div>

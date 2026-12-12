@@ -182,9 +182,12 @@ export function completedFieldDay(day: DayResult, state: GameState): DayResult {
     return player ? [{ playerId: player.id, playerName: player.firstName + " " + player.lastName,
       position: player.position, age: player.age, topAttributes: observation.notes.at(-1) ?? "Saved in your notebook." }] : [];
   });
+  const loggedMarkCount = receipt?.eyeTestMarks?.length ?? 0;
   const fieldSheetSummary = day.activity.identifiableYouthIds && (observations.length
     ? "Your field sheet and personal observations are in the prospect ledger."
-    : "Your field sheet is in the prospect ledger. You left the visit without a personal observation.");
+    : loggedMarkCount > 0
+      ? `Your field sheet and ${loggedMarkCount} touchline ${loggedMarkCount === 1 ? "note" : "notes"} are saved in the prospect ledger.`
+      : "Your field sheet is in the prospect ledger. You left the visit without logging a personal call.");
   return { ...day, observations, playersDiscovered: 0, narrative:
     [fieldSheetSummary, receipt?.summary].filter(Boolean).join(" ") || day.narrative };
 }
@@ -944,6 +947,12 @@ function WeekSimulation({ reducedMotionSetting }: { reducedMotionSetting: boolea
     currentDay,
   ]);
 
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    window.scrollTo({ top: 0, behavior: "auto" });
+    document.getElementById("game-main")?.scrollTo({ top: 0, behavior: "auto" });
+  }, [currentDay, isComplete]);
+
   const fastForwardWithFeedback = () => {
     playSFX("page-turn");
     fastForwardWeek();
@@ -960,7 +969,7 @@ function WeekSimulation({ reducedMotionSetting }: { reducedMotionSetting: boolea
       <div
         data-testid="week-journey-screen"
         data-reduced-motion={shouldReduceMotion ? "true" : "false"}
-        className="relative min-h-[calc(100dvh-7.5rem)] min-w-0 overflow-x-clip bg-[var(--background)] px-4 py-5 sm:p-6 lg:h-screen lg:min-h-0 lg:overflow-hidden"
+        className="relative min-h-[calc(100dvh-7.5rem)] min-w-0 overflow-x-clip bg-[var(--background)] px-4 pb-8 pt-5 sm:p-6 lg:h-screen lg:min-h-0 lg:overflow-hidden"
       >
         <ScreenBackground src={currentBg} opacity={0.4} />
         <div className="relative z-10 mx-auto flex min-h-0 w-full max-w-7xl flex-col lg:h-full">
@@ -1105,7 +1114,7 @@ function WeekSimulation({ reducedMotionSetting }: { reducedMotionSetting: boolea
             </section>
           </div>
 
-          <footer className="sticky bottom-[calc(4rem+env(safe-area-inset-bottom))] z-20 mt-4 flex shrink-0 flex-col gap-3 border-t border-[var(--border)] bg-[var(--surface)] px-3 py-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between md:bottom-0 lg:static lg:px-0">
+          <footer className="mt-4 flex shrink-0 flex-col gap-3 rounded-xl border border-[var(--border)] bg-[#0f1712] px-3.5 py-3 shadow-lg sm:flex-row sm:flex-wrap sm:items-center sm:justify-between lg:rounded-none lg:border-x-0 lg:border-b-0 lg:bg-transparent lg:px-0 lg:shadow-none">
             <div className="grid w-full min-w-0 grid-cols-1 gap-2 sm:flex sm:w-auto sm:max-w-full sm:flex-wrap sm:items-center">
               {!isComplete && <ContinueDecisionButton />}
               {isComplete ? (

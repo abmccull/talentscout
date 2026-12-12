@@ -35,6 +35,7 @@ import {
 import { CareerCommandBridge } from "@/components/game/career/CareerCommandBridge";
 import { ScreenBackground } from "@/components/ui/screen-background";
 import { WorkspaceDisclosure } from "@/components/game/workspace/WorkspaceDisclosure";
+import { ALL_PERKS } from "@/engine/specializations/perks";
 import type {
   DiscoveryRecord,
   FinancialRecord,
@@ -556,9 +557,27 @@ export function CareerYouthWorkspace({
                     <div className="mt-4 flex flex-wrap gap-2">
                       {scout.unlockedPerks.length === 0 ? (
                         <p className="text-sm text-zinc-400">Perks unlock as your specialization grows.</p>
-                      ) : scout.unlockedPerks.map((perk) => (
-                        <Badge key={perk} variant="outline" className="border-amber-400/20 bg-amber-400/10 text-amber-200">{perk}</Badge>
-                      ))}
+                      ) : scout.unlockedPerks.map((perk) => {
+                        const perkDef = ALL_PERKS.find((item) => item.id === perk);
+                        const label =
+                          perkDef?.name
+                          ?? perk
+                            .replace(/^(?:youth|firstTeam|regional|data)_/i, "")
+                            .replace(/[_-]+/g, " ")
+                            .replace(/([A-Z])/g, " $1")
+                            .trim()
+                            .replace(/\b\w/g, (ch) => ch.toUpperCase());
+                        return (
+                          <Badge
+                            key={perk}
+                            variant="outline"
+                            title={perkDef?.description}
+                            className="border-amber-400/20 bg-amber-400/10 text-amber-200"
+                          >
+                            {label}
+                          </Badge>
+                        );
+                      })}
                     </div>
                   </CardContent>
                 </Card>
@@ -592,7 +611,15 @@ export function CareerYouthWorkspace({
             <TabsContent value="trackRecord" className="mt-0 space-y-5">
               <h2 className="sr-only">Career track record</h2>
               <div className="dossier-metrics grid gap-3">
-                <CareerMetricTile label="Reports Filed" value={`${youthPlacementReportCount}`} helper="Placement recommendations" />
+                <CareerMetricTile
+                  label="Reports Filed"
+                  value={`${Math.max(scout.reportsSubmitted, youthPlacementReportCount)}`}
+                  helper={
+                    youthPlacementReportCount > 0
+                      ? `${youthPlacementReportCount} placement ${youthPlacementReportCount === 1 ? "recommendation" : "recommendations"}`
+                      : "Scout reports on record"
+                  }
+                />
                 <CareerMetricTile label="Accepted" value={`${acceptedPlacements}`} helper="Trials and academy offers" tone="emerald" />
                 <CareerMetricTile label="Tracked Players" value={`${new Set(youthDiscoveryRecords.map((record) => record.playerId)).size}`} helper="Across full careers" tone="blue" />
                 <CareerMetricTile label="Legacy" value={`${gameState.legacyScore.totalScore}`} helper="How your calls held up over time" tone="amber" />
@@ -616,7 +643,7 @@ export function CareerYouthWorkspace({
                       network: { status: `${Object.keys(gameState.contacts).length} known contacts`, Icon: Users },
                       alumniDashboard: { status: "All recorded placements", Icon: Trophy },
                       performance: { status: latestPerformanceReview ? `Latest review: ${latestPerformanceReview.outcome}`
-                        : `${scout.reportsSubmitted} reports on record`, Icon: BarChart3 },
+                        : `${scout.reportsSubmitted} ${scout.reportsSubmitted === 1 ? "report" : "reports"} on record`, Icon: BarChart3 },
                       achievements: { status: `${currentBuildAchievementCount}/${TOTAL_ACHIEVEMENT_COUNT} unlocked`, Icon: Star },
                       discoveries: { status: `${scout.discoveryCredits.length} credited outcomes`, Icon: Users },
                       hallOfFame: { status: `Legacy score ${gameState.legacyScore.totalScore}`, Icon: Trophy },

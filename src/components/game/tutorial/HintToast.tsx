@@ -11,7 +11,7 @@ import { CastPortrait, getMentorPortraitId } from "@/components/game/CastPortrai
 // Constants
 // ---------------------------------------------------------------------------
 
-const AUTO_DISMISS_MS = 15_000;
+const AUTO_DISMISS_MS = 10_000;
 
 // ---------------------------------------------------------------------------
 // HintToast
@@ -70,7 +70,7 @@ export function HintToast() {
 
   return (
     <div
-      className="pointer-events-none fixed inset-x-3 bottom-[var(--game-mobile-nav-clearance,calc(5rem+var(--safe-bottom,env(safe-area-inset-bottom))))] z-60 md:inset-x-auto md:bottom-4 md:left-4 md:w-full md:max-w-[360px]"
+      className="pointer-events-none fixed inset-x-3 bottom-[var(--game-mobile-nav-clearance,calc(5rem+var(--safe-bottom,env(safe-area-inset-bottom))))] z-60 md:inset-x-auto md:bottom-4 md:right-4 md:w-full md:max-w-[320px]"
       aria-live="polite"
       aria-atomic="true"
     >

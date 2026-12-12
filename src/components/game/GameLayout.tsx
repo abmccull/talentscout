@@ -496,18 +496,52 @@ export function GameLayout({
       : ["watchlist", "scoutedArchive", "playerComparison"].includes(currentScreen)
         ? specialization === "youth" ? "youthScouting" : "playerDatabase"
         : currentScreen;
+  const SCREEN_HEADER_LABELS: Partial<Record<GameScreen, string>> = {
+    dashboard: "Desk",
+    calendar: "Planner",
+    youthScouting: "Prospects",
+    playerDatabase: "Players",
+    playerProfile: "Dossier",
+    reportHistory: "Reports",
+    reportWriter: "Report",
+    career: "Career",
+    internationalView: "World",
+    inbox: "Inbox",
+    network: "Contacts",
+    rivals: "Rivals",
+    finances: "Finances",
+    agency: "Agency",
+    equipment: "Equipment",
+    training: "Training",
+    performance: "Performance",
+    achievements: "Achievements",
+    discoveries: "Discoveries",
+    alumniDashboard: "Alumni",
+    leaderboard: "Leaderboard",
+    handbook: "Handbook",
+    settings: "Settings",
+    weekSimulation: "Week",
+    fixtureBrowser: "Fixtures",
+    npcManagement: "Staff",
+    analytics: "Analytics",
+  };
   const activeWorkspaceLabel = liveLookActive
     ? "Watch"
-    : useYouthEarlyAccessNav
-      ? [
-          ...youthWorkspaceItems,
-          ...YOUTH_SUPPORT_ITEMS,
-          { screen: "inbox" as GameScreen, label: "Inbox", icon: Mail },
-        ].find((item) => item.screen === activeNavScreen)?.label ?? "TalentScout"
-      : "TalentScout";
+    : (useYouthEarlyAccessNav
+        ? [
+            ...youthWorkspaceItems,
+            ...YOUTH_SUPPORT_ITEMS,
+            { screen: "inbox" as GameScreen, label: "Inbox", icon: Mail },
+          ].find((item) => item.screen === activeNavScreen)?.label
+        : undefined)
+      ?? SCREEN_HEADER_LABELS[currentScreen]
+      ?? (activeNavScreen ? SCREEN_HEADER_LABELS[activeNavScreen] : undefined)
+      ?? "TalentScout";
 
   const guidedNavigationDestination: GameScreen | null =
-    currentGuidedTask === "openedCalendar" ? "calendar" : null;
+    currentGuidedTask === "openedCalendar" || currentGuidedTask === "advancedWeek"
+      ? "calendar"
+      : null;
 
   function isGuidedNavigationLocked(screen: GameScreen): boolean {
     if (!guidedSessionActive) return false;

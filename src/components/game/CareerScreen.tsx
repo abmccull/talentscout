@@ -43,6 +43,7 @@ import type {
   CourseEnrollment,
 } from "@/engine/core/types";
 import { MASTERY_PERKS, checkMasteryPerkUnlocks } from "@/engine/specializations/masteryPerks";
+import { ALL_PERKS } from "@/engine/specializations/perks";
 import { TOOL_DEFINITIONS, getToolDefinition, getActiveToolBonuses } from "@/engine/tools/index";
 // EquipmentPanel now has its own dedicated screen
 import { Tooltip } from "@/components/ui/tooltip";
@@ -1390,15 +1391,27 @@ export function CareerScreen() {
                       Unlocked Perks
                     </p>
                     <div className="flex flex-wrap gap-1">
-                      {scout.unlockedPerks.map((perk) => (
-                        <Badge
-                          key={perk}
-                          variant="secondary"
-                          className="text-[10px] capitalize"
-                        >
-                          {perk.replace(/([A-Z])/g, " $1").trim()}
-                        </Badge>
-                      ))}
+                      {scout.unlockedPerks.map((perk) => {
+                        const perkDef = ALL_PERKS.find((item) => item.id === perk);
+                        const label =
+                          perkDef?.name
+                          ?? perk
+                            .replace(/^(?:youth|firstTeam|regional|data)_/i, "")
+                            .replace(/[_-]+/g, " ")
+                            .replace(/([A-Z])/g, " $1")
+                            .trim()
+                            .replace(/\b\w/g, (ch) => ch.toUpperCase());
+                        return (
+                          <Badge
+                            key={perk}
+                            variant="secondary"
+                            title={perkDef?.description}
+                            className="text-[10px]"
+                          >
+                            {label}
+                          </Badge>
+                        );
+                      })}
                     </div>
                   </div>
                 )}

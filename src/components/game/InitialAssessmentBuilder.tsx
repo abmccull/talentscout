@@ -259,7 +259,7 @@ function FieldChoice({
   name: string;
   value: string;
   title: string;
-  description: string;
+  description?: string;
   meta?: React.ReactNode;
   accent?: "emerald" | "cyan" | "amber";
   onSelect: () => void;
@@ -280,7 +280,7 @@ function FieldChoice({
         <span className="text-sm font-semibold text-[color:var(--foreground)]">{title}</span>
         {recommended && <span className="text-xs font-medium text-[color:var(--primary)]">Suggested</span>}
       </span>
-      <span className="mt-1 block text-sm leading-6 text-[color:var(--muted-foreground)]">{description}</span>
+      {description && <span className="mt-1 block text-sm leading-6 text-[color:var(--muted-foreground)]">{description}</span>}
       {meta && <span className="mt-2 block text-xs leading-5 text-[color:var(--muted-foreground)]">{meta}</span>}
     </ChoiceCard>
   );
@@ -401,6 +401,32 @@ export function InitialAssessmentBuilder({
   const preview = evaluation.result.assessment;
   const otherFrames = selectedCard && isWitnessedFrame(selectedCard)
     ? cards.filter(isWitnessedFrame).filter(card => card.playerId === selectedCard.playerId && card.id !== selectedCard.id) : [];
+const CLASSIFICATION_DISPLAY_LABELS: Record<string, string> = {
+  technicalExecution: "Technical Craft",
+  decisionMaking: "Decision Making",
+  preReceiveDecision: "Pre-Receive Scan",
+  offBallMovement: "Off-Ball Movement",
+  pressureResponse: "Under Pressure",
+  physicalExecution: "Physicality",
+  physicalRepeatability: "Repeat Effort",
+  anomaly: "Unusual Moment",
+  noConclusion: "Early Read",
+};
+
+const SUPPORT_DISPLAY_LABELS: Record<string, string> = {
+  direct: "Direct evidence",
+  stretch: "Early projection",
+  withheld: "Needs another look",
+};
+
+function formatAssessmentClassification(value: string): string {
+  return CLASSIFICATION_DISPLAY_LABELS[value] ?? formatToken(value);
+}
+
+function formatAssessmentSupport(value: string): string {
+  return SUPPORT_DISPLAY_LABELS[value] ?? formatToken(value);
+}
+
   const renderEvidenceChoices = () => (
     <fieldset className="space-y-2">
       <legend className="text-sm font-semibold text-[color:var(--foreground)]">
@@ -410,6 +436,12 @@ export function InitialAssessmentBuilder({
         {cards.map((card) => {
           const checked = draft.evidenceCardId === card.id;
           const recommended = evaluation.recommendedValue?.evidenceCardId === card.id;
+          const title = reportEvidenceLabel(card);
+          const detailText =
+            card.detail && card.detail.trim().toLowerCase() !== title.trim().toLowerCase()
+              ? card.detail
+              : undefined;
+          const clipSeconds = card.eyeTestMark ? markTime(card.eyeTestMark) : 0;
           return (
             <FieldChoice
               key={card.id}
@@ -419,14 +451,14 @@ export function InitialAssessmentBuilder({
               disabled={disabled}
               accent="cyan"
               recommended={showSuggestions && recommended}
-              title={reportEvidenceLabel(card)}
-              description={card.detail}
+              title={title}
+              description={detailText}
               meta={(
                 <span className="flex flex-wrap gap-x-3 gap-y-1">
-                  <span>{formatToken(card.classification)}</span>
-                  <span>Question: {formatToken(card.questionId)}</span>
+                  <span>{formatAssessmentClassification(card.classification)}</span>
+                  <span>Focus: {formatToken(card.questionId)}</span>
                   <span>{formatToken(card.clarity)}</span>
-                  {card.eyeTestMark && <span>{markTime(card.eyeTestMark).toFixed(2)}s</span>}
+                  {clipSeconds > 0 && <span>{clipSeconds.toFixed(2)}s</span>}
                 </span>
               )}
               onSelect={() => applyDraft((current) => {
@@ -460,9 +492,14 @@ export function InitialAssessmentBuilder({
                 setDraft(current => ({ ...current, secondEvidenceCardId }));
               }}>
               <option value="">Use only the first mark</option>
-              {otherFrames.map(card => <option key={card.id} value={card.id}>
-                {watchedSource(card) === watchedSource(selectedCard) ? "Same visit" : "Separate visit"} · {card.minute}′ · {markTime(card.eyeTestMark).toFixed(2)}s · {card.summary}
-              </option>)}
+              {otherFrames.map(card => {
+                const secs = markTime(card.eyeTestMark);
+                return (
+                  <option key={card.id} value={card.id}>
+                    {watchedSource(card) === watchedSource(selectedCard) ? "Same visit" : "Separate visit"} · {card.minute}′{secs > 0 ? ` · ${secs.toFixed(2)}s` : ""} · {card.summary}
+                  </option>
+                );
+              })}
             </select>
           </label>}
           {claimOptions.map((option, index) => (
@@ -476,7 +513,7 @@ export function InitialAssessmentBuilder({
               recommended={showSuggestions && index === 0}
               title={option.label}
               description={option.statement}
-              meta={`${formatToken(option.category)} · ${formatToken(option.support)}`}
+              meta={`${formatToken(option.category)} · ${formatAssessmentSupport(option.support)}`}
               onSelect={() => applyDraft((current) => ({
                 ...current,
                 claimOptionId: option.id,

@@ -590,10 +590,10 @@ export async function startNewCareer(config: NewGameConfig, get: GetState, set: 
         body: IS_YOUTH_EARLY_ACCESS ? [
           `Welcome, ${scout.firstName}. Your Youth Scout career starts here.`,
           employmentIntro,
-          "Open the Youth Watch from Desk. Focus on one prospect and flag a moment worth following up.",
-          "In Reflection, save a readable cue. Use it in the prospect’s report to state a claim, an uncertainty and the next test.",
-          "Planner has seven day slots each week. Book a second watch, meet a coach, or set aside time for reports and rest.",
-          "Follow your cases in Prospects and your filings in Reports. Career tracks placement fees in pounds (£) and the players you helped place.",
+          "Head to the live touchline from Desk. Watch each animated passage and log Strengths (+), Red Flags (−), or Re-tests (?) on specific football skills.",
+          "After full time, review your Touchline Debrief and file a scout report with your call, evidence, and next test.",
+          "Planner has seven day slots each week. Book a live watch, meet a local contact, study tape, or take a recovery day.",
+          "Follow your leads in Prospects and your filings in Reports. Career tracks placement fees in pounds (£) and the players you helped place.",
           "The game supports 22 scouting countries. World shows the countries in this career and what it costs to travel there.",
         ].join("\n\n") : [
           `Welcome, ${scout.firstName} ${scout.lastName}. Your career as a ${specializationLabel} begins now.`,

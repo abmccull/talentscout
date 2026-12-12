@@ -30,6 +30,8 @@ interface IsometricTacticalPitchProps {
   clipKey?: string;
   animationType?: PitchAnimationType;
   resolution?: 0 | 1;
+  quiet?: boolean;
+  smallSided?: boolean;
   onBeatChange?: (beat: 1 | 2 | 3) => void;
   onSelectParticipant?: (alias: number) => void;
   className?: string;
@@ -64,6 +66,8 @@ export function IsometricTacticalPitch({
   clipKey,
   animationType = "throughBall",
   resolution = 0,
+  quiet = false,
+  smallSided = false,
   onBeatChange,
   onSelectParticipant,
   className,
@@ -86,7 +90,7 @@ export function IsometricTacticalPitch({
   const effectiveKey = clipKey ?? `phase:${phaseIndex}:${animationType}:${resolution}`;
 
   useEffect(() => {
-    if (reducedMotion) {
+    if (reducedMotion || quiet) {
       setProgress(1);
       if (lastReportedBeat.current !== 3) {
         lastReportedBeat.current = 3;
@@ -120,11 +124,14 @@ export function IsometricTacticalPitch({
 
     rafId = window.requestAnimationFrame(tick);
     return () => window.cancelAnimationFrame(rafId);
-  }, [effectiveKey, replayNonce, slowMo, reducedMotion, onBeatChange]);
+  }, [effectiveKey, replayNonce, slowMo, reducedMotion, quiet, onBeatChange]);
+
+  const effectiveAnimationType: PitchAnimationType =
+    focusPosition?.toUpperCase() === "GK" ? "keeperAction" : animationType;
 
   const choreography = useMemo(
-    () => getPitchChoreography(animationType, resolution),
-    [animationType, resolution],
+    () => getPitchChoreography(effectiveAnimationType, resolution),
+    [effectiveAnimationType, resolution],
   );
 
   const roles = useMemo(() => {
@@ -141,15 +148,29 @@ export function IsometricTacticalPitch({
     return { focusPin, teammates, opponents };
   }, [participants]);
 
-  const focusPos = sampleTrack(choreography.focus, progress);
-  const tm0Pos = sampleTrack(choreography.teammates[0], progress);
-  const tm1Pos = sampleTrack(choreography.teammates[1], progress);
-  const opp0Pos = sampleTrack(choreography.opponents[0], progress);
-  const opp1Pos = sampleTrack(choreography.opponents[1], progress);
-  const ballPos = sampleBall(choreography.ball, progress);
+  const isQuietGk = quiet && focusPosition?.toUpperCase() === "GK";
+  const focusPos = quiet
+    ? (isQuietGk ? { x: 92, y: 192 } : { x: 162, y: 148 })
+    : sampleTrack(choreography.focus, progress);
+  const tm0Pos = quiet
+    ? (isQuietGk ? { x: 142, y: 174 } : { x: 218, y: 118 })
+    : sampleTrack(choreography.teammates[0], progress);
+  const tm1Pos = quiet
+    ? (isQuietGk ? { x: 158, y: 202 } : { x: 124, y: 184 })
+    : sampleTrack(choreography.teammates[1], progress);
+  const opp0Pos = quiet
+    ? { x: 236, y: 116 }
+    : sampleTrack(choreography.opponents[0], progress);
+  const opp1Pos = quiet
+    ? { x: 208, y: 156 }
+    : sampleTrack(choreography.opponents[1], progress);
+  const ballPos = quiet
+    ? { x: 226, y: 126, groundY: 126, elevation: 0 }
+    : sampleBall(choreography.ball, progress);
 
   // Full ball trajectory SVG path (faint guide + solid travelled portion)
   const ballTrailD = useMemo(() => {
+    if (quiet) return "";
     const steps = 16;
     const pts: string[] = [];
     for (let i = 0; i <= steps; i += 1) {
@@ -157,9 +178,10 @@ export function IsometricTacticalPitch({
       pts.push(`${i === 0 ? "M" : "L"} ${s.x.toFixed(1)} ${s.y.toFixed(1)}`);
     }
     return pts.join(" ");
-  }, [choreography.ball, progress]);
+  }, [choreography.ball, progress, quiet]);
 
   const focusTrailD = useMemo(() => {
+    if (quiet) return "";
     const [p0, p1, p2] = choreography.focus.points;
     if (progress < 0.35) {
       return `M ${p0.x} ${p0.y} L ${focusPos.x.toFixed(1)} ${focusPos.y.toFixed(1)}`;
@@ -168,19 +190,22 @@ export function IsometricTacticalPitch({
       return `M ${p0.x} ${p0.y} L ${p1.x} ${p1.y} L ${focusPos.x.toFixed(1)} ${focusPos.y.toFixed(1)}`;
     }
     return `M ${p0.x} ${p0.y} L ${p1.x} ${p1.y} L ${p2.x} ${p2.y} L ${focusPos.x.toFixed(1)} ${focusPos.y.toFixed(1)}`;
-  }, [choreography.focus.points, focusPos.x, focusPos.y, progress]);
+  }, [choreography.focus.points, focusPos.x, focusPos.y, progress, quiet]);
 
   const rawCallout = subjectLabel ?? roles.focusPin?.label ?? "MATCH FOCUS";
   const baseName = rawCallout.split("·")[0]?.trim() || rawCallout;
   const surname = baseName.split(" ").slice(-1)[0] ?? baseName;
   const focusPosBadge = (focusPosition ?? roles.focusPin?.positionTag ?? "").toUpperCase();
-  const hudFocusLabel = focusPosBadge
-    ? `${surname.toUpperCase()} · ${focusPosBadge}`
-    : baseName.toUpperCase();
+  const hudFocusLabel = quiet
+    ? (subjectLabel ? `${surname.toUpperCase()} · OFF BALL` : "QUIET SPELL")
+    : focusPosBadge
+      ? `${surname.toUpperCase()} · ${focusPosBadge}`
+      : baseName.toUpperCase();
 
   const currentBeat: 1 | 2 | 3 = progress < 0.35 ? 1 : progress < 0.7 ? 2 : 3;
-  const beatLabel =
-    currentBeat === 1 ? "1 · SETUP" : currentBeat === 2 ? "2 · ACTION" : "3 · RESULT";
+  const beatLabel = quiet
+    ? "QUIET SPELL"
+    : currentBeat === 1 ? "1 · SETUP" : currentBeat === 2 ? "2 · ACTION" : "3 · RESULT";
   const finished = progress >= 0.99;
 
   return (
@@ -231,19 +256,20 @@ export function IsometricTacticalPitch({
         {/* Stadium night surround */}
         <rect width="390" height="256" fill="#09100c" />
 
-        {/* Isometric turf base + mowed stripes */}
+        {/* Isometric turf / small-sided court base */}
         <polygon points="204,14 384,92 186,244 6,154" fill="url(#iso-turf)" />
         <g clipPath="url(#iso-pitch-clip)">
-          {[0, 1, 2, 3, 4, 5, 6, 7].map((idx) => (
-            <polygon
-              key={idx}
-              points={`${-30 + idx * 52},0 ${-4 + idx * 52},0 ${156 + idx * 52},265 ${130 + idx * 52},265`}
-              fill="#b8dc9f"
-              fillOpacity={idx % 2 === 0 ? "0.045" : "0.012"}
-            />
-          ))}
+          {!smallSided &&
+            [0, 1, 2, 3, 4, 5, 6, 7].map((idx) => (
+              <polygon
+                key={idx}
+                points={`${-30 + idx * 52},0 ${-4 + idx * 52},0 ${156 + idx * 52},265 ${130 + idx * 52},265`}
+                fill="#b8dc9f"
+                fillOpacity={idx % 2 === 0 ? "0.045" : "0.012"}
+              />
+            ))}
           {/* Tactical lane / contested zone highlight */}
-          {choreography.zonePolygon && (
+          {!quiet && choreography.zonePolygon && (
             <polygon
               points={choreography.zonePolygon}
               fill="#e4c686"
@@ -260,12 +286,16 @@ export function IsometricTacticalPitch({
         <g fill="none" stroke="#c8dfbe" strokeOpacity="0.36" strokeWidth="1.2">
           <polygon points="204,14 384,92 186,244 6,154" />
           <line x1="105" y1="84" x2="285" y2="168" />
-          <ellipse cx="195" cy="126" rx="34" ry="21" transform="rotate(-14 195 126)" />
+          <ellipse cx="195" cy="126" rx={smallSided ? 26 : 34} ry={smallSided ? 16 : 21} transform="rotate(-14 195 126)" />
           <circle cx="195" cy="126" r="2.2" fill="#c8dfbe" fillOpacity="0.55" stroke="none" />
-          {/* Top-right penalty box */}
-          <polygon points="248,34 344,75 306,105 210,63" />
-          {/* Bottom-left penalty box */}
-          <polygon points="46,174 142,222 180,193 84,145" />
+          {!smallSided && (
+            <>
+              {/* Top-right penalty box */}
+              <polygon points="248,34 344,75 306,105 210,63" />
+              {/* Bottom-left penalty box */}
+              <polygon points="46,174 142,222 180,193 84,145" />
+            </>
+          )}
           {/* Wireframe top-right goal */}
           <path d="M294,45 L328,59 L328,45 L294,31 Z" stroke="#e4efe0" strokeOpacity="0.48" strokeWidth="1" />
           <path d="M294,45 L286,51 M328,59 L320,65" stroke="#e4efe0" strokeOpacity="0.28" />
@@ -278,26 +308,30 @@ export function IsometricTacticalPitch({
         <polygon points="0,0 165,0 245,180 0,138" fill="url(#iso-floodlight)" />
 
         {/* Sprint trail for focus prospect */}
-        <path
-          d={focusTrailD}
-          fill="none"
-          stroke="#e4c686"
-          strokeOpacity="0.45"
-          strokeWidth="2"
-          strokeDasharray="3 3"
-          strokeLinecap="round"
-        />
+        {focusTrailD && (
+          <path
+            d={focusTrailD}
+            fill="none"
+            stroke="#e4c686"
+            strokeOpacity="0.45"
+            strokeWidth="2"
+            strokeDasharray="3 3"
+            strokeLinecap="round"
+          />
+        )}
 
         {/* Animated ball trajectory ribbon */}
-        <path
-          d={ballTrailD}
-          fill="none"
-          stroke="#f6f9f0"
-          strokeOpacity="0.72"
-          strokeWidth="2"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
+        {ballTrailD && (
+          <path
+            d={ballTrailD}
+            fill="none"
+            stroke="#f6f9f0"
+            strokeOpacity="0.72"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        )}
 
         {/* Coral-Red Opponent Markers with Position Badges */}
         {[
@@ -426,6 +460,11 @@ export function IsometricTacticalPitch({
       {/* Top HUD Bar: Kit Legend Left + Focus Prospect Name & Position Right (Zero Pitch Overlap!) */}
       <div className="pointer-events-none absolute inset-x-2.5 top-2 flex items-center justify-between gap-2">
         <div className="flex items-center gap-2 rounded-full border border-white/10 bg-[#0b130e]/85 px-2.5 py-0.5 text-[0.6875rem] font-bold backdrop-blur-md">
+          {smallSided && (
+            <span className="rounded bg-white/10 px-1 text-[0.625rem] font-extrabold text-[#d6e4d9]">
+              5v5
+            </span>
+          )}
           <span className="inline-flex items-center gap-1 text-[#f0d39a]">
             <span className="h-2 w-2 rounded-full bg-[#e4c686]" aria-hidden="true" />
             Focus
@@ -450,43 +489,45 @@ export function IsometricTacticalPitch({
         <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--accent)]/40 bg-[#0b130e]/88 px-2.5 py-1 text-[0.6875rem] font-extrabold tracking-[0.1em] text-[#f0d39a] backdrop-blur-md">
           <span
             className={`h-1.5 w-1.5 rounded-full ${
-              finished ? "bg-[var(--primary)]" : "animate-pulse bg-[var(--accent)]"
+              quiet ? "bg-zinc-400" : finished ? "bg-[var(--primary)]" : "animate-pulse bg-[var(--accent)]"
             }`}
             aria-hidden="true"
           />
           {beatLabel}
         </span>
 
-        <div className="flex items-center gap-1.5">
-          <button
-            type="button"
-            aria-pressed={slowMo}
-            onClick={() => {
-              setSlowMo((prev) => !prev);
-              setReplayNonce((n) => n + 1);
-            }}
-            className={`inline-flex min-h-8 items-center rounded-full border px-2.5 text-[0.6875rem] font-bold backdrop-blur-md transition ${
-              slowMo
-                ? "border-[var(--accent)] bg-[var(--accent)]/20 text-[#f5dba1]"
-                : "border-white/15 bg-[#0b130e]/85 text-[#c8d5cb] hover:text-white"
-            }`}
-          >
-            0.5×
-          </button>
-          <button
-            type="button"
-            onClick={() => setReplayNonce((n) => n + 1)}
-            aria-label="Replay passage clip"
-            className={`inline-flex min-h-8 items-center gap-1 rounded-full border px-2.5 text-[0.6875rem] font-bold backdrop-blur-md transition ${
-              finished
-                ? "border-[var(--primary)]/60 bg-[var(--primary)]/18 text-[var(--primary)] hover:bg-[var(--primary)]/28"
-                : "border-white/15 bg-[#0b130e]/85 text-[#c8d5cb] hover:text-white"
-            }`}
-          >
-            <RotateCcw size={12} aria-hidden="true" />
-            Replay
-          </button>
-        </div>
+        {!quiet && (
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              aria-pressed={slowMo}
+              onClick={() => {
+                setSlowMo((prev) => !prev);
+                setReplayNonce((n) => n + 1);
+              }}
+              className={`inline-flex min-h-8 items-center rounded-full border px-2.5 text-[0.6875rem] font-bold backdrop-blur-md transition ${
+                slowMo
+                  ? "border-[var(--accent)] bg-[var(--accent)]/20 text-[#f5dba1]"
+                  : "border-white/15 bg-[#0b130e]/85 text-[#c8d5cb] hover:text-white"
+              }`}
+            >
+              0.5×
+            </button>
+            <button
+              type="button"
+              onClick={() => setReplayNonce((n) => n + 1)}
+              aria-label="Replay passage clip"
+              className={`inline-flex min-h-8 items-center gap-1 rounded-full border px-2.5 text-[0.6875rem] font-bold backdrop-blur-md transition ${
+                finished
+                  ? "border-[var(--primary)]/60 bg-[var(--primary)]/18 text-[var(--primary)] hover:bg-[var(--primary)]/28"
+                  : "border-white/15 bg-[#0b130e]/85 text-[#c8d5cb] hover:text-white"
+              }`}
+            >
+              <RotateCcw size={12} aria-hidden="true" />
+              Replay
+            </button>
+          </div>
+        )}
       </div>
     </div>
   );

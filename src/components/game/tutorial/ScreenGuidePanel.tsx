@@ -95,15 +95,7 @@ export function ScreenGuidePanel() {
       role="complementary"
       aria-labelledby="screen-guide-title"
       tabIndex={-1}
-      style={{
-        position: "fixed",
-        top: 0,
-        right: 0,
-        bottom: 0,
-        width: 300,
-        zIndex: 9990,
-      }}
-      className="flex flex-col border-l border-zinc-700 bg-zinc-900 shadow-2xl"
+      className="fixed bottom-[var(--game-mobile-nav-clearance,calc(5rem+var(--safe-bottom,env(safe-area-inset-bottom))))] right-3 z-50 flex max-h-[62vh] w-[min(320px,calc(100vw-1.5rem))] flex-col rounded-2xl border border-zinc-700 bg-zinc-900/95 shadow-2xl backdrop-blur-md md:bottom-4 md:right-4"
     >
       {/* Header */}
       <div className="flex items-start justify-between border-b border-zinc-800 p-4">

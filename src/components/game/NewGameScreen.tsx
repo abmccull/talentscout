@@ -784,12 +784,12 @@ export function NewGameScreen() {
                   className="rounded-full ring-2 ring-[var(--primary)]/80 shadow-[0_0_24px_rgba(184,220,159,0.3)]"
                 />
               </div>
-              <p className="dossier-eyebrow">Tommy Reyes · Meadow Park</p>
+              <p className="dossier-eyebrow">Tommy Reyes · Local Touchline</p>
               <h1 id="cold-open-tip-heading" className="mt-2 text-3xl font-extrabold tracking-tight text-white">
                 &ldquo;Get down here.&rdquo;
               </h1>
               <p className="mx-auto mt-3 max-w-xs text-base leading-relaxed text-[#d7e2d9]">
-                Nobody from an academy is watching #7. Come see him before the big clubs do.
+                Nobody from an academy is watching this fixture yet. Come see the talent before the big clubs do.
               </p>
 
               <div className="mt-5 flex flex-wrap items-center justify-center gap-2">
@@ -818,7 +818,7 @@ export function NewGameScreen() {
               disabled={isStarting}
               className="atelier-cta flex min-h-[56px] w-full items-center justify-center gap-2 rounded-2xl px-6 text-sm font-extrabold uppercase tracking-[0.06em] text-[var(--primary-foreground)] transition disabled:opacity-55"
             >
-              <span>{isStarting ? "Heading to Meadow Park…" : "Head to the Touchline"}</span>
+              <span>{isStarting ? "Heading to the Touchline…" : "Head to the Touchline"}</span>
               {!isStarting && <ChevronRight size={19} aria-hidden="true" />}
             </button>
           </div>
@@ -2214,7 +2214,7 @@ export function NewGameScreen() {
                           const current = base[skill] + (skillAllocations[skill] ?? 0);
                           return (
                             <div key={skill} className="flex items-center gap-2">
-                              <span className="text-xs text-zinc-400 w-32 truncate">{formatSkillName(skill)}</span>
+                              <span className="w-40 shrink-0 text-xs text-zinc-400">{formatSkillName(skill)}</span>
                               <div className="flex-1 h-1 rounded-full bg-zinc-800 overflow-hidden">
                                 <div className="h-full rounded-full bg-emerald-500" style={{ width: `${(current / 20) * 100}%` }} />
                               </div>
@@ -2292,7 +2292,7 @@ export function NewGameScreen() {
                         <h3 className="text-sm font-semibold text-zinc-300">Difficulty</h3>
                         <button onClick={() => goToStep(5)} className="min-h-11 min-w-11 text-xs text-emerald-300 hover:text-emerald-200 cursor-pointer">Edit</button>
                       </div>
-                      <p className="text-white font-medium capitalize">{difficulty} difficulty</p>
+                      <p className="text-white font-medium">{difficulty.charAt(0).toUpperCase() + difficulty.slice(1)} difficulty</p>
                       <p className="text-sm text-zinc-400">Seed: {seed}</p>
                     </CardContent>
                   </Card>
