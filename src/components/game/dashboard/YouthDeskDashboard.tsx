@@ -127,6 +127,21 @@ export function YouthDeskDashboard({
               <span className="inline-flex min-h-8 items-center rounded-full border border-[var(--primary)]/35 bg-[var(--primary)]/12 px-3 text-xs font-bold text-[var(--primary)] tabular-nums">
                 Wk {currentWeek}/{seasonLength}
               </span>
+              {gameState.finances && (
+                <button
+                  type="button"
+                  onClick={() => setScreen("career")}
+                  aria-label={`Cash balance £${Math.round(gameState.finances.balance).toLocaleString()}`}
+                  data-testid="desk-cash-pill"
+                  className={`inline-flex min-h-8 items-center rounded-full border px-3 text-xs font-bold tabular-nums transition hover:brightness-110 ${
+                    gameState.finances.balance < 750
+                      ? "border-rose-400/40 bg-rose-500/15 text-rose-200"
+                      : "border-[var(--primary)]/35 bg-[var(--primary)]/10 text-[#d8efc9]"
+                  }`}
+                >
+                  £{Math.round(gameState.finances.balance).toLocaleString()}
+                </button>
+              )}
               <span
                 aria-label={`${Math.round(scout.fatigue)} percent fatigue`}
                 className={`inline-flex min-h-8 items-center rounded-full border px-3 text-xs font-bold tabular-nums ${

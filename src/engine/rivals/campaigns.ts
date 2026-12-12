@@ -401,13 +401,25 @@ function distinctRefs(refs: readonly EntityRef[]): EntityRef[] {
   return [...map.values()];
 }
 
+function formatCampaignRegion(regionId: string): string {
+  return regionId
+    .replace(/([a-z])([A-Z])/g, "$1 $2")
+    .replace(/[_-]+/g, " ")
+    .trim()
+    .replace(/\b\w/g, (ch) => ch.toUpperCase());
+}
+
 function buildSignals(
   kind: RivalCampaignKind,
   target: RivalCampaignTarget,
   phase: RivalCampaignPhase,
 ): RivalCampaignSignal[] {
   const targetLabel = target.label;
-  const region = target.regionId ? ` in ${target.regionId}` : "";
+  const formattedRegion = target.regionId ? formatCampaignRegion(target.regionId) : "";
+  const region =
+    formattedRegion && formattedRegion.toLowerCase() !== targetLabel.trim().toLowerCase()
+      ? ` in ${formattedRegion}`
+      : "";
   const phaseCopy: Record<RivalCampaignPhase, RivalCampaignSignal[]> = {
     signal: [{
       headline: {

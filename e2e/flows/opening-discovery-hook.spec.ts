@@ -832,3 +832,72 @@ test('assessment selection survives desktop and phone layouts through a real fir
   await gamePage.waitForScreen('calendar');
   gamePage.expectNoConsoleErrors();
 });
+
+test("primary Start Career play-first flow persists cleanly after switching Scout Card preset and reloading", async ({ page, gamePage }) => {
+  test.setTimeout(120_000);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.addInitScript(() => {
+    localStorage.removeItem("talentscout_tutorial");
+    localStorage.removeItem("talentscout_player_experience");
+  });
+
+  await page.goto("/play");
+  const skip = page.getByRole("button", { name: /Skip intro|Skip/i });
+  if (await skip.waitFor({ state: "visible", timeout: 2_000 }).then(() => true).catch(() => false)) {
+    await skip.click();
+  }
+
+  // Click the primary Start Career play-first button (not Custom Setup)
+  await page.getByRole("button", { name: /Start Career/i }).click();
+  await expect(page.getByRole("button", { name: /Head to the Touchline/i })).toBeVisible({ timeout: 15_000 });
+  await page.getByRole("button", { name: /Head to the Touchline/i }).click();
+
+  await gamePage.waitForScreen("observation", 60_000);
+  const beginBtn = page.getByTestId("fieldwork-begin");
+  if (await beginBtn.waitFor({ state: "visible", timeout: 3_000 }).then(() => true).catch(() => false)) {
+    await beginBtn.click();
+  }
+
+  // Mark one named play and finish the opening match
+  await markNamedFieldAccount(page);
+  const finishBtn = page.getByTestId("fieldwork-finish");
+  if (await finishBtn.waitFor({ state: "visible", timeout: 3_000 }).then(() => true).catch(() => false)) {
+    await finishBtn.click();
+  }
+  const debriefConfirm = page.getByTestId("fieldwork-debrief-confirm");
+  if (await debriefConfirm.waitFor({ state: "visible", timeout: 5_000 }).then(() => true).catch(() => false)) {
+    await debriefConfirm.click();
+  }
+
+  await gamePage.waitForScreen("openingDiscovery", 20_000);
+  await page.getByRole("button", { name: /Keep the name private/i }).click();
+
+  // Sign Your Scout Card appears — rename scout AND switch Instinct preset (which previously broke runManifest!)
+  await expect(page.getByRole("heading", { name: /Sign Your Scout Card/i })).toBeVisible({ timeout: 15_000 });
+  await page.getByRole("textbox", { name: "Scout Name" }).fill("Jordan Blake");
+  await page.getByRole("button", { name: /Pitchside Instinct/i }).click();
+  await page.getByRole("button", { name: /Start My Career/i }).click();
+
+  await gamePage.waitForScreen("reportWriter", 30_000);
+  // Ensure autosave succeeds with ZERO Autosave failed error banners
+  await expect(page.getByText(/Autosave failed/i)).toHaveCount(0);
+  await expect.poll(async () => {
+    const save = await readNativeSave(page, 0, ["scout", "runManifest"]);
+    return save?.state?.scout ? `${save.state.scout.firstName} ${save.state.scout.lastName}` : null;
+  }, { timeout: 20_000 }).toBe("Jordan Blake");
+  await expect(page.getByText(/Autosave failed/i)).toHaveCount(0);
+
+  // Reload the page cleanly and verify Continue Career resumes without error
+  await page.reload();
+  const skipAfterReload = page.getByRole("button", { name: /Skip intro|Skip/i });
+  if (await skipAfterReload.waitFor({ state: "visible", timeout: 2_000 }).then(() => true).catch(() => false)) {
+    await skipAfterReload.click();
+  }
+  const continueBtn = page.getByRole("button", { name: /Continue Career/i });
+  await expect(continueBtn).toBeVisible({ timeout: 15_000 });
+  await continueBtn.click();
+  await expect(page.getByText(/Autosave failed/i)).toHaveCount(0);
+  gamePage.expectNoConsoleErrors();
+});
+

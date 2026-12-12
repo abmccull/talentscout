@@ -40,6 +40,7 @@ import {
 } from "@/engine/firstTeam";
 import {
   calculateReportPrice,
+  estimateReportPriceRange,
   formatAnalystEvidenceCategory,
   formatAnalystReviewBias,
 } from "@/engine/finance";
@@ -634,10 +635,26 @@ interface ListForSaleModalProps {
 }
 
 function ListForSaleModal({ reportId, playerName, onConfirm, onClose }: ListForSaleModalProps) {
+  const gameState = useGameStore((store) => store.gameState);
   const [priceInput, setPriceInput] = useState("");
   const [isExclusive, setIsExclusive] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const audience = useListingAudience(reportId, isExclusive);
+
+  const report = gameState?.reports[reportId];
+  const priceGuide = gameState && report
+    ? estimateReportPriceRange(
+        report.conviction,
+        report.qualityScore ?? 55,
+        gameState.scout.reputation,
+        "normal",
+        gameState.scout.primarySpecialization,
+        gameState.scout.independentTier ?? gameState.scout.careerTier,
+      )
+    : null;
+  const recommendedPrice = priceGuide
+    ? (isExclusive ? priceGuide.exclusive : priceGuide.nonExclusive)
+    : 500;
 
   function handleConfirm() {
     const parsed = parseInt(priceInput, 10);
@@ -674,6 +691,29 @@ function ListForSaleModal({ reportId, playerName, onConfirm, onClose }: ListForS
         </div>
 
         <div className="p-5 space-y-4">
+          {priceGuide && (
+            <div className="rounded-lg border border-emerald-500/25 bg-emerald-500/[0.06] px-3 py-2.5 text-xs">
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-semibold text-emerald-200">
+                  Market guide: £{priceGuide.low.toLocaleString()}–£{priceGuide.high.toLocaleString()}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPriceInput(String(recommendedPrice));
+                    setError(null);
+                  }}
+                  className="shrink-0 rounded-md border border-emerald-400/40 bg-emerald-500/15 px-2 py-0.5 font-semibold text-emerald-200 transition hover:bg-emerald-500/25"
+                >
+                  Use £{recommendedPrice.toLocaleString()}
+                </button>
+              </div>
+              <p className="mt-1 text-[11px] text-zinc-400">
+                Typical {isExclusive ? "exclusive" : "standard"} asking price for this conviction &amp; depth: £{recommendedPrice.toLocaleString()}.
+              </p>
+            </div>
+          )}
+
           <div>
             <label htmlFor="listing-price" className="block text-xs font-medium text-zinc-400 mb-1.5">
               Asking price (£)
@@ -687,7 +727,7 @@ function ListForSaleModal({ reportId, playerName, onConfirm, onClose }: ListForS
                 setPriceInput(e.target.value);
                 setError(null);
               }}
-              placeholder="e.g. 500"
+              placeholder={`e.g. ${recommendedPrice}`}
               className="w-full rounded-md border border-[#27272a] bg-[#141414] px-3 py-2 text-sm text-white placeholder:text-zinc-600 focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500"
               aria-describedby={error ? "price-error" : undefined}
               aria-invalid={error != null}

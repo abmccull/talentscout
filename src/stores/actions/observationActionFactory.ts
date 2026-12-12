@@ -1248,6 +1248,7 @@ export function createObservationActionFactory(get: GetState, set: SetState, run
         ...(reading.taggedAttribute !== undefined ? { taggedAttribute: reading.taggedAttribute } : {}),
         ...(reading.clipOutcome !== undefined ? { clipOutcome: reading.clipOutcome } : {}),
         ...(reading.clipTestedAttribute !== undefined ? { clipTestedAttribute: reading.clipTestedAttribute } : {}),
+        ...(reading.witnessedArea !== undefined ? { witnessedArea: reading.witnessedArea } : {}),
         note:reading.note.trim().slice(0,500),
         nextTest:reading.nextTest.trim().slice(0,300),
       });

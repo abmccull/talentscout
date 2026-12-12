@@ -1300,7 +1300,7 @@ export function PlayerProfile() {
           <Card>
             <CardContent className="p-4">
               <p className="text-xs text-zinc-500">Preferred Foot</p>
-              <p className="mt-1 font-semibold capitalize">{player.preferredFoot}</p>
+              <p className="mt-1 font-semibold">{player.preferredFoot.charAt(0).toUpperCase() + player.preferredFoot.slice(1)}</p>
             </CardContent>
           </Card>
           <Card>
@@ -1418,7 +1418,7 @@ export function PlayerProfile() {
                     <p className="mb-1 text-xs text-zinc-500">Discovered By</p>
                     <p className="text-lg font-medium text-white">
                       {unsignedYouthRecord.discoveredBy.length}
-                      <span className="ml-1 text-xs text-zinc-500">scout{unsignedYouthRecord.discoveredBy.length !== 1 ? "s" : ""}</span>
+                      <span className="ml-1 text-xs text-zinc-500"> scout{unsignedYouthRecord.discoveredBy.length !== 1 ? "s" : ""}</span>
                     </p>
                   </div>
 
@@ -1627,8 +1627,8 @@ export function PlayerProfile() {
                       {visibleDomainAttrs.map(([attr, reading]) => (
                         <div key={attr} className="flex items-center gap-3">
                           <Tooltip content="Your estimated reading of this attribute. Accuracy depends on observations, lens focus, and scout skills." side="right">
-                            <span className="w-32 shrink-0 text-xs capitalize text-zinc-400">
-                              {attr.replace(/([A-Z])/g, " $1").trim()}
+                            <span className="w-36 shrink-0 text-xs text-zinc-400">
+                              {formatAttribute(attr)}
                             </span>
                           </Tooltip>
                           {reading ? (
@@ -1695,7 +1695,7 @@ export function PlayerProfile() {
                     <div className="flex flex-wrap gap-2">
                       {player.personalityRevealed.map((trait) => (
                         <span key={trait} className="rounded bg-amber-500/15 px-2 py-1 text-xs text-amber-300">
-                          {trait.replace(/([A-Z])/g, " $1").trim()} · observed impression
+                          {formatAttribute(trait)} · observed impression
                         </span>
                       ))}
                     </div>
@@ -1725,7 +1725,7 @@ export function PlayerProfile() {
                       key={trait}
                       className="rounded-full bg-[var(--surface-elevated)] px-3 py-1 text-xs font-medium text-[var(--signal-focus)]"
                     >
-                      {trait.replace(/([A-Z])/g, " $1").trim()}
+                      {formatAttribute(trait)}
                     </span>
                   ))}
                 </div>
@@ -1747,7 +1747,7 @@ export function PlayerProfile() {
                             {index === 0 ? "Best evidence" : "Alternative"}
                           </span>
                           <span className="rounded bg-blue-500/15 px-2 py-0.5 text-xs font-medium text-blue-400">
-                            {role.role.replace(/([A-Z])/g, " $1").trim()}
+                            {formatAttribute(role.role)}
                           </span>
                           {role.suitability !== undefined && (
                             <span className="text-xs text-zinc-500">

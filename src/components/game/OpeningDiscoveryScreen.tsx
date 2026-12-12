@@ -58,6 +58,11 @@ export function OpeningDiscoveryScreen() {
     }
   }, [gameState?.openingCase, showSignScoutCard]);
 
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    window.scrollTo({ top: 0, behavior: "auto" });
+  }, [showSignScoutCard]);
+
   if (!gameState || !projection || !youth) return null;
 
   const ledger = buildPlayerTouchlineLedger(gameState, projection.playerId);
@@ -144,7 +149,7 @@ export function OpeningDiscoveryScreen() {
     >
       <TacticalAmbientBackdrop />
 
-      <div className="relative z-10 mx-auto w-full max-w-5xl px-4 pb-[calc(2rem+var(--safe-bottom,env(safe-area-inset-bottom)))] pt-[calc(0.85rem+var(--safe-top,env(safe-area-inset-top)))] sm:px-8 sm:py-8">
+      <div className="relative z-10 mx-auto w-full max-w-5xl px-4 pb-[calc(2rem+var(--safe-bottom,env(safe-area-inset-bottom)))] pt-[calc(1.5rem+var(--safe-top,env(safe-area-inset-top)))] sm:px-8 sm:py-8">
         <header className="mb-5 flex flex-wrap items-center justify-between gap-3">
           <div>
             <p className="dossier-eyebrow">{projection.eyebrow}</p>
@@ -261,8 +266,14 @@ export function OpeningDiscoveryScreen() {
             >
               {choices.map((choice) => {
                 const Icon = CHOICE_ICONS[choice.id];
+                const sourceContact = gameState.openingCase?.sourceContactId
+                  ? gameState.contacts[gameState.openingCase.sourceContactId]
+                  : undefined;
+                const sourceRoleLabel = sourceContact?.organization
+                  ? `local contact · ${sourceContact.organization}`
+                  : "local contact";
                 const choiceLabel = !veteranPrologue && choice.id === "verify"
-                  ? `Ask ${projection.sourceContactName} to verify`
+                  ? `Ask ${projection.sourceContactName} (${sourceRoleLabel}) to verify`
                   : choice.label;
                 return (
                   <ChoiceCard

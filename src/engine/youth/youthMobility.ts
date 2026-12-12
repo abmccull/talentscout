@@ -677,7 +677,7 @@ function clubDecisionAdjustment(
   if (status === "blocked") {
     return {
       score: -12,
-      summary: "The in-game mobility gate is blocked. The score penalty is only explanatory; the placement must not proceed until the gate clears.",
+      summary: "International youth transfer rules currently block this move — the placement must not proceed until the player qualifies to relocate.",
     };
   }
 

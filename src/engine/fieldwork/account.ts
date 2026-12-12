@@ -49,6 +49,7 @@ export interface FieldReading {
   clipOutcome?: 0 | 1;
   clipTestedAttribute?: import("../core/types").PlayerAttribute;
   clipSummary?: string;
+  witnessedArea?: FieldArea;
   note: string;
   nextTest: string;
 }
@@ -159,22 +160,49 @@ export function buildFieldVisit(input: {
     const first=registered[0];
     return first?.clubId && registered.every(p=>p.clubId===first.clubId) ? first.team : undefined;
   });
+  const asParticipant = (entry: FieldVisitPlayer) => ({
+    id: entry.id,
+    position: entry.position,
+    ...entry.profile,
+  });
   const eligible = rng.shuffle(local.filter(player => aliases.has(player.id)));
   const periods = input.periods.length ? input.periods : [1];
   const spells = periods.map((minute, index) => {
     const incidents: FieldworkIncident[] = [];
     const times: number[] = [];
+    const representedActors = new Set<string>();
+    const pushIncident = (saved: FieldworkIncident | undefined, incidentMinute?: number) => {
+      if (!saved) return;
+      incidents.push(saved);
+      representedActors.add(saved.actorId);
+      if (incidentMinute !== undefined) times.push(incidentMinute);
+    };
     if (fixture) {
       const start = index === 0 ? 0 : periods[index - 1];
       const end = index === periods.length - 1 ? 90 : minute;
       for (const rating of Object.values(input.ratings ?? {})) {
         const passage = rating.fieldworkPassage ?? rating.rolePassage;
         if (!passage?.fieldwork || passage.minute <= start || passage.minute > end) continue;
-        const saved = forSave(passage.fieldwork);
-        if (saved) {
-          incidents.push(saved);
-          times.push(passage.minute);
-        }
+        pushIncident(forSave(passage.fieldwork), passage.minute);
+      }
+      for (let eligibleIdx = 0; eligibleIdx < eligible.length; eligibleIdx += 1) {
+        const p = eligible[eligibleIdx]!;
+        const actorAlias = aliases.get(p.id);
+        if (!actorAlias || representedActors.has(actorAlias)) continue;
+        if (periods.length >= 4 && (index + eligibleIdx) % 6 === 5) continue;
+        const side = sides[0].includes(p) ? 0 : 1;
+        const extra = resolveFieldworkIncident({
+          sourceId,
+          spell: 1000 + index * 32 + eligibleIdx,
+          actor: asParticipant(p),
+          partners: sides[side].filter((q) => q.id !== p.id).map(asParticipant),
+          opponents: sides[1 - side].map(asParticipant),
+          own: teamContext[side],
+          opposition: teamContext[1 - side],
+          format,
+          catalogueVersion,
+        });
+        pushIncident(extra && forSave(extra), minute);
       }
     } else {
       // These ordered incidents belong to the game before the scout decides where to look.
@@ -182,11 +210,6 @@ export function buildFieldVisit(input: {
       for (let j = 0; j < Math.min(3, eligible.length); j++) {
         const p = eligible[(index * 2 + j) % eligible.length];
         const side = sides[0].includes(p) ? 0 : 1;
-        const asParticipant = (entry: FieldVisitPlayer) => ({
-          id: entry.id,
-          position: entry.position,
-          ...entry.profile,
-        });
         const i = resolveFieldworkIncident({
           sourceId,
           spell: index * 3 + j,
@@ -198,8 +221,29 @@ export function buildFieldVisit(input: {
           format,
           catalogueVersion,
         });
-        const saved = i && forSave(i);
-        if (saved) incidents.push(saved);
+        pushIncident(i && forSave(i));
+      }
+      // Guarantee rostered players (including Goalkeepers) appear in 5 of 6 spells
+      // so locking onto a target doesn't yield empty passages, while keeping spells
+      // independent of display names and roster input order.
+      for (let eligibleIdx = 0; eligibleIdx < eligible.length; eligibleIdx += 1) {
+        const p = eligible[eligibleIdx]!;
+        const actorAlias = aliases.get(p.id);
+        if (!actorAlias || representedActors.has(actorAlias)) continue;
+        if (periods.length >= 4 && (index + eligibleIdx) % 6 === 5) continue;
+        const side = sides[0].includes(p) ? 0 : 1;
+        const extra = resolveFieldworkIncident({
+          sourceId,
+          spell: index * 32 + eligibleIdx + 3,
+          actor: asParticipant(p),
+          partners: sides[side].filter((q) => q.id !== p.id).map(asParticipant),
+          opponents: sides[1 - side].map(asParticipant),
+          own: teamContext[side],
+          opposition: teamContext[1 - side],
+          format,
+          catalogueVersion,
+        });
+        pushIncident(extra && forSave(extra));
       }
     }
     return { minute, incidents, ...(times.length ? { times } : {}) };
@@ -232,10 +276,24 @@ export function revealFieldVisit(session: ObservationSession, recent: readonly s
   if (!spell) return session;
   const focus = visit.nextFocus;
   const laterCatalogue=visit.catalogueVersion!==undefined && !isFieldworkCatalogueVersion(visit.catalogueVersion);
-  const eligible = spell.incidents.filter(
+  const matched = spell.incidents.filter(
     (i) => (!laterCatalogue || getFieldworkProblem(i.problemId)) && (visit.nextArea ? openingFieldArea(i.problemId) === visit.nextArea
       : focus === null || [i.actorId, i.partnerId, i.opponentId].includes(String(focus))),
   );
+  const namedAliases = new Set(
+    visit.participants.filter((p) => Boolean(p.playerId)).map((p) => String(p.alias)),
+  );
+  const eligible = (() => {
+    if (focus !== null) {
+      const direct = matched.filter((i) => i.actorId === String(focus));
+      return direct.length > 0 ? direct : matched;
+    }
+    if (!visit.nextArea && namedAliases.size > 0) {
+      const namedIncidents = matched.filter((i) => namedAliases.has(i.actorId));
+      if (namedIncidents.length > 0) return namedIncidents;
+    }
+    return matched;
+  })();
   const witnessedProblemIds = visit.witnessed.flatMap((window) =>
     window.facts.flatMap((f) => (f.problemId ? [f.problemId] : [])),
   );

@@ -514,6 +514,14 @@ function inferAnimationType(problem: FieldworkProblem): PitchAnimationType {
   return "throughBall";
 }
 
+const SMALL_SIDED_SAFE_SHOWCASE_IDS = new Set([
+  "showcase-1v1-finish",
+  "showcase-wing-1v1-dribble",
+  "showcase-defensive-tackle",
+  "showcase-through-ball",
+  "showcase-press-composure",
+]);
+
 function bindActorName(
   sentence: string,
   actorTag: string,
@@ -528,11 +536,16 @@ function bindActorName(
     return cleaned;
   }
   const roleLead =
-    /^(The (?:holder|winger|keeper|fullback|right back|left back|centre-back|defender|midfielder|playmaker|forward|striker|carrier|receiver|passer|runner|covering player|recovering player|pivot|ten|six|eight))\b/i;
+    /^(?:The|A|An) (?:holder|winger|wide player|wide forward|keeper|goalkeeper|fullback|full-back|right back|right-back|left back|left-back|centre-back|centre back|center back|centre half|defender|midfielder|playmaker|forward|attacker|centre-forward|striker|carrier|receiver|passer|runner|covering player|recovering player|pivot|number six|number eight|number nine|number ten|ten|six|eight)\b/i;
   if (roleLead.test(cleaned)) {
     return cleaned.replace(roleLead, actorTag);
   }
   return cleaned;
+}
+
+export interface ResolveTacticalClipOptions {
+  /** True on 5v5 / street / futsal grounds to omit 11v11 big-pitch showcase prose. */
+  smallSided?: boolean;
 }
 
 export interface ResolvedTacticalClip {
@@ -572,6 +585,31 @@ function pickTwoPositions(list: readonly Position[] | undefined, fallback: reado
   return [list[0]!, list[1] ?? fallback[1]];
 }
 
+function resolveShowcaseIdForFact(
+  visit: FieldVisitAccount,
+  fact: WitnessedFieldAccount,
+  players: Record<string, Player> | undefined,
+  options: ResolveTacticalClipOptions | undefined,
+  excludeShowcaseIds: ReadonlySet<string>,
+): ShowcaseScenario | null {
+  if (!fact.subject) return null;
+  if (fact.vantage !== "wide" && fact.vantage !== "actor") return null;
+  const player = fact.subject.playerId ? players?.[fact.subject.playerId] : undefined;
+  const problem = fact.problemId ? getFieldworkProblem(fact.problemId) : undefined;
+  const effectivePosition: Position = player?.position ?? problem?.position ?? "CM";
+  const matchingShowcases = SHOWCASE_SCENARIOS.filter(
+    (s) =>
+      s.positions.includes(effectivePosition)
+      && !excludeShowcaseIds.has(s.id)
+      && (!options?.smallSided || SMALL_SIDED_SAFE_SHOWCASE_IDS.has(s.id)),
+  );
+  if (matchingShowcases.length === 0) return null;
+  const clipRng = createRNG(`tactical-clip:v1:${fact.factId}`);
+  // Keep showcase overrides at ~18% so the 86-problem authored football catalogue drives most plays.
+  if (!clipRng.chance(0.18)) return null;
+  return clipRng.pick(matchingShowcases);
+}
+
 /**
  * Resolves a witnessed fieldwork fact into a crystal-clear, named 3-beat tactical clip
  * with positional role context (in-position vs out-of-position, core job, teammate/opponent positions),
@@ -581,6 +619,7 @@ export function resolveTacticalClip(
   visit: FieldVisitAccount,
   fact: WitnessedFieldAccount,
   players?: Record<string, Player>,
+  options?: ResolveTacticalClipOptions,
 ): ResolvedTacticalClip | null {
   if (!fact.subject) return null;
 
@@ -605,17 +644,36 @@ export function resolveTacticalClip(
   const problem = fact.problemId ? getFieldworkProblem(fact.problemId) : undefined;
   const clipRng = createRNG(`tactical-clip:v1:${fact.factId}`);
 
-  const effectivePosition: Position = naturalPosition ?? problem?.position ?? "CM";
-  const matchingShowcases = SHOWCASE_SCENARIOS.filter((s) =>
-    s.positions.includes(effectivePosition),
-  );
-  const useShowcase =
-    matchingShowcases.length > 0
-    && (fact.vantage === "wide" || fact.vantage === "actor")
-    && clipRng.chance(0.55);
+  // Deterministically collect showcase IDs already shown in earlier passages of this visit
+  // so no showcase template ever repeats within the same match.
+  const usedShowcaseIds = new Set<string>();
+  const earlierWitnessed = [...visit.witnessed]
+    .filter((w) => w.phaseIndex < fact.phaseIndex)
+    .sort((a, b) => a.phaseIndex - b.phaseIndex);
+  for (const earlier of earlierWitnessed) {
+    const earlierFact = earlier.facts[0];
+    if (!earlierFact) continue;
+    const earlierShowcase = resolveShowcaseIdForFact(
+      visit,
+      earlierFact,
+      players,
+      options,
+      usedShowcaseIds,
+    );
+    if (earlierShowcase) usedShowcaseIds.add(earlierShowcase.id);
+  }
 
-  if (useShowcase) {
-    const scenario = clipRng.pick(matchingShowcases);
+  const effectivePosition: Position = naturalPosition ?? problem?.position ?? "CM";
+  const showcaseScenario = resolveShowcaseIdForFact(
+    visit,
+    fact,
+    players,
+    options,
+    usedShowcaseIds,
+  );
+
+  if (showcaseScenario) {
+    const scenario = showcaseScenario;
     const attrValue = player?.attributes?.[scenario.testedAttribute] ?? 10;
     const successChance = Math.max(0.18, Math.min(0.84, 0.5 + (attrValue - 10) / 26));
     const resolution: 0 | 1 = clipRng.chance(successChance) ? 0 : 1;
@@ -638,7 +696,7 @@ export function resolveTacticalClip(
       actorSide: side,
       phase: scenario.phase,
       area: scenario.area,
-      animationType: scenario.animationType,
+      animationType: effectivePosition === "GK" ? "keeperAction" : scenario.animationType,
       setup: bindActorName(scenario.setup, actorTag, false),
       action: bindActorName(branch.action, actorTag, false),
       outcome: bindActorName(branch.outcome, actorTag, false),
@@ -652,7 +710,8 @@ export function resolveTacticalClip(
   if (problem && incident) {
     const resolution = incident.resolution;
     const branch = problem.resolutions[resolution];
-    const testedAttribute = problem.skill;
+    const isOffBallVantage = fact.vantage === "partner" || fact.vantage === "opponent";
+    const testedAttribute: PlayerAttribute = isOffBallVantage ? "offTheBall" : problem.skill;
     const baseContext = CONTEXT_BY_SKILL[testedAttribute] ?? [
       testedAttribute,
       "decisionMaking",
@@ -662,9 +721,30 @@ export function resolveTacticalClip(
     ];
     const uniqueSkills = Array.from(new Set<PlayerAttribute>([testedAttribute, ...baseContext])).slice(0, 5);
     const shuffledSkills = clipRng.shuffle(uniqueSkills);
-    const playingRole = problem.position;
-    const outOfPosition = Boolean(naturalPosition && naturalPosition !== playingRole);
-    const roleBrief = POSITION_SCOUT_BRIEFS[naturalPosition ?? playingRole];
+    const playingRole: Position = isOffBallVantage
+      ? (naturalPosition ?? problem.position)
+      : problem.position;
+    const outOfPosition = Boolean(!isOffBallVantage && naturalPosition && naturalPosition !== playingRole);
+    const roleBrief = POSITION_SCOUT_BRIEFS[playingRole];
+
+    const mainActorRecord = isOffBallVantage
+      ? visit.participants.find((p) => String(p.alias) === incident.actorId)
+      : undefined;
+    const mainActorTag = mainActorRecord
+      ? (mainActorRecord.playerId
+          ? (mainActorRecord.label.split("·")[0]?.trim() || mainActorRecord.label)
+          : `${mainActorRecord.side} #${mainActorRecord.shirt}`)
+      : actorTag;
+
+    const setup = isOffBallVantage
+      ? bindActorName(problem.opening, mainActorTag, true)
+      : bindActorName(problem.opening, actorTag, true);
+    const action = isOffBallVantage
+      ? fact.text
+      : bindActorName(branch.decision, actorTag, true);
+    const outcome = isOffBallVantage
+      ? bindActorName(branch.consequence, mainActorTag, false)
+      : bindActorName(branch.consequence, actorTag, false);
 
     return {
       clipKey: `${fact.factId}:${problem.id}:${resolution}`,
@@ -681,10 +761,10 @@ export function resolveTacticalClip(
       actorSide: side,
       phase: problem.phase,
       area: openingFieldArea(problem.id) ?? "central",
-      animationType: inferAnimationType(problem),
-      setup: bindActorName(problem.opening, actorTag, true),
-      action: bindActorName(branch.decision, actorTag, true),
-      outcome: bindActorName(branch.consequence, actorTag, false),
+      animationType: playingRole === "GK" ? "keeperAction" : inferAnimationType(problem),
+      setup,
+      action,
+      outcome,
       contextSkills: shuffledSkills,
       testedAttribute,
       actualResolution: resolution,
@@ -709,7 +789,7 @@ export function resolveTacticalClip(
     actorSide: side,
     phase: "progression",
     area: "central",
-    animationType: "throughBall",
+    animationType: fallbackPos === "GK" ? "keeperAction" : "throughBall",
     setup: `${actorTag} is involved in live play.`,
     action: fact.text,
     outcome: "",

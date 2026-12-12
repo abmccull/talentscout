@@ -344,5 +344,97 @@ describe("tacticalClips & tapeReview overhaul", () => {
     expect(clip!.opponentPositions.length).toBe(2);
     expect(clip!.action).not.toContain("#1 Chester Harcourt");
   });
+
+  it("keeps a targeted Goalkeeper involved across at least 5 of 6 passages in a full 22-player watch with keeperAction choreography", () => {
+    const positions = ["GK", "RB", "CB", "CB", "LB", "CDM", "CM", "CM", "RW", "LW", "ST"] as const;
+    const roster: FieldVisitPlayer[] = [];
+    const players: Record<string, Player> = {};
+    for (let side = 0; side < 2; side += 1) {
+      for (let i = 0; i < positions.length; i += 1) {
+        const id = `p-${side}-${i}`;
+        const pos = positions[i]!;
+        const p = makePlayer(id, side === 0 && i === 0 ? "Evan" : `P${side}${i}`, side === 0 && i === 0 ? "Peverell" : "Field", pos);
+        players[id] = p;
+        roster.push({
+          id,
+          name: side === 0 && i === 0 ? "Evan Peverell" : undefined,
+          position: pos,
+          profile: { attributes: p.attributes },
+        });
+      }
+    }
+    const visit = buildFieldVisit({
+      sourceId: "gk-mandate-watch-22",
+      roster,
+      periods: [10, 24, 39, 54, 68, 82],
+    });
+    const gkShirt = visit.participants.find((p) => p.playerId === "p-0-0")!;
+    expect(gkShirt).toBeDefined();
+
+    let session = {
+      fieldAccount: { ...visit, nextFocus: gkShirt.alias },
+      state: "active",
+      currentPhaseIndex: 0,
+      fieldwork: { subjectId: "p-0-0" },
+      eyeTestMarks: [],
+    } as unknown as ObservationSession;
+
+    let activeGkPassages = 0;
+    for (let phase = 0; phase < 6; phase += 1) {
+      session = revealFieldVisit({ ...session, currentPhaseIndex: phase });
+      const fact = session.fieldAccount!.witnessed.find((w) => w.phaseIndex === phase)?.facts[0];
+      if (fact?.subject) {
+        activeGkPassages += 1;
+        const clip = resolveTacticalClip(session.fieldAccount!, fact, players);
+        expect(clip).not.toBeNull();
+        expect(clip!.animationType).toBe("keeperAction");
+      }
+    }
+    expect(activeGkPassages).toBeGreaterThanOrEqual(5);
+  });
+
+  it("aligns core position focus with playingRole when out of position and filters 11v11 prose on 5v5 grounds", () => {
+    const striker = makePlayer("st-1", "Owen", "Marsh", "ST");
+    const visit = buildFieldVisit({
+      sourceId: "oop-cdm-test",
+      roster: [
+        { id: "st-1", name: "Owen Marsh", position: "ST", profile: { attributes: striker.attributes } },
+        { id: "cb-1", position: "CB" },
+        { id: "cm-1", position: "CM" },
+      ],
+      periods: [15, 30, 45, 60, 75, 88],
+    });
+    const subject = visit.participants.find((p) => p.playerId === "st-1")!;
+    const mate = visit.participants.find((p) => p.side === subject.side && p.alias !== subject.alias)!;
+    const opp = visit.participants.find((p) => p.side !== subject.side)!;
+    visit.spells[0]!.incidents = [{
+      version: 1,
+      problemId: "cdm-winner-loose-control",
+      actorId: String(subject.alias),
+      partnerId: String(mate.alias),
+      opponentId: String(opp.alias),
+      resolution: 0,
+    }];
+    const fact = {
+      sourceId: visit.sourceId,
+      phaseIndex: 0,
+      minute: 15,
+      factId: "field:oop-cdm-test:0:non-showcase-seed",
+      text: "Loose touch contested centrally.",
+      subject: { alias: subject.alias, label: subject.label, playerId: subject.playerId },
+      problemId: "cdm-winner-loose-control",
+      vantage: "actor" as const,
+    };
+    const clip = resolveTacticalClip(visit, fact, { "st-1": striker }, { smallSided: true });
+    expect(clip).not.toBeNull();
+    if (!clip!.isShowcase) {
+      expect(clip!.playingRole).toBe("CDM");
+      expect(clip!.outOfPosition).toBe(true);
+      expect(clip!.positionCoreFocus.toLowerCase()).not.toContain("finishing");
+      expect(clip!.positionCoreFocus.toLowerCase()).toContain("screening");
+    }
+    expect(clip!.setup.toLowerCase()).not.toContain("forty yards of open grass");
+  });
 });
+
 

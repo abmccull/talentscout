@@ -46,8 +46,12 @@ export function nextPlannerWork(state: GameState): PlannerWork | undefined {
     label: `View £${match.offer.fee} brief · ${state.clubs[match.offer.clubId].name}` };
 }
 
-/** Fill the gaps around the scout's own bookings. Keep at most one new interactive session. */
-export function suggestYouthWeek(state: GameState, available: readonly Activity[]): SuggestedDay[] {
+/** Fill the gaps around the scout's own bookings. Keep at most one new interactive watch. */
+export function suggestYouthWeek(
+  state: GameState,
+  available: readonly Activity[],
+  canBookDay?: (activity: Activity, day: number) => boolean,
+): SuggestedDay[] {
   if (state.scout.primarySpecialization !== "youth" || isWeekPlanningLocked(state)) return [];
   let schedule = state.schedule;
   const booked = getScheduledActivityInstances(schedule).map(({ activity }) => activity);
@@ -63,7 +67,10 @@ export function suggestYouthWeek(state: GameState, available: readonly Activity[
 
   function place(activity: Activity | undefined): boolean {
     if (!activity) return false;
-    const day = schedule.activities.findIndex((_, index) => leavesAppointmentOpen(index, activity.slots) && canScheduleActivity(schedule, activity, index, state.scout));
+    const day = schedule.activities.findIndex((_, index) =>
+      leavesAppointmentOpen(index, activity.slots)
+      && (!canBookDay || canBookDay(activity, index))
+      && canScheduleActivity(schedule, activity, index, state.scout));
     if (day < 0) return false;
     schedule = addActivity(schedule, activity, day);
     suggestions.push({ day, activity });
@@ -72,8 +79,9 @@ export function suggestYouthWeek(state: GameState, available: readonly Activity[
 
   const option = (type: Activity["type"]) => available.find(activity => activity.type === type && !activity.hiddenLeagueId);
   const rest = option("rest");
+  const isExhausted = state.scout.fatigue >= 85;
   if (state.scout.fatigue >= 70) place(rest);
-  if (!booked.some(activity => INTERACTIVE_ACTIVITIES.has(activity.type))) {
+  if (!isExhausted && !booked.some(activity => INTERACTIVE_ACTIVITIES.has(activity.type))) {
     // Preparation for an accepted commission takes precedence over another speculative lead.
     const clientTarget = client && !client.visit && !client.employeeId && !client.verifiedObservationId ? client.playerId : undefined;
     const followUp = option("followUpSession");
@@ -91,19 +99,55 @@ export function suggestYouthWeek(state: GameState, available: readonly Activity[
   const hasPreparedWork = preparedSubject(state, client?.playerId);
   const hasReportEvidence = client?.question?.evidenceRule !== "commissionVisit" || Object.values(state.observations)
     .some(observation => observation.scoutId === state.scout.id && observation.playerId === client.playerId);
-  if (hasReportEvidence && !hasPreparedWork && !(client && fieldworkReports(state, client).length) && !booked.some(activity => activity.type === "writeReport" && (!client || activity.targetId === client.playerId))) {
+  if (!isExhausted && hasReportEvidence && !hasPreparedWork && !(client && fieldworkReports(state, client).length) && !booked.some(activity => activity.type === "writeReport" && (!client || activity.targetId === client.playerId))) {
     const writing = option("writeReport");
     const seen = new Set(Object.values(state.observations).filter(o => o.scoutId === state.scout.id).map(o => o.playerId));
     const reported = new Set(Object.values(state.reports).filter(r => r.scoutId === state.scout.id).map(r => r.playerId));
     const target = writing?.targetPool?.find(entry => client ? entry.id === client.playerId : seen.has(entry.id) && !reported.has(entry.id));
     if (target && writing) place({ ...writing, targetId: target.id, targetPool: undefined });
   }
-  if (!booked.some(activity => activity.type === "study")) place(option("study"));
-  // Rest is a real calendar activity and can be swapped out in the Planner before advancing.
-  for (let day = 0; rest && day < schedule.activities.length; day++) {
-    if (leavesAppointmentOpen(day, rest.slots) && canScheduleActivity(schedule, rest, day, state.scout)) {
+  if (!isExhausted && !booked.some(activity => activity.type === "study")) place(option("study"));
+  if (!isExhausted && state.scout.fatigue < 60 && !booked.some(activity => activity.type === "watchVideo")) {
+    const video = option("watchVideo");
+    if (video) {
+      if (video.targetPool?.length) {
+        const videoTarget = video.targetPool.find(entry => state.watchlist.includes(entry.id)) ?? video.targetPool[0];
+        if (videoTarget) place({ ...video, targetId: videoTarget.id, targetPool: undefined });
+      } else {
+        place(video);
+      }
+    }
+  }
+  if (!isExhausted && state.scout.fatigue < 55 && !booked.some(activity => activity.type === "networkMeeting")) {
+    const meeting = option("networkMeeting");
+    if (meeting) {
+      if (meeting.targetPool?.length) {
+        const bestContact = [...meeting.targetPool].sort((a, b) => (b.relationship ?? 0) - (a.relationship ?? 0))[0];
+        if (bestContact) place({ ...meeting, targetId: bestContact.id, targetPool: undefined });
+      } else {
+        place(meeting);
+      }
+    }
+  }
+
+  // Only fill remaining slots with recovery proportional to fatigue so fresh scouts
+  // aren't flooded with 4 redundant rest days at 0% fatigue.
+  const restLimit = isExhausted
+    ? schedule.activities.length
+    : state.scout.fatigue >= 55
+      ? 2
+      : 1;
+  let restPlanned = suggestions.filter(({ activity }) => activity.type === "rest").length
+    + booked.filter(activity => activity.type === "rest").length;
+  for (let day = 0; rest && restPlanned < restLimit && day < schedule.activities.length; day++) {
+    if (
+      leavesAppointmentOpen(day, rest.slots)
+      && (!canBookDay || canBookDay(rest, day))
+      && canScheduleActivity(schedule, rest, day, state.scout)
+    ) {
       schedule = addActivity(schedule, rest, day);
       suggestions.push({ day, activity: rest });
+      restPlanned += 1;
     }
   }
   return suggestions;

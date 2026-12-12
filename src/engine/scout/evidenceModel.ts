@@ -449,7 +449,7 @@ function measuredClaim(classification: EvidenceClassificationId, direction: Scou
     case "physicalExecution": return "The action showed useful physical execution, but repeatability remains untested.";
     case "physicalRepeatability": return "The player sustained the repeated effort in this passage; it needs another test under different demands.";
     case "anomaly": return "The passage was unusual enough to justify a deliberate second look.";
-    case "noConclusion": return "This passage does not support a stable football conclusion.";
+    case "noConclusion": return "Useful glimpse, though it takes another match to be sure this habit repeats.";
   }
 }
 

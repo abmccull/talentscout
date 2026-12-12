@@ -459,8 +459,14 @@ export function CalendarScreen() {
   };
 
   const commitToSchedule = (activity: Activity, dayIndex: number): boolean => {
-    if (!canScheduleAt(activity, dayIndex)) return false;
-    const before = useGameStore.getState().gameState?.schedule.activities[dayIndex];
+    const liveState = useGameStore.getState().gameState ?? gameState;
+    if (isWeekPlanningLocked(liveState) || !canBookGroundTarget(liveState, activity, dayIndex)) return false;
+    const liveSchedule = liveState.schedule;
+    const liveBaseSchedule = isPlacementAudienceEdit(liveSchedule.activities[dayIndex], activity)
+      ? removeActivity(liveSchedule, dayIndex)
+      : liveSchedule;
+    if (!canScheduleActivity(liveBaseSchedule, activity, dayIndex, liveState.scout)) return false;
+    const before = liveSchedule.activities[dayIndex];
     scheduleActivity(activity, dayIndex);
     const saved = useGameStore.getState().gameState?.schedule.activities[dayIndex];
     return !!saved && saved !== before && saved.type === activity.type && saved.targetId === activity.targetId
@@ -536,7 +542,7 @@ export function CalendarScreen() {
   const openDayCount = countOpenScheduleDays(gameState.schedule);
   const activeCommission = gameState.finances?.clientFieldwork?.find(job => job.status === "active");
   const suggestedDays = scout.primarySpecialization === "youth" && openDayCount > 0 && !selectedActivity
-    ? suggestYouthWeek(gameState, engineActivities)
+    ? suggestYouthWeek(gameState, engineActivities, (activity, day) => canBookGroundTarget(gameState, activity, day))
     : [];
   const suggestedWork = [...new Set(suggestedDays.filter(({ activity }) => activity.type !== "rest")
     .map(({ activity }) => ACTIVITY_DISPLAY[activity.type]?.label ?? activity.description))];
@@ -546,6 +552,8 @@ export function CalendarScreen() {
     if (addedDays > 0) {
       playSFX("calendar-slide");
       announcePlannerReceipt(`${addedDays} open ${addedDays === 1 ? "day" : "days"} planned. You can change any day before advancing.`);
+    } else {
+      announcePlannerReceipt("No open days could be filled automatically — pick an activity from the board below.");
     }
   };
   const weeklyIntent = WEEKLY_INTENTS.find((entry) => entry.id === weeklyStrategy.intentId);
@@ -624,7 +632,12 @@ export function CalendarScreen() {
             aria-modal="true"
             aria-labelledby="week-summary-title"
           >
-            <Card className="w-full max-w-md max-h-[85vh] overflow-y-auto">
+            <Card
+              ref={(node) => {
+                if (node) node.scrollTop = 0;
+              }}
+              className="w-full max-w-md max-h-[85vh] overflow-y-auto"
+            >
               <CardHeader className="pb-3">
                 <CardTitle id="week-summary-title" className="text-sm">Week Summary</CardTitle>
               </CardHeader>
@@ -664,8 +677,16 @@ export function CalendarScreen() {
                 <div className="grid grid-cols-2 gap-2 text-xs">
                   <div className="flex items-center justify-between rounded-md border border-[#27272a] px-3 py-2">
                     <span className="text-zinc-500">Fatigue</span>
-                    <span className={lastWeekSummary.fatigueChange >= 0 ? "text-red-400 font-semibold" : "text-emerald-400 font-semibold"}>
-                      {lastWeekSummary.fatigueChange >= 0 ? "+" : ""}{lastWeekSummary.fatigueChange}
+                    <span
+                      className={
+                        lastWeekSummary.fatigueChange > 0
+                          ? "text-red-400 font-semibold"
+                          : lastWeekSummary.fatigueChange < 0
+                            ? "text-emerald-400 font-semibold"
+                            : "text-zinc-300 font-semibold"
+                      }
+                    >
+                      {lastWeekSummary.fatigueChange > 0 ? "+" : ""}{lastWeekSummary.fatigueChange}
                     </span>
                   </div>
                   <div className="flex items-center justify-between rounded-md border border-[#27272a] px-3 py-2">

@@ -1,6 +1,13 @@
 import { BASE_SKILLS } from "@/engine/scout/creation";
 import type { GameState, ScoutSkill } from "@/engine/core/types";
-import type { ScoutDoctrineId, ScoutFlawId, ScoutOriginId } from "@/engine/run";
+import {
+  computeRunManifestFingerprint,
+  formatScoutIdentityBrief,
+  formatWorldTraitBrief,
+  type ScoutDoctrineId,
+  type ScoutFlawId,
+  type ScoutOriginId,
+} from "@/engine/run";
 
 export type YouthInstinctId = "potential" | "technical" | "character" | "balanced";
 
@@ -147,26 +154,67 @@ export function applyScoutCardToGameState(
     updatedSkills[key] = Math.min(20, Math.max(1, baseSkills[key] + (preset.allocations[key] ?? 0)));
   }
 
+  const firstName = update.firstName.trim() || "Sam";
+  const lastName = update.lastName.trim() || "Mercer";
+
+  const updatedRunManifest = state.runManifest
+    ? (() => {
+        const nextManifest = {
+          ...state.runManifest,
+          originId: preset.originId,
+          flawId: preset.flawId,
+          doctrineIds: [preset.doctrineId],
+        };
+        const fingerprint = computeRunManifestFingerprint(nextManifest);
+        return {
+          ...nextManifest,
+          fingerprint,
+          runId: `run_${fingerprint}`,
+        };
+      })()
+    : undefined;
+
+  const updatedInbox = state.inbox.map((msg) => {
+    if (msg.id === "welcome" && typeof msg.body === "string") {
+      return {
+        ...msg,
+        body: msg.body
+          .replace(/^Welcome, [^.!\n]+\./, `Welcome, ${firstName}.`)
+          .replace(/^Welcome, [^.!\n]+ Your career/, `Welcome, ${firstName} ${lastName}. Your career`),
+      };
+    }
+    if (updatedRunManifest && msg.id.startsWith("run-conditions-")) {
+      const scoutIdentityBrief = formatScoutIdentityBrief(updatedRunManifest);
+      return {
+        ...msg,
+        id: `run-conditions-${updatedRunManifest.fingerprint}`,
+        body: [
+          "Every TalentScout career has persistent world conditions. These conditions change talent supply, rival pressure, event pacing, and the market for the entire run.",
+          "",
+          ...(scoutIdentityBrief
+            ? ["YOUR SCOUTING DNA", scoutIdentityBrief, ""]
+            : []),
+          formatWorldTraitBrief(updatedRunManifest.worldTraitIds),
+          "",
+          `Run fingerprint: ${updatedRunManifest.fingerprint.toUpperCase()}`,
+        ].join("\n"),
+      };
+    }
+    return msg;
+  });
+
   return {
     ...state,
     scout: {
       ...state.scout,
-      firstName: update.firstName.trim() || "Sam",
-      lastName: update.lastName.trim() || "Mercer",
+      firstName,
+      lastName,
       avatarId: update.avatarId,
       age: update.age,
       nationality: update.nationality,
       skills: updatedSkills,
     },
-    ...(state.runManifest
-      ? {
-          runManifest: {
-            ...state.runManifest,
-            originId: preset.originId,
-            flawId: preset.flawId,
-            doctrineIds: [preset.doctrineId],
-          },
-        }
-      : {}),
+    inbox: updatedInbox,
+    ...(updatedRunManifest ? { runManifest: updatedRunManifest } : {}),
   };
 }
