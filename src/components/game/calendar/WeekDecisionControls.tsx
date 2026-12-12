@@ -16,10 +16,10 @@ export function PersonalVisitToggle({ activity, day }: { activity: Activity; day
   </label>;
 }
 
-export function ContinueDecisionButton() {
+export function ContinueDecisionButton({ className = "" }: { className?: string } = {}) {
   const advance = useGameStore(s => s.continueToNextDecision);
   const disabled = useGameStore(s => Boolean(s.isAdvancingWeek || s.weeklyTransactionError || s.activeSession));
-  return <Button type="button" variant="outline" className="min-h-11 max-w-full whitespace-normal [overflow-wrap:anywhere]" disabled={disabled}
+  return <Button type="button" variant="outline" className={`min-h-11 max-w-full whitespace-normal [overflow-wrap:anywhere] ${className}`.trim()} disabled={disabled}
     onClick={() => void advance()}>Continue to next decision</Button>;
 }
 
