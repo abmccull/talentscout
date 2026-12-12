@@ -502,7 +502,7 @@ export function DayCard({
                             variant="outline"
                             disabled={cannotAfford}
                             onClick={() => onResolveTouchlineEncounter?.(opt.id)}
-                            className="h-auto min-h-12 w-full justify-start whitespace-normal border-amber-400/30 bg-zinc-950/75 px-3 py-2.5 text-left hover:border-amber-300 hover:bg-amber-400/10 disabled:opacity-50"
+                            className="h-auto min-h-12 w-full scroll-mb-40 justify-start whitespace-normal border-amber-400/30 bg-zinc-950/75 px-3 py-2.5 text-left hover:border-amber-300 hover:bg-amber-400/10 disabled:opacity-50 sm:scroll-mb-24 lg:scroll-mb-0"
                           >
                             <span className="block w-full min-w-0">
                               <span className="flex flex-wrap items-center justify-between gap-2">
@@ -588,7 +588,7 @@ export function DayCard({
                       <div className="grid grid-cols-1 gap-2 sm:flex">
                         <Button
                           size="sm"
-                          className="min-h-11"
+                          className="min-h-11 scroll-mb-40 sm:scroll-mb-24 lg:scroll-mb-0"
                           onClick={() => onChooseInteraction?.("focus", pendingFocusIds)}
                           disabled={availableFocusCandidates.length > 0 && pendingFocusIds.length === 0}
                         >
@@ -597,7 +597,7 @@ export function DayCard({
                         <Button
                           size="sm"
                           variant="outline"
-                          className="min-h-11"
+                          className="min-h-11 scroll-mb-40 sm:scroll-mb-24 lg:scroll-mb-0"
                           onClick={() => {
                             setIsSelectingFocus(false);
                             setPendingFocusIds([]);
@@ -615,7 +615,7 @@ export function DayCard({
                             key={option.id}
                             variant="outline"
                             size="sm"
-                            className="h-auto min-h-12 min-w-0 justify-start whitespace-normal border-zinc-700 bg-zinc-950/45 px-3 py-2.5 text-left hover:border-amber-400/40 hover:bg-amber-400/[0.06]"
+                            className="h-auto min-h-12 min-w-0 scroll-mb-40 justify-start whitespace-normal border-zinc-700 bg-zinc-950/45 px-3 py-2.5 text-left hover:border-amber-400/40 hover:bg-amber-400/[0.06] sm:scroll-mb-24 lg:scroll-mb-0"
                             onClick={() => {
                               if (option.id === "focus") {
                                 if (availableFocusCandidates.length > 0) {
@@ -665,7 +665,7 @@ export function DayCard({
                   ) : (
                     <Button
                       size="sm"
-                      className="mt-3 min-h-11"
+                      className="mt-3 min-h-11 scroll-mb-40 sm:scroll-mb-24 lg:scroll-mb-0"
                       onClick={onLaunchInteractiveSession}
                       disabled={!canLaunchInteractiveSession}
                     >
@@ -969,7 +969,7 @@ function WeekSimulation({ reducedMotionSetting }: { reducedMotionSetting: boolea
       <div
         data-testid="week-journey-screen"
         data-reduced-motion={shouldReduceMotion ? "true" : "false"}
-        className="relative min-h-[calc(100dvh-7.5rem)] min-w-0 overflow-x-clip bg-[var(--background)] px-4 pb-8 pt-5 sm:p-6 lg:h-screen lg:min-h-0 lg:overflow-hidden"
+        className="relative min-h-[calc(100dvh-7.5rem)] min-w-0 overflow-x-clip bg-[var(--background)] px-4 pb-0 pt-5 sm:px-6 sm:pb-0 sm:pt-6 lg:h-screen lg:min-h-0 lg:overflow-hidden lg:p-6"
       >
         <ScreenBackground src={currentBg} opacity={0.4} />
         <div className="relative z-10 mx-auto flex min-h-0 w-full max-w-7xl flex-col lg:h-full">
@@ -1043,7 +1043,7 @@ function WeekSimulation({ reducedMotionSetting }: { reducedMotionSetting: boolea
             </aside>
 
             <section
-              className="min-w-0 overflow-visible lg:overflow-y-auto lg:pr-1"
+              className="min-w-0 overflow-visible pb-2 lg:overflow-y-auto lg:pb-0 lg:pr-1"
               aria-labelledby="current-day-journey-heading"
               data-testid="current-day-journey"
             >
@@ -1114,13 +1114,13 @@ function WeekSimulation({ reducedMotionSetting }: { reducedMotionSetting: boolea
             </section>
           </div>
 
-          <footer className="mt-4 flex shrink-0 flex-col gap-3 rounded-xl border border-[var(--border)] bg-[#0f1712] px-3.5 py-3 shadow-lg sm:flex-row sm:flex-wrap sm:items-center sm:justify-between lg:rounded-none lg:border-x-0 lg:border-b-0 lg:bg-transparent lg:px-0 lg:shadow-none">
-            <div className="grid w-full min-w-0 grid-cols-1 gap-2 sm:flex sm:w-auto sm:max-w-full sm:flex-wrap sm:items-center">
-              {!isComplete && <ContinueDecisionButton />}
+          <footer className="sticky bottom-[calc(4rem+env(safe-area-inset-bottom))] z-20 -mx-4 mt-4 flex shrink-0 flex-col gap-2 border-t border-[var(--border)] bg-[#0f1712] px-4 py-2.5 shadow-[0_-12px_28px_rgba(0,0,0,0.65)] sm:-mx-6 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-3 sm:px-6 sm:py-3 md:bottom-0 lg:static lg:mx-0 lg:bg-transparent lg:px-0 lg:shadow-none">
+            <div className="grid w-full min-w-0 grid-cols-2 gap-2 sm:flex sm:w-auto sm:max-w-full sm:flex-wrap sm:items-center">
+              {!isComplete && <ContinueDecisionButton className="col-span-2 w-full sm:col-span-1 sm:w-auto" />}
               {isComplete ? (
                 <Button
                   size="lg"
-                  className="min-h-11 w-full bg-[color:var(--primary)] text-[color:var(--primary-foreground)] hover:bg-[color:var(--primary)]/90 sm:w-auto"
+                  className="col-span-2 min-h-11 w-full bg-[color:var(--primary)] text-[color:var(--primary-foreground)] hover:bg-[color:var(--primary)]/90 sm:w-auto"
                   onClick={weeklyTransactionError ? fastForwardWithFeedback : () => setScreen("calendar")}
                   disabled={isAdvancingWeek}
                 >
@@ -1129,7 +1129,7 @@ function WeekSimulation({ reducedMotionSetting }: { reducedMotionSetting: boolea
               ) : isLastDay ? (
                 <Button
                   size="lg"
-                  className="min-h-11 w-full bg-[color:var(--primary)] text-[color:var(--primary-foreground)] hover:bg-[color:var(--primary)]/90 sm:w-auto"
+                  className="col-span-2 min-h-11 w-full bg-[color:var(--primary)] text-[color:var(--primary-foreground)] hover:bg-[color:var(--primary)]/90 sm:w-auto"
                   onClick={advanceDayWithFeedback}
                   title="Complete the week and process results"
                   disabled={interactionPending || isAdvancingWeek}
@@ -1140,7 +1140,7 @@ function WeekSimulation({ reducedMotionSetting }: { reducedMotionSetting: boolea
                 <>
                   <Button
                     size="lg"
-                    className="min-h-11 w-full bg-[color:var(--primary)] text-[color:var(--primary-foreground)] hover:bg-[color:var(--primary)]/90 sm:w-auto"
+                    className="min-h-11 w-full bg-[color:var(--primary)] px-3 text-[color:var(--primary-foreground)] hover:bg-[color:var(--primary)]/90 sm:w-auto sm:px-6"
                     onClick={advanceDayWithFeedback}
                     title="Advance to next day"
                     disabled={interactionPending || isAdvancingWeek}
@@ -1150,7 +1150,7 @@ function WeekSimulation({ reducedMotionSetting }: { reducedMotionSetting: boolea
                   <Button
                     size="lg"
                     variant="outline"
-                    className="min-h-11 w-full border-zinc-600 bg-black/25 sm:w-auto"
+                    className="min-h-11 w-full border-zinc-600 bg-black/25 px-3 sm:w-auto sm:px-6"
                     onClick={fastForwardWithFeedback}
                     title="Skip remaining days and complete the week"
                     disabled={interactionPending || isAdvancingWeek}
@@ -1161,7 +1161,7 @@ function WeekSimulation({ reducedMotionSetting }: { reducedMotionSetting: boolea
               )}
             </div>
             {!isComplete && interactionPending && (
-              <p className="text-xs leading-relaxed text-zinc-300 sm:max-w-xs sm:text-right">
+              <p className="text-[11px] leading-snug text-zinc-300 sm:max-w-xs sm:text-right sm:text-xs">
                 {touchlinePending
                   ? "Resolve the touchline encounter before moving on."
                   : "Choose today’s approach to continue one day at a time."}

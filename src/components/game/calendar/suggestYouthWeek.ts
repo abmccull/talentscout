@@ -130,16 +130,9 @@ export function suggestYouthWeek(
     }
   }
 
-  // Only fill remaining slots with recovery proportional to fatigue so fresh scouts
-  // aren't flooded with 4 redundant rest days at 0% fatigue.
-  const restLimit = isExhausted
-    ? schedule.activities.length
-    : state.scout.fatigue >= 55
-      ? 2
-      : 1;
-  let restPlanned = suggestions.filter(({ activity }) => activity.type === "rest").length
-    + booked.filter(activity => activity.type === "rest").length;
-  for (let day = 0; rest && restPlanned < restLimit && day < schedule.activities.length; day++) {
+  // Fill any remaining open days with recovery so "Plan my open days" completes the week
+  // cleanly while fresh scouts still get 5-6 productive days instead of 4-5 rest days.
+  for (let day = 0; rest && day < schedule.activities.length; day++) {
     if (
       leavesAppointmentOpen(day, rest.slots)
       && (!canBookDay || canBookDay(rest, day))
@@ -147,7 +140,6 @@ export function suggestYouthWeek(
     ) {
       schedule = addActivity(schedule, rest, day);
       suggestions.push({ day, activity: rest });
-      restPlanned += 1;
     }
   }
   return suggestions;

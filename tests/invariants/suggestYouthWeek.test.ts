@@ -17,18 +17,19 @@ const write: Activity = { ...followUp, type: "writeReport", description: "Prepar
 const available = [match, followUp, write, study, rest];
 
 describe("suggest a youth scout's ordinary week", () => {
-  it("uses one watch, one study day, and sensible recovery without flooding fresh scouts with rest", () => {
+  it("uses one watch, one study day and recovery while filling all open days", () => {
     const state = makeState();
     state.scout.fatigue = 10;
     const plan = suggestYouthWeek(state, available);
-    expect(plan.map(({ activity }) => activity.type)).toEqual(["schoolMatch", "study", "rest"]);
+    expect(plan.map(({ activity }) => activity.type)).toEqual(["schoolMatch", "study", "rest", "rest", "rest", "rest"]);
     expect(state.schedule.activities.every(activity => activity === null)).toBe(true);
     for (const { day, activity } of plan) state.schedule = addActivity(state.schedule, activity, day);
+    expect(state.schedule.activities.every(Boolean)).toBe(true);
     expect(state.schedule.completed).toBe(false);
     expect(suggestYouthWeek(state, available)).toEqual([]);
   });
 
-  it("fills open slots with video and networking when fresh instead of multiple rest days", () => {
+  it("fills open slots with video and networking when fresh instead of 4 rest days", () => {
     const state = makeState();
     state.scout.fatigue = 0;
     const watchVideo: Activity = { type: "watchVideo", slots: 1, description: "Watch video" };
@@ -45,7 +46,10 @@ describe("suggest a youth scout's ordinary week", () => {
       "watchVideo",
       "networkMeeting",
       "rest",
+      "rest",
     ]);
+    for (const { day, activity } of plan) state.schedule = addActivity(state.schedule, activity, day);
+    expect(state.schedule.activities.every(Boolean)).toBe(true);
   });
 
   it("preserves a chosen return visit and its question without adding another watch", () => {
