@@ -90,6 +90,7 @@ describe("release workflow policy", () => {
     const ci = workflow("ci.yml");
     const nightly = workflow("nightly-soak.yml");
 
+    expect(ci).toContain("run: npm run test:unit");
     expect(ci).toContain("run: npm run test:coverage:critical");
     expect(nightly).toContain("browser-regression:");
     expect(nightly).toContain("name: Full Chromium browser regression");

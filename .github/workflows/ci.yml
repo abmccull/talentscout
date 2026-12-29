@@ -36,6 +36,9 @@ jobs:
       - name: Lint
         run: npm run lint
 
+      - name: Unit and migration tests
+        run: npm run test:unit
+
       - name: Architecture dependency gate
         run: npm run test:architecture
 
