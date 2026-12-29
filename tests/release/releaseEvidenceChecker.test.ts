@@ -32,8 +32,10 @@ const provenanceAssertion = join(
 const tempDirs: string[] = [];
 // Each case creates a real Git repository and launches multiple child
 // processes. Keep the timeout explicit so a busy CI host does not turn a
-// correct integrity result into a nondeterministic five-second test failure.
-const RELEASE_CHECK_TIMEOUT_MS = 20_000;
+// correct integrity result into a nondeterministic test failure. The Windows
+// promotion case runs the checker five times and needs more than 20 seconds
+// on a loaded runner.
+const RELEASE_CHECK_TIMEOUT_MS = 60_000;
 
 interface ReleaseSoakPlan {
   executionIdentityHash: string;
