@@ -11,11 +11,7 @@ export default defineConfig({
   test: {
     environment: "node",
     setupFiles: ["tests/setupPortraitRuntime.ts"],
-    include: [
-      "tests/**/*.test.ts",
-      "src/engine/career/seasonReviewContext.test.ts",
-      "src/components/game/evidence/**/*.test.ts",
-    ],
+    include: ["tests/**/*.test.ts", "src/**/*.test.ts"],
     coverage: { enabled: false },
   },
 });

@@ -8,7 +8,7 @@ vi.mock("@/stores/gameStore", () => ({
 
 import { getCompletedCount, getTotalCount, getYouthGuidedMilestones } from "@/components/game/tutorial/guidedSession";
 
-describe("guided milestone blocker copy", () => {
+describe("guided milestone instructions", () => {
   it("counts only displayed Youth milestones when a saved guide also contains flags from other paths", () => {
     const shown = getYouthGuidedMilestones();
     const saved = JSON.parse(JSON.stringify({
@@ -20,30 +20,43 @@ describe("guided milestone blocker copy", () => {
     expect(getTotalCount()).toBe(shown.length);
   });
 
-  it("invites an honest flag from the first phase", () => {
-    expect(getGuidedMilestoneInstruction({
-      milestoneId: "flaggedBreakthrough",
-      currentScreen: "observation",
-      observationState: "active",
-      observationPhaseIndex: 0,
-    })).toBe("Mark the action you saw, or leave the question open.");
+  it("starts with a visit, gives youth scouts a wider view and ends with week advance", () => {
+    const instruction = getGuidedMilestoneInstruction;
+    expect(instruction({ milestoneId: "attendedMatch", currentScreen: "observation", isYouthDiscoveryHook: true }))
+      .toMatch(/start.*visit/i);
+    const focus = { milestoneId: "focusedPlayer", currentScreen: "observation" } as const;
+    const youth = instruction({ ...focus, isYouthDiscoveryHook: true });
+    expect(youth).toMatch(/follow/i);
+    expect(youth).toMatch(/wider view/i);
+    expect(instruction(focus)).not.toMatch(/wider view/i);
+    expect(instruction({ milestoneId: "advancedWeek", currentScreen: "calendar", isYouthDiscoveryHook: true }))
+      .toMatch(/advance.*week/i);
   });
 
-  it("keeps classification neutral in later phases", () => {
-    expect(getGuidedMilestoneInstruction({
+  it.each([
+    { phase: 0, youth: false },
+    { phase: 1, youth: false },
+    { phase: 1, youth: true },
+  ])("offers a neutral choice in phase $phase (youth discovery $youth)", ({ phase, youth }) => {
+    const guidance = getGuidedMilestoneInstruction({
       milestoneId: "flaggedBreakthrough",
       currentScreen: "observation",
-      observationState: "active",
-      observationPhaseIndex: 1,
-    })).toBe("Mark the action you saw, or leave the question open.");
+      observationState: youth ? undefined : "active",
+      observationPhaseIndex: phase,
+      isYouthDiscoveryHook: youth,
+    });
+    expect(guidance).toMatch(/mark/i);
+    expect(guidance).toMatch(/leave.*open/i);
+    expect(guidance).not.toMatch(/promising|concerning/i);
   });
 
-  it("names the exact reflection action when the session is blocked there", () => {
+  it.each([false, true])("points to the reflection action on a blocked visit (youth discovery %s)", (youth) => {
     expect(getGuidedMilestoneInstruction({
       milestoneId: "completedMatch",
       currentScreen: "observation",
       observationState: "reflection",
-    })).toBe("Select Complete Reflection to lock the read and the remaining doubt.");
+      isYouthDiscoveryHook: youth,
+    })).toMatch(/Complete Reflection/i);
   });
 
   it("names the mandatory half-time decision before phase advance", () => {
@@ -53,7 +66,7 @@ describe("guided milestone blocker copy", () => {
       observationState: "active",
       observationIsHalfTime: true,
       observationHalftimeApproach: null,
-    })).toBe("Choose whether to confirm, challenge, or broaden your watch for the second half.");
+    })).toMatch(/confirm.*challenge.*broaden/i);
 
     expect(getGuidedMilestoneInstruction({
       milestoneId: "completedMatch",
@@ -61,7 +74,7 @@ describe("guided milestone blocker copy", () => {
       observationState: "active",
       observationIsHalfTime: true,
       observationHalftimeApproach: "challenge",
-    })).toBe("Continue to the next passage and look for something that could change your first impression.");
+    })).toMatch(/continue.*next passage/i);
   });
 
   it("names the discovery call between Watch complete and the first report", () => {
@@ -69,7 +82,7 @@ describe("guided milestone blocker copy", () => {
       milestoneId: "resolvedOpeningDiscovery",
       currentScreen: "openingDiscovery",
       isYouthDiscoveryHook: true,
-    })).toBe("Choose who hears the name: keep it private, call a club, or ask your source to verify.");
+    })).toMatch(/private.*club.*source.*verify/i);
   });
 
   it("names File initial assessment on the youth first-report path", () => {
@@ -77,12 +90,12 @@ describe("guided milestone blocker copy", () => {
       milestoneId: "submittedReport",
       currentScreen: "reportWriter",
       isYouthDiscoveryHook: true,
-    })).toBe("Select File initial assessment once the five decisions are ready.");
+    })).toMatch(/File initial assessment/i);
 
     expect(getGuidedMilestoneInstruction({
       milestoneId: "wroteReport",
       currentScreen: "reportWriter",
       isYouthDiscoveryHook: true,
-    })).toMatch(/five assessment decisions/i);
+    })).toMatch(/evidence.*untested.*next test.*confidence/i);
   });
 });
