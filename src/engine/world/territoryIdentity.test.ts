@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { assert, describe, expect, it } from "vitest";
 
 import type { GameState } from "@/engine/core/types";
 import { deriveTerritoryIdentity } from "./territoryIdentity";
@@ -174,6 +174,7 @@ describe("deriveTerritoryIdentity", () => {
     const state = buildState();
     const first = deriveTerritoryIdentity(state, "spain");
     const second = deriveTerritoryIdentity(state, "spain");
+    assert.isNotNull(first);
     expect(first).toEqual(second);
     expect(deriveTerritoryIdentity(state, "italy")).toBeNull();
   });
@@ -181,6 +182,7 @@ describe("deriveTerritoryIdentity", () => {
   it("does not change when hidden ability values change without visible world changes", () => {
     const state = buildState();
     const baseline = deriveTerritoryIdentity(state, "spain");
+    assert.isNotNull(baseline);
     const mutated = {
       ...state,
       players: {
@@ -199,10 +201,12 @@ describe("deriveTerritoryIdentity", () => {
     const state = buildState();
     const england = deriveTerritoryIdentity(state, "england");
     const spain = deriveTerritoryIdentity(state, "spain");
-    expect(england?.archetype).not.toBe(spain?.archetype);
-    expect(spain?.opportunityWindow).toBe("urgent");
-    expect(spain?.stakeholderClimate.rival.rivalHeat).toBeGreaterThan(
-      england?.stakeholderClimate.rival.rivalHeat ?? 0,
+    assert.isNotNull(england);
+    assert.isNotNull(spain);
+    expect(england.archetype).not.toBe(spain.archetype);
+    expect(spain.opportunityWindow).toBe("urgent");
+    expect(spain.stakeholderClimate.rival.rivalHeat).toBeGreaterThan(
+      england.stakeholderClimate.rival.rivalHeat,
     );
   });
 });

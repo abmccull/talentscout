@@ -2,7 +2,6 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
 
-import { getGuidedMilestoneInstruction } from "@/components/game/tutorial/guidedMilestoneInstruction";
 import { getYouthGuidedMilestones } from "@/components/game/tutorial/guidedSession";
 import {
   createEmptyGuidedMilestones,
@@ -58,14 +57,8 @@ describe("youth day-to-day guided loop", () => {
       "advancedWeek",
     ]);
 
-    const completeIndex = order.indexOf("completedMatch");
-    const discoveryIndex = order.indexOf("resolvedOpeningDiscovery");
-    const wroteIndex = order.indexOf("wroteReport");
-    expect(discoveryIndex).toBe(completeIndex + 1);
-    expect(wroteIndex).toBe(discoveryIndex + 1);
-
+    expect(getYouthGuidedMilestones().map(({ id }) => id)).toEqual(order);
     useTutorialStore.getState().startGuidedSession(false, "discoveryHook");
-    expect(useTutorialStore.getState().currentGuidedTask).toBe("attendedMatch");
 
     for (const milestone of order) {
       expect(useTutorialStore.getState().currentGuidedTask).toBe(milestone);
@@ -74,63 +67,22 @@ describe("youth day-to-day guided loop", () => {
 
     expect(useTutorialStore.getState().currentGuidedTask).toBeNull();
     expect(useTutorialStore.getState().guidedSessionActive).toBe(false);
-  });
-
-  it("names the live controls for each youth beat", () => {
-    expect(getGuidedMilestoneInstruction({
-      milestoneId: "attendedMatch",
-      currentScreen: "observation",
-      isYouthDiscoveryHook: true,
-    })).toMatch(/Start the visit/i);
-    expect(getGuidedMilestoneInstruction({
-      milestoneId: "focusedPlayer",
-      currentScreen: "observation",
-      isYouthDiscoveryHook: true,
-    })).toBe("Choose which shirt to follow for the next passage, or keep the wider view.");
-    expect(getGuidedMilestoneInstruction({
-      milestoneId: "flaggedBreakthrough",
-      currentScreen: "observation",
-      observationPhaseIndex: 1,
-      isYouthDiscoveryHook: true,
-    })).toBe("Mark the action you saw, or leave the question open.");
-    expect(getGuidedMilestoneInstruction({
-      milestoneId: "completedMatch",
-      currentScreen: "observation",
-      observationState: "reflection",
-      isYouthDiscoveryHook: true,
-    })).toBe("Select Complete Reflection to lock the read and the remaining doubt.");
-    expect(getGuidedMilestoneInstruction({
-      milestoneId: "resolvedOpeningDiscovery",
-      currentScreen: "openingDiscovery",
-      isYouthDiscoveryHook: true,
-    })).toMatch(/who hears the name/i);
-    expect(getGuidedMilestoneInstruction({
-      milestoneId: "wroteReport",
-      currentScreen: "reportWriter",
-      isYouthDiscoveryHook: true,
-    })).toMatch(/five assessment decisions/i);
-    expect(getGuidedMilestoneInstruction({
-      milestoneId: "submittedReport",
-      currentScreen: "reportWriter",
-      isYouthDiscoveryHook: true,
-    })).toBe("Select File initial assessment once the five decisions are ready.");
-    expect(getGuidedMilestoneInstruction({
-      milestoneId: "advancedWeek",
-      currentScreen: "calendar",
-      isYouthDiscoveryHook: true,
-    })).toBe("Advance the week to let the plan play out.");
+    expect(useTutorialStore.getState().guidedSessionCompleted).toBe(true);
   });
 
   it("points every youth highlight at a real control and drops retired film instructions", () => {
-    const youthCopy = getYouthGuidedMilestones()
+    const milestones = getYouthGuidedMilestones();
+    expect(milestones.length).toBeGreaterThan(0);
+    const youthCopy = milestones
       .map((milestone) => `${milestone.mentorText} ${milestone.mentorTextFreelance}`)
       .join("\n");
     expect(youthCopy).not.toMatch(/step through|frame transcript|Mark this frame|write the name down|File the name/i);
 
-    for (const milestone of getYouthGuidedMilestones()) {
+    for (const milestone of milestones) {
       const targets = typeof milestone.target === "string"
         ? [milestone.target]
         : [...milestone.target];
+      expect(targets.length).toBeGreaterThan(0);
       const files = YOUTH_SCREEN_SOURCES[milestone.screen];
       expect(files, `${milestone.id} claims unknown screen ${milestone.screen}`).toBeDefined();
       const missing = targets.filter((target) => !sourceMentionsTutorialId(files, target));

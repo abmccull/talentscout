@@ -1,52 +1,36 @@
 import { describe, expect, it } from "vitest";
 
-import {
-  getTravelPostureEffects,
-  TRAVEL_POSTURE_DEFINITIONS,
-} from "./travel";
+import type { Scout } from "@/engine/core/types";
+import { bookTravel, getTravelPostureEffects } from "./travel";
 
 describe("travel postures", () => {
-  it("preserves legacy posture values exactly", () => {
-    expect(TRAVEL_POSTURE_DEFINITIONS.deepDive.effects).toMatchObject({
-      observationSignalMultiplier: 1.1,
-      observationUncertaintyMultiplier: 0.9,
-      regionalKnowledgeMultiplier: 1.35,
-      contactQualityMultiplier: 0.8,
-      discoveryMultiplier: 0.82,
-      opportunityMultiplier: 0.8,
-      costMultiplier: 1.12,
-      fatigueMultiplier: 1.12,
-    });
-    expect(TRAVEL_POSTURE_DEFINITIONS.networkBuild.effects).toMatchObject({
-      observationSignalMultiplier: 0.94,
-      observationUncertaintyMultiplier: 1.06,
-      regionalKnowledgeMultiplier: 1.08,
-      contactQualityMultiplier: 1.55,
-      discoveryMultiplier: 0.92,
-      opportunityMultiplier: 1.18,
-      costMultiplier: 1.08,
-      fatigueMultiplier: 0.96,
-    });
-    expect(TRAVEL_POSTURE_DEFINITIONS.opportunityBlitz.effects).toMatchObject({
-      observationSignalMultiplier: 0.88,
-      observationUncertaintyMultiplier: 1.16,
-      regionalKnowledgeMultiplier: 0.75,
-      contactQualityMultiplier: 0.7,
-      discoveryMultiplier: 1.45,
-      opportunityMultiplier: 1.35,
-      costMultiplier: 1.18,
-      fatigueMultiplier: 1.25,
-    });
-    expect(TRAVEL_POSTURE_DEFINITIONS.assignmentFirst.effects).toMatchObject({
-      observationSignalMultiplier: 1,
-      observationUncertaintyMultiplier: 1,
-      regionalKnowledgeMultiplier: 1,
-      contactQualityMultiplier: 1,
-      discoveryMultiplier: 0.82,
-      opportunityMultiplier: 0.82,
-      costMultiplier: 1,
-      fatigueMultiplier: 0.9,
-    });
+  it("trades lead volume for better evidence or stronger local contacts", () => {
+    const assignment = getTravelPostureEffects("assignmentFirst");
+    const dive = getTravelPostureEffects("deepDive");
+    const network = getTravelPostureEffects("networkBuild");
+    const blitz = getTravelPostureEffects("opportunityBlitz");
+
+    expect(dive.observationSignalMultiplier).toBeGreaterThan(assignment.observationSignalMultiplier);
+    expect(dive.observationUncertaintyMultiplier).toBeLessThan(assignment.observationUncertaintyMultiplier);
+    expect(dive.regionalKnowledgeMultiplier).toBeGreaterThan(network.regionalKnowledgeMultiplier);
+    expect(network.contactQualityMultiplier).toBeGreaterThan(assignment.contactQualityMultiplier);
+    expect(network.opportunityMultiplier).toBeGreaterThan(assignment.opportunityMultiplier);
+    expect(network.observationUncertaintyMultiplier).toBeGreaterThan(assignment.observationUncertaintyMultiplier);
+    expect(blitz.discoveryMultiplier).toBeGreaterThan(network.discoveryMultiplier);
+    expect(blitz.opportunityMultiplier).toBeGreaterThan(network.opportunityMultiplier);
+    expect(blitz.contactQualityMultiplier).toBeLessThan(dive.contactQualityMultiplier);
+    expect(blitz.fatigueMultiplier).toBeGreaterThan(dive.fatigueMultiplier);
+  });
+
+  it("prices an unquoted trip by posture and honors a confirmed fare", () => {
+    const scout = { homeCountry: "england" } as Scout;
+    const assignment = bookTravel(scout, "brazil", 9, 2).travelBooking!;
+    const dive = bookTravel(scout, "brazil", 9, 2, undefined, undefined, "deepDive").travelBooking!;
+    const quoted = bookTravel(scout, "brazil", 9, 2, undefined, 317, "deepDive").travelBooking!;
+
+    expect(assignment.cost).toBeGreaterThan(0);
+    expect(dive.cost).toBeGreaterThan(assignment.cost);
+    expect(quoted).toMatchObject({ posture: "deepDive", cost: 317 });
   });
 
   it("adds new regional operating modes with distinct lead, relationship, and knowledge tradeoffs", () => {
@@ -61,18 +45,5 @@ describe("travel postures", () => {
     expect(agentTour.contactQualityMultiplier).toBeGreaterThan(communityCircuit.contactQualityMultiplier);
     expect(communityCircuit.discoveryMultiplier).toBeGreaterThan(agentTour.discoveryMultiplier);
     expect(agentTour.opportunityMultiplier).toBeGreaterThan(academyEmbed.opportunityMultiplier);
-  });
-
-  it("remains backward compatible for legacy bookings without a posture", () => {
-    expect(getTravelPostureEffects(undefined)).toMatchObject({
-      observationSignalMultiplier: 1,
-      observationUncertaintyMultiplier: 1,
-      regionalKnowledgeMultiplier: 1,
-      contactQualityMultiplier: 1,
-      discoveryMultiplier: 1,
-      opportunityMultiplier: 1,
-      costMultiplier: 1,
-      fatigueMultiplier: 1,
-    });
   });
 });

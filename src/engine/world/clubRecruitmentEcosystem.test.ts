@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { assert, describe, expect, it } from "vitest";
 
 import type { GameState } from "@/engine/core/types";
 import { deriveClubRecruitmentEcosystem } from "./clubRecruitmentEcosystem";
@@ -117,6 +117,7 @@ describe("deriveClubRecruitmentEcosystem", () => {
     const state = buildState();
     const first = deriveClubRecruitmentEcosystem(state, "club-spain");
     const second = deriveClubRecruitmentEcosystem(state, "club-spain");
+    assert.isNotNull(first);
     expect(first).toEqual(second);
 
     const mutated = {
@@ -137,9 +138,11 @@ describe("deriveClubRecruitmentEcosystem", () => {
     const state = buildState();
     const youth = deriveClubRecruitmentEcosystem(state, "club-spain");
     const winNow = deriveClubRecruitmentEcosystem(state, "club-england");
-    expect(youth?.leadershipCenter).not.toBeUndefined();
-    expect(youth?.pathwayTolerance).toBeGreaterThan(winNow?.pathwayTolerance ?? 0);
-    expect(youth?.trustedLanes).not.toEqual(winNow?.trustedLanes ?? []);
-    expect(youth?.favoredTerritories.length).toBeGreaterThan(0);
+    assert.isNotNull(youth);
+    assert.isNotNull(winNow);
+    expect(youth.leadershipCenter).toBeDefined();
+    expect(youth.pathwayTolerance).toBeGreaterThan(winNow.pathwayTolerance);
+    expect(youth.trustedLanes).not.toEqual(winNow.trustedLanes);
+    expect(youth.favoredTerritories.length).toBeGreaterThan(0);
   });
 });

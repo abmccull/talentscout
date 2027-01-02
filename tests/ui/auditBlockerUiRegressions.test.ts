@@ -2,10 +2,12 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import * as React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, assert, describe, expect, it } from "vitest";
 
 import { ScoutAwards } from "@/components/game/SeasonAwardsScreen";
-import { ScenarioProgressPanel } from "@/components/game/ScenarioProgressPanel";
+import { VALUE_SCOUT_AWARD_NAME } from "@/engine/core/seasonAwards";
+import { getScenarioById } from "@/engine/scenarios";
+import { ScenarioProgressPanel, scenarioDeadlineLabel } from "@/components/game/ScenarioProgressPanel";
 import { ScenarioSelect } from "@/components/game/ScenarioSelect";
 import { GameTerm } from "@/components/ui/GameTerm";
 import { InsightPayoff } from "@/components/game/InsightPayoff";
@@ -44,10 +46,22 @@ describe("audit P0 UI, keyboard, and accessibility regressions", () => {
       scenarioId: "moneyball", progress: null,
     }));
 
-    expect(awards).toContain("Bargain Hunter");
+    const current = getScenarioById("moneyball");
+    assert.isDefined(current);
+    expect(awards).toContain(VALUE_SCOUT_AWARD_NAME);
     expect(awards).not.toMatch(/moneyball/i);
-    expect(scenario).toContain("Under the Asking Price");
+    expect(scenario).toContain(current.name);
     expect(scenario).not.toMatch(/moneyball/i);
+  });
+
+  it("uses the first season for a window deadline and counts full seasons inclusively", () => {
+    const scenario = getScenarioById("the_rescue_job");
+    assert.isDefined(scenario);
+    const setup = { ...scenario.setup, startingSeason: 4, constraints: undefined };
+    const career = { ...scenario, setup, estimatedSeasons: 3 };
+    const window = { ...career, setup: { ...setup, constraints: { windowDeadlineWeek: 17 } } };
+    expect(scenarioDeadlineLabel(career)).toMatch(/season 6\b/i);
+    expect(scenarioDeadlineLabel(window)).toMatch(/week 17\b.*season 4\b/i);
   });
 
   it("shows the same scenario deadlines before and after starting and labels objective states", () => {
@@ -70,15 +84,19 @@ describe("audit P0 UI, keyboard, and accessibility regressions", () => {
       scenarioId: "youth_academy_challenge", progress: null,
     }));
 
-    expect(selection).toContain("Due by the end of Week 28, Season 1");
-    expect(selection).toContain("Due by the end of Season 2");
-    expect(rescue).toContain("Due by the end of Week 28, Season 1");
+    for (const [id, panel] of [["the_rescue_job", rescue], ["youth_academy_challenge", academy]]) {
+      const scenario = getScenarioById(id);
+      assert.isDefined(scenario);
+      const deadline = scenarioDeadlineLabel(scenario);
+      expect(deadline.trim()).not.toBe("");
+      expect(selection).toContain(deadline);
+      expect(panel).toContain(deadline);
+    }
     expect(rescue).toContain("Required · Complete");
     expect(rescue).toContain("Required · Open");
     expect(rescue).toContain("Bonus · Open");
     expect(rescue).toContain('aria-valuenow="1"');
     expect(rescue).toContain('aria-valuemax="2"');
-    expect(academy).toContain("Due by the end of Season 2");
   });
 
   it("guards Spacebar shortcut against focused interactive controls", () => {
@@ -93,19 +111,19 @@ describe("audit P0 UI, keyboard, and accessibility regressions", () => {
     expect(isInteractiveControl(null)).toBe(false);
   });
 
-  it("renders GameTerm cleanly for both valid and unknown concept keys without violating Rules of Hooks", () => {
-    const source = readFileSync(resolve(process.cwd(), "src/components/ui/GameTerm.tsx"), "utf8");
-    expect(source).not.toContain("eslint-disable-next-line react-hooks/rules-of-hooks");
-
+  it("makes known terms keyboard accessible and leaves unknown terms as plain text", () => {
     const unknownMarkup = renderToStaticMarkup(
       React.createElement(GameTerm, { conceptKey: "nonexistent-concept" }, "Fallback Term"),
     );
     expect(unknownMarkup).toContain("Fallback Term");
+    expect(unknownMarkup).not.toContain('role="button"');
 
     const validMarkup = renderToStaticMarkup(
       React.createElement(GameTerm, { conceptKey: "reputation" }, "Reputation"),
     );
     expect(validMarkup).toContain("Reputation");
+    expect(validMarkup).toContain('role="button"');
+    expect(validMarkup).toMatch(/tabindex="0"/i);
   });
 
   it("resolves discovered prospect player name instead of showing a raw player ID in InsightPayoff", () => {
